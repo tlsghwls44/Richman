@@ -1,0 +1,42 @@
+name: Resolve foundation lockfiles
+on:
+  push:
+    branches: [feature/phase1-foundation]
+    paths:
+      - pyproject.toml
+      - apps/web/package.json
+      - .github/workflows/resolve-locks.yml
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - name: Resolve Python dependencies without source builds
+        run: |
+          python -m pip install 'uv>=0.8,<1'
+          uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 --generate-hashes --only-binary :all: --output-file requirements.lock
+      - name: Resolve Node dependencies without install scripts
+        working-directory: apps/web
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Export only generated lockfiles for review
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for name in ("requirements.lock", "apps/web/package-lock.json"):
+              value = Path(name).read_text()
+              chunks = [value[i:i + 10000] for i in range(0, len(value), 10000)]
+              for index, chunk in enumerate(chunks):
+                  print("LOCKFILE_CHUNK " + json.dumps({"path": name, "index": index, "total": len(chunks), "content": chunk}))
+          PY
