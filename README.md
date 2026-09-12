@@ -1,53 +1,134 @@
 # Richman
 
-Personal Autonomous Quant Trading Platform
+Personal Autonomous Quant Trading Platform — 한국 주식 Quant Platform의 안전한 개발 기반.
 
-한국 주식시장을 대상으로 연구·검증·PAPER 운영을 거쳐 자동화 가능한 Quant Trading Platform을 구축한다. 높은 수익률이 아니라 재현성, 설명 가능성, 위험 통제와 복구 가능성이 목표다.
+현재: Phase 0 CONDITIONAL_PASS 기준선 확정, Phase 1 Foundation 구현. 실제 검증 결과와 외부 연결 상태는 [Phase 1 Acceptance](docs/phase1/ACCEPTANCE.md)에 기록한다.
 
-## Current Phase
-
-Phase 0 설계 기준선 정리 / **CONDITIONAL_PASS** / Phase 1 Pending Approval
-
-현재는 문서와 안전한 설정 예시뿐이다. 실행 가능한 Backend, Frontend, Worker, CI, Broker 연동은 아직 없다. [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md)의 조건부 통과는 구현·투자성과·LIVE readiness 승인이 아니다.
-
-공식 Source of Truth는 [tlsghwls44/Richman](https://github.com/tlsghwls44/Richman)이다. 변경은 feature branch → PR → 검증 → review → main을 따른다. 초기화 PR의 제안과 main에 승인·병합된 기준선을 구분한다.
-
-## Goal / Core Flow
-
-Market Data → Universe → Factor Engine → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment Open API
-
-Financial/Macro/Disclosure 데이터, Sector/Regime, Audit, Monitoring과 Reconciliation이 이 흐름을 보완한다. [System Architecture](docs/phase0/SYSTEM_ARCHITECTURE.md)에 상세 경계와 다이어그램이 있다.
+Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
 ## Safety
 
-- LIVE Trading Disabled. PAPER first.
-- PAPER와 LIVE credential·계정·상태를 분리한다.
-- Strategy는 Broker를 직접 호출하지 않으며 Risk Engine을 우회하지 않는다.
-- AI has no direct broker authority.
-- 배포·main merge·재시작은 자동 주문을 유발하지 않는다.
-- Production/LIVE는 수동 승인, LIVE 주문 enable은 별도 명시적 승인이 필요하다.
-- .env.example은 미래 설정 계약 예시이며 현재 런타임 안전장치가 구현됐다는 뜻이 아니다.
+- LIVE 모드 또는 주문 enable 설정은 Backend와 Frontend에서 거부한다.
+- Broker 인증·주문·Worker·Strategy·Risk/OMS 엔진은 아직 없다.
+- AI에는 Broker 권한을 부여하지 않는다. 향후 Strategy도 Risk를 우회하지 않는다.
+- 실제 .env와 자격증명은 Git에 저장하지 않는다. KIS 예시 키는 읽거나 사용하지 않는다.
+- Production migration과 Vercel Production build는 Phase 1에서 거부한다.
+- 배포·기동으로 주문이 발생하지 않는다. PAPER/LIVE credential은 향후 별도 provision한다.
 
-## Repository Structure
+## Prerequisites
 
-| 경로 | 실제 내용 |
+Python 3.12, Node.js 24, Git, 선택적으로 승인된 비운영 PostgreSQL 17. CI는 이 버전으로 검증한다. Python의 선언 범위는 3.12–3.14지만 3.13/3.14 운영 검증 완료를 주장하지 않는다.
+
+로컬 Docker/WSL은 필수가 아니다. PostgreSQL은 기존 비운영 인스턴스나 로컬 설치를 사용할 수 있다. CI만 일회성 PostgreSQL service container를 사용한다.
+
+## Backend
+
+Repository root에서 실행한다.
+
+```sh
+python -m venv .venv
+```
+
+가상환경 활성화: PowerShell은 .venv/Scripts/Activate.ps1, macOS/Linux는 source .venv/bin/activate.
+
+```sh
+python -m pip install --require-hashes -r requirements.lock
+python -m pip install --no-deps --no-build-isolation -e .
+```
+
+.env.example을 .env로 복사한다. DATABASE_URL은 사용할 비운영 DB가 있을 때만 .env에서 설정한다. APP_ENV=development, TRADING_MODE=PAPER, 두 enable=false를 유지한다.
+
+```sh
+uvicorn services.api.main:app --host 127.0.0.1 --port 8000 --reload --no-access-log
+```
+
+| API | 의미 |
 |---|---|
-| docs/phase0/ | 21개 연구·설계 문서와 Phase 0 Review |
-| docs/decisions/ | 채택된 정책 ADR 및 미결 기술 선택 목록 |
-| docs/phase1/FOUNDATION_SCOPE.md | 다음 Work의 제한 범위·수용 기준 |
-| .gitignore | Secret·로컬 데이터·생성 파일 제외 |
-| .env.example | 빈 Secret 값·비활성 매매 기본값 |
+| GET /health/live | 프로세스 alive, 200 |
+| GET /health/ready | PostgreSQL SELECT 1 성공이면 200, 미설정/장애이면 503 |
+| GET /version | 이름·패키지 버전·Git SHA·환경·PAPER/BACKTEST·두 enable=false |
 
-apps, services, core, migrations, infra, tests, workflows의 빈 폴더를 미리 만들지 않는다. 실제 파일이 필요한 Phase에서만 생성한다.
+Readiness는 거래 readiness나 migration revision 보증이 아니다. DB가 없으면 liveness/version은 사용할 수 있고 readiness는 not_configured다. 환경 검증 오류에는 입력값을 노출하지 않는다.
 
-## Development Lifecycle
+로컬 SHA는 unknown-local이다. 실제 full SHA를 확인하려면 git rev-parse HEAD를 사용하여 GIT_SHA에 설정한다. PAPER/PRODUCTION metadata에는 실제 SHA가 필수다. CI는 checkout한 commit SHA, Vercel Preview는 VERCEL_GIT_COMMIT_SHA를 사용한다.
 
-Research → Backtest → Out-of-Sample → PAPER → Operational Validation → Live Readiness Audit
+## PostgreSQL / Alembic
 
-Live Readiness Audit 이후에도 자동 LIVE 전환은 없다. 수익성 주장을 하려면 별도의 데이터와 검증 증거가 필요하다.
+Alembic만 공식 migration 경로다. .env의 DATABASE_URL에 postgresql:// 또는 postgresql+psycopg:// 형식의 비운영 DSN을 설정한다. 원격 TLS·pooler 설정은 승인된 공급자 안내에 맞춰 구성한다.
 
-## Start Here
+```sh
+alembic upgrade head
+alembic current
+alembic check
+```
 
-[Executive Summary](docs/phase0/00_EXECUTIVE_SUMMARY.md) · [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [ADR Index](docs/decisions/README.md) · [Roadmap](docs/phase0/PROJECT_ROADMAP.md)
+0001_foundation은 Alembic version table만 만든다. Trading table은 만들지 않는다. APP_ENV=PRODUCTION에서는 migration을 거부한다. 앱을 시작할 때 migration을 자동 실행하지 않는다. DB 상태·사용 목적은 실제 대상 관리자가 확인해야 하며 환경 이름만으로 Production을 식별할 수는 없다.
 
-현재 install/run 명령은 없다. 다음 구현 범위는 [Recommended Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md)이며 별도 승인을 기다린다.
+Supabase 연결이 없어도 Foundation 검증은 진행할 수 있다. 승인되지 않은 기존 프로젝트를 복구·변경하지 않는다.
+
+## Frontend
+
+apps/web/.env.example을 apps/web/.env.local로 복사한다. 로컬 Backend에 연결할 때 API_BASE_URL=http://127.0.0.1:8000을 해당 파일에 설정한다. Broker/DB Secret은 넣지 않는다.
+
+```sh
+cd apps/web
+npm ci
+npm run dev
+```
+
+http://localhost:3000에서 환경·API/DB 상태·Web/API 버전·Git SHA·LIVE DISABLED를 확인한다. API 미연결은 Not connected, 프로세스만 살아 있고 DB가 준비되지 않으면 Not ready로 표시한다.
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm start
+```
+
+Production build는 로컬 산출물 검증이며 Production 배포가 아니다. API_BASE_URL은 서버에서만 사용한다. Git SHA와 버전도 Web과 API를 별도 표시하여 서로 다른 배포를 혼동하지 않는다.
+
+## Tests / Build
+
+Repository root, 활성화된 Python 환경:
+
+```sh
+ruff check .
+ruff format --check .
+mypy
+pytest
+python -m build --no-isolation
+python tools/check_repository.py
+```
+
+DB 통합시험은 TEST_DATABASE_URL에 전용 disposable DB의 DSN을 지정해야 한다. 미설정 시 해당 시험은 skip되며 DB 검증 PASS가 아니다. 통합시험은 Alembic version table 생성·연결·session·재실행·schema drift를 검증하므로 다른 업무 DB를 사용하지 않는다.
+
+CI는 DB 통합시험을 실제 실행하고 built wheel을 설치한 뒤 별도 경로에서 서버를 기동하여 health/version을 확인한다. Frontend도 production server를 실제 기동한다.
+
+Python 잠금 파일은 hash 검증 설치, Node는 npm ci를 사용한다. 의존성 변경 시 두 manifest와 해당 lockfile을 함께 review한다. Python lock 갱신 명령:
+
+```sh
+uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 --generate-hashes --only-binary :all: --output-file requirements.lock
+```
+
+## Repository / Workflow
+
+| 경로 | 내용 |
+|---|---|
+| core/ | Config, DB/session, JSON logging |
+| services/api/ | FastAPI health/version |
+| apps/web/ | Next.js 상태 화면·검증 |
+| migrations/ | Alembic revision infrastructure |
+| tests/, tools/ | 관련 테스트·서버 smoke·tracked-secret guard |
+| .github/workflows/ci.yml | 실제 Backend/Frontend quality gates |
+| docs/phase0/, docs/decisions/, docs/phase1/ | 설계·승인 결정·수용 기록 |
+
+GitHub Actions는 read-only token, 고정 action SHA, PR Secret 미사용으로 검증한다. 로컬 테스트와 CI 결과는 구분하며, branch protection은 실제 저장소 설정과 별도다. CI 자체는 배포하거나 주문을 활성화하지 않는다.
+
+Vercel Preview 프로젝트 연결과 Supabase 비운영 연결은 [외부 설정](docs/phase1/EXTERNAL_SETUP.md)에 정리했다. 아직 Trading Worker 위치의 빈 폴더는 만들지 않는다.
+
+## Next Gate
+
+다음은 DATA SOURCE DEEP AUDIT / MARKET DATA GATE다. 과거 Universe·폐지·기업행위·calendar·PIT/정정·라이선스·보관 정책을 확인한 후 Phase 2를 별도 승인한다. Factor 구현으로 바로 이동하지 않는다.
+
+[Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md) · [ADR Index](docs/decisions/README.md)
