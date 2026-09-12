@@ -1,11 +1,11 @@
 # Recommended Phase 1 Scope
 
-상태: PROPOSED / 사용자 승인 대기  
-전제: Phase 0 CONDITIONAL_PASS의 조건을 유지한다. 이 문서는 구현 시작 지시가 아니다.
+상태: APPROVED FOR PHASE 1 / 구현·검증 결과는 ACCEPTANCE.md 참조  
+전제: Phase 0 CONDITIONAL_PASS의 조건을 유지한다. 2026-09-12 사용자 지시로 아래 Foundation 구현과 지정 stack이 승인됐다.
 
 ## 목표
 
-안전한 기본 설정으로 기동·검증·버전 추적이 되는 최소 Foundation을 만든다. 아직 시장 데이터 수집·전략·매매 엔진을 구현하지 않는다. GitHub Repository의 문서 기준선을 review하고, 승인된 기술 선택만 실행한다.
+안전한 기본 설정으로 기동·검증·버전 추적이 되는 최소 Foundation을 만든다. 아직 시장 데이터 수집·전략·매매 엔진을 구현하지 않는다. GitHub Repository의 문서 기준선을 review하고, 승인된 기술 선택만 실행한다. 현재 허용 기술은 Python/FastAPI/Pydantic/SQLAlchemy/Alembic/PostgreSQL, Next.js/React/TypeScript, GitHub Actions와 Vercel Preview다.
 
 ## 정확한 구현 범위와 수용 기준
 
@@ -33,7 +33,7 @@ DB readiness가 성공해도 Trading readiness 또는 Enabled를 의미하지 �
 
 ## 기술·외부 작업 승인 경계
 
-Python/FastAPI, Next.js, PostgreSQL/Supabase, Alembic, Vercel 선택은 권고 상태다. 사용자가 Phase 1 범위와 해당 조합을 승인한 후 확정 ADR을 작성한다.
+Python/FastAPI/Pydantic/SQLAlchemy/Alembic/PostgreSQL, Next.js/React/TypeScript, GitHub Actions, Vercel Preview는 사용자 승인됐다. Supabase는 non-production 후보이며 실제 프로젝트 선택·연결은 미완료다. 확정 ADR과 외부 연결 상태를 구분한다.
 
 로컬/disposable PostgreSQL로 기반 시험은 가능하다. 실제 Supabase 연결, 프로젝트 생성, Vercel Git 연결/Preview, 유료 리소스·Secret 등록은 사용자가 지정·승인한 비운영 계정과 범위에서만 수행한다. 승인/계정이 없으면 해당 외부 항목을 Pending으로 보고하고 완료했다고 표시하지 않는다. Production schema나 Vercel Production을 임의 변경하지 않는다.
 
@@ -50,14 +50,16 @@ Python/FastAPI, Next.js, PostgreSQL/Supabase, Alembic, Vercel 선택은 권고 �
 
 별도 feature branch → 의미 단위 commit → PR → 실제 CI → review를 따른다. 이번 bootstrap PR을 merge하는 것만으로 Phase 1 실행 승인을 추론하지 않는다. CI check와 branch protection의 실제 적용 여부를 구분하고 Private repo 지원 기능을 확인한다.
 
-Phase 1 보고에는 파일/commit/PR, 실행 명령과 결과, health/version 증거, migration 검증, Preview URL 또는 미완료 사유, 위험·부채, 다음 Phase 제안을 포함한다. 보안·config·startup·type/build/migration 실패가 있으면 완료 판정하지 않는다. 외부 Preview가 미승인/미연결이면 Foundation은 PARTIAL이며 그 이유를 보고한다.
+Phase 1 보고에는 파일/commit/PR, 실행 명령과 결과, health/version 증거, migration 검증, Preview URL 또는 미완료 사유, 위험·부채, 다음 Phase 제안을 포함한다. 보안·config·startup·type/build/migration 실패가 있으면 완료 판정하지 않는다. 사용자의 최신 Acceptance 정책에 따라 외부 Preview/Supabase만 미연결이고 Core Foundation Gate가 모두 통과하면 USER_ACTION_REQUIRED와 CONDITIONAL_PASS를 보고한다.
 
-## User Decisions Required
+## Approval Record / Remaining Actions
 
-1. 초기화 PR의 문서 기준선 수용·merge 여부.
-2. 위 제한된 Phase 1 구현과 권고 stack(Python/FastAPI, Next.js, PostgreSQL, Alembic) 승인 여부.
-3. 외부 검증을 포함할 경우 비운영 Supabase/Vercel 계정·프로젝트, 비용 한도 및 Preview 연결 범위.
+1. 초기화 PR #1: 사용자 승인에 따라 merge commit 0764f33626e4db8dd11bf7c6d5ed87d24d2bdde5로 기준선을 확정했다. 기존 이력은 유지했다.
+2. 제한된 Phase 1 구현 및 지정 stack: 승인됨. Phase 1 PR merge는 별도 review 대상이다.
+3. 남은 사용자 조치: 비운영 Supabase project 지정·연결, Vercel Richman Git/Preview 연결. 자세한 상태는 [EXTERNAL_SETUP.md](EXTERNAL_SETUP.md)를 따른다.
 
 LIVE 활성화, 유료 데이터, VM provider는 지금 결정할 필요가 없으며 관련 후속 Phase에서 별도 승인한다.
 
 [Phase 0 Review](../phase0/PHASE_0_REVIEW.md) · [CI/CD Design](../phase0/CI_CD_ARCHITECTURE.md) · [ADR Index](../decisions/README.md)
+
+구현의 실제 Gate 결과: [ACCEPTANCE.md](ACCEPTANCE.md). 다음은 DATA SOURCE DEEP AUDIT / MARKET DATA GATE이며 Phase 2 구현을 자동 시작하지 않는다.
