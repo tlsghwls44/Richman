@@ -28,6 +28,7 @@ def test_postgres_connection_session_and_migration(
     try:
         command.upgrade(config, "head")
         command.upgrade(config, "head")
+        command.current(config)
         with engine.connect() as connection:
             assert (
                 connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one()
