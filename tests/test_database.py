@@ -29,9 +29,10 @@ def test_postgres_connection_session_and_migration(
         command.upgrade(config, "head")
         command.upgrade(config, "head")
         with engine.connect() as connection:
-            assert connection.exec_driver_sql(
-                "SELECT version_num FROM alembic_version"
-            ).scalar_one() == "0001_foundation"
+            assert (
+                connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one()
+                == "0001_foundation"
+            )
             assert inspect(connection).get_table_names() == ["alembic_version"]
         with create_session_factory(engine)() as session:
             assert session.connection().exec_driver_sql("SELECT 1").scalar_one() == 1

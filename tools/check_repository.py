@@ -14,9 +14,7 @@ def main() -> None:
     paths = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
     for name in filter(None, paths):
         path = Path(name)
-        if path.name == ".env" or (
-            path.name.startswith(".env.") and path.name != ".env.example"
-        ):
+        if path.name == ".env" or (path.name.startswith(".env.") and path.name != ".env.example"):
             raise RuntimeError(f"Environment file tracked: {name}")
         if path.suffix in {".pem", ".key", ".p12", ".pfx"}:
             raise RuntimeError(f"Credential file tracked: {name}")
