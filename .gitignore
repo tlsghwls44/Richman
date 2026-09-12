@@ -1,0 +1,92 @@
+# Environment and secrets; keep only the reviewed template
+.env
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+secrets/
+.secrets/
+secrets.*
+.secrets.*
+
+# Python environments, cache, tooling
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.pyright/
+.ruff_cache/
+.tox/
+.nox/
+
+# Node / frontend
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Builds, tests, coverage
+build/
+dist/
+coverage/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+junit.xml
+test-results/
+playwright-report/
+
+# Local databases and generated financial datasets
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+*.sqlite-*
+*.sqlite3-*
+*.duckdb
+*.duckdb.wal
+/data/
+/market_data_cache/
+/backtest_results/
+/research/data/
+/research/cache/
+/research/results/
+*.parquet
+*.arrow
+*.feather
+/cache/
+.cache/
+
+# Local logs, backups, temporary exports
+/logs/
+*.log
+/backups/
+/tmp/
+/temp/
+
+# IDE / OS local state
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*~
+*.swp
+*.swo
+
+# Lockfiles and small reviewed test fixtures are not blanket-ignored.
+# Do not add an exception for generated/licensed data without review.
