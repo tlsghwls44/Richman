@@ -1,44 +1,40 @@
 # Phase 1 External Setup
 
-확인일: 2026-09-12
+확인일: 2026-09-13
 
 ## Supabase
 
-SUPABASE_NONPROD = USER_ACTION_REQUIRED
+SUPABASE_NONPROD = PASS  
+SUPABASE_RLS = PASS
 
-연결된 계정에서 비활성 프로젝트 하나를 확인했지만 Richman 전용 non-production으로 지정된 프로젝트는 없었다. 기존 프로젝트 복구·생성·DDL·Secret 조회를 수행하지 않았다. 실제 DB 검증은 GitHub CI의 disposable PostgreSQL 17로 수행한다.
+- Project: `richman-dev`
+- Region / status: `ap-northeast-2` / `ACTIVE_HEALTHY`
+- PostgreSQL: 17.6
+- Connectivity: 원격 `postgres` database의 `SELECT` 검증 통과
+- Alembic current: `0002_alembic_version_rls (head)`
+- Public base tables: `alembic_version` 1개
+- RLS / policies: enabled / 0
+- Application·Trading table: 없음
+- Production 변경: 없음
 
-USER_ACTION_REQUIRED: Supabase non-production project connection
+Migration source는 [PR #3](https://github.com/tlsghwls44/Richman/pull/3)의 Alembic revision으로 관리한다. 사용자가 credential을 공개하지 않고 승인된 non-production DSN으로 `alembic upgrade head`를 실행했으며, Work 세션이 원격 catalog를 독립 재검증했다. Supabase 별도 migration path는 사용하지 않았다.
 
-사용자가 비운영 프로젝트를 지정하고 필요한 접속을 비밀 환경 설정에 구성하면 연결을 검증할 수 있다. 자격증명을 대화·Git·Frontend에 넣지 않는다. Provider의 direct/session pooler와 TLS 요구를 확인하며 alembic.ini에 DSN을 저장하지 않는다. Production schema는 대상이 아니다.
+Security Advisor의 유일한 결과는 `rls_enabled_no_policy` INFO다. 이 테이블은 Data API의 anon/authenticated 접근을 허용하지 않는 migration metadata이므로 policy 0은 의도된 default-deny 상태다. 이 INFO를 없애기 위한 policy를 만들지 않는다. Critical/Warning security finding은 0건이다.
 
 ## Vercel Preview
 
-VERCEL_PREVIEW = USER_ACTION_REQUIRED
+VERCEL_PREVIEW = PASS
 
-Vercel team 접근은 확인했으나 연결된 프로젝트는 없었다. Richman Git integration/Preview URL은 아직 없고 Production을 생성·배포하지 않았다. 기능적인 로컬 production build와 서버 smoke는 GitHub CI에서 수행한다.
+- Repository / project: `tlsghwls44/Richman` / `richman`
+- Root / framework: `apps/web` / Next.js
+- Preview environment: `APP_ENV=DEVELOPMENT`, `TRADING_MODE=PAPER`
+- Trading flags: `TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`
+- Preview deployment: READY
+- Production: `live=false`; Production deployment 없음
+- Broker/Database credentials: 주입하지 않음
 
-USER_ACTION_REQUIRED: Vercel Richman project / GitHub Preview connection
-
-연결 시 필요한 설정:
-
-| 항목 | 값 / 조건 |
-|---|---|
-| Repository | tlsghwls44/Richman |
-| Root Directory | apps/web |
-| Framework | Next.js |
-| Node | 24 |
-| Install / Build | npm ci / npm run build |
-| 환경 | Preview 전용, APP_ENV=DEVELOPMENT |
-| 거래 설정 | TRADING_MODE=PAPER, 두 enable=false |
-| Git SHA | VERCEL_GIT_COMMIT_SHA 시스템 값 사용; 가짜 GIT_SHA 금지 |
-| API | 승인된 비운영 HTTPS API가 있을 때만 API_BASE_URL |
-| Secret | Broker/Database credential 주입 금지 |
-
-Native Git Preview가 GitHub CI와 병렬로 시작할 수 있다. 이것을 CI → Preview gate 완료로 표시하지 않는다. 연결 시 CI 성공한 exact commit만 Preview에 배포되는 실제 정책을 확인해야 한다. 현재 자동 Preview workflow나 Vercel token은 없다.
-
-Phase 1의 Next config는 VERCEL_ENV=production build를 거부한다. 프로젝트 import 과정의 기본 production deployment를 허용했다는 뜻이 아니다. 사용자가 Preview 전용 연결 절차를 확인한 뒤 진행한다.
+`VERCEL_ENV=production` build guard를 유지한다. Preview의 Backend API 연결은 아직 구성하지 않았으며 이는 Phase 1 Foundation acceptance의 blocker가 아니다.
 
 ## 판정
 
-외부 두 항목의 미완료만으로 Core Foundation이 NO_GO가 되지는 않는다. 실제 Backend/Frontend/DB/migration/CI가 모두 통과하면 CONDITIONAL_PASS를 적용한다. 외부 연결 성공이나 Preview URL을 추정해서 기록하지 않는다.
+외부 설정과 RLS hardening gate가 통과했다. PR #3이 병합되면 Phase 1 PASS가 main의 공식 기준선이 된다. Phase 2와 거래 기능은 별도 승인 없이는 시작하지 않는다.
