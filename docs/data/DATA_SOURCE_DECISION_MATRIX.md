@@ -1,0 +1,36 @@
+# Data Source Decision Matrix
+
+기준: 2026-09-13 / main `b12c78b245ffea6f6d52f9c3a974f262ba184d68`.
+공식 문서 근거·약관·미검증 사항은 [Audit](DATA_SOURCE_DEEP_AUDIT.md#sources)에 있다. 아래 Preferred는 조건부 기술 추천이며 사용권 또는 데이터 품질 승인과 다르다. Backup도 자동 전환 허가가 아니다.
+
+| Dataset | Preferred | Backup | History | PIT | Delisted | Automation | Cost | License | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| Symbol Master | KRX 기본정보 | 허가된 KRX 납품 + KIND/DART 대조 | KRX 서비스 2010-01-04부터; 상태/ID 체인 미검증 | 효력일·관측일 분리 필요 | 명세만으로 완전성 불명 | 승인 API 후보 | API 무료 우선, 납품 견적 미확인 | 장기 snapshot 권리 확인 | CONDITIONAL |
+| Historical Universe | KRX 역사 snapshot + 사건 원장 | 역사 membership 보장 licensed feed | 2018 기준 전 종목 복원 미검증 | membership와 당시 알려진 상태 분리 | 폐지·장기정지 대조 필수 | 사건 feed의 허가 경로 미정 | 무료 우선, 유료 가능 | 사건 보관·가공 권한 미결 | CONDITIONAL |
+| OHLCV | KRX 양 시장 일별매매 | 허가된 역사 납품; KIS는 표본 보조만 | 시작 공지는 있으나 종목별 coverage 미검증 | Daily 확정/수정 시각 미정 | 폐지 가격 표본 미검증 | KRX 승인 API; KIS integration 제외 | 무료 API 후보 | 원/정규화/파생/백업 권리 미결 | CONDITIONAL |
+| Corporate Actions | KIND 효력 공지 + receipt 원문 | 계약된 action feed | 유형별 완전 이력 미정 | 공지·효력·권리일 분리 | 합병·청산·terminal cash 포함 필요 | 공개 화면은 API 허가 아님 | 무료 증거/유료 feed 후보 | 원문 및 가공 사건표 권리 확인 | CONDITIONAL |
+| Calendar | KRX 연간 운영·예외 공지 | 허가된 공식 session 파일 | 2018 이후 모든 연도와 예외 대조 필요 | 당시 공지와 최종 실제 세션 구분 | 해당 없음 | 자동 배포 계약 미확인 | 공개 공지 우선 | calendar 가공/저장 범위 확인 | CONDITIONAL |
+| Sector | 효력일 포함 KRX 산업분류 | 역사 분류 licensed feed | 현재 분류만으로 불충분 | vintage 미검증 | 폐지기업 분류 필요 | 허가 feed 미선정 | 견적 미확인 | 납품·재사용 계약 필요 | CONDITIONAL |
+| Financials | OpenDART receipt 원문/XBRL | as-reported PIT 계약 feed | 전체재무 명세 2015년부터; 원문별 가용성 별도 | receipt별 최초/정정 확인 필요 | 폐지 법인 receipt coverage 미검증 | 승인 OpenDART API | 무료 우선 | 첨부 원문·장기 저장 권리 확인 | CONDITIONAL |
+| Valuation | PIT 재무 + 원가격·당시 주식수 직접 계산 | 정의/vintage 있는 공급 지표 | 입력 coverage 교집합만 | 모든 분모·분자 cutoff 준수 | terminal event와 재무 결측 처리 | 입력 권리 확보 후 자체 계산 | 계산 자체 별도 구독 없음 | 파생지표 권리가 입력 계약에 종속 | CONDITIONAL |
+| Macro | ECOS + 작성기관 발표 증거 | 작성기관 원문/vintage feed | series/item별 상이; 수록기간 미확정 | 조회값과 발표 vintage 별도 | 해당 없음 | ECOS 승인 API | 무료 우선 | 원 작성기관 제한·출처·보관 확인 | CONDITIONAL |
+
+## Excluded or limited paths
+
+- 현재 상장목록을 과거에 적용: FAIL. historical membership 대체 불가.
+- 현재 재작성된 연도별 재무 API 값에 공시 지연만 더하기: historical PIT 용도 FAIL.
+- 산업분류 대신 소속부 사용, 현재 sector 소급: FAIL.
+- pykrx를 원천 데이터나 사용권으로 취급: FAIL. wrapper는 KRX/Naver 접근 구현이며 core 수집 후보에서 제외.
+- FnSpace 공개 기본 license의 DB 구축 경로: FAIL. 별도 계약이 요구를 해결하는지는 미확인.
+- 금융위 시세 API: 지연/가공·재배포 제한 때문에 주 수집원으로 선정하지 않음. 원 공급이 같아 KRX 독립 검증원도 아님.
+- KIS 차트: broker 보조 후보. 장기 보관·폐지·조정 정의가 미검증이므로 완전 역사 원장으로 선정하지 않음.
+
+## Acceptance order
+
+1. 허용 목적/저장/보존/파생/계약 종료/클라우드 권리 확인.
+2. identifier와 historical membership, 폐지 및 세션의 전수 coverage 확인.
+3. 원가격·기업행위의 의미와 사건 표본 검증.
+4. 재무 원문 vintage, restatement, 업종/거시 발표 이력의 별도 수용.
+5. dataset manifest와 재현성 규칙 검증 후 사용자에게 구현 승인 요청.
+
+`MARKET_DATA_GATE=NO_GO`. 한 후보 API가 무료이고 동작하더라도 나머지 필수 증거를 대체하지 않는다. [G01–G08](DATA_SOURCE_DEEP_AUDIT.md#required-evidence-before-reopening-the-gate)의 미결을 해소하기 전 Phase 2 구현 범위는 0이다.

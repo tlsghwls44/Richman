@@ -1,0 +1,85 @@
+# Point-in-Time Financial and Macro Policy
+
+상태: PROPOSED_POLICY, 문서 설계만 수행. 적용 가능한 공급 데이터의 증거는 [Audit](DATA_SOURCE_DEEP_AUDIT.md#financials-and-corrections). `PIT_FINANCIALS=CONDITIONAL`, `RESTATEMENT_CONTROL=CONDITIONAL`.
+
+## Time contract
+
+| 필드 | 의미 | 없는 경우 |
+|---|---|---|
+| fiscal_period_start / end | 회계 측정 기간 | 보고서에서 검증; 공시일로 대체 금지 |
+| filing_date | 기관이 제공하는 접수 날짜 | 결측 원인 기록 |
+| accepted_at | 기관 접수 timestamp | 날짜의 00:00을 가짜 timestamp로 만들지 않음 |
+| published_at | 외부 이용 가능 시각 | 날짜만 있으면 precision=date |
+| available_at | 전략이 이용해도 되는 가장 이른 시각 | 보수적 규칙과 rule version으로 산출 |
+| effective_at | 사건/분류/금리 등이 효력을 갖는 때 | 공개 시각과 독립; 미래 효력 사건도 이미 공지됐을 수 있음 |
+| correction_at | 정정본이 공개된 시각/날짜 | 최초 공시 시각을 덮어쓰지 않음 |
+| fetched_at | Richman이 원본을 수신한 UTC 시각 | 과거 공개시각으로 소급 작성 금지 |
+| ingested_at / validated_at | 내부 처리 완료 시각 | fetched_at과 별도 |
+
+원문 시간대와 정밀도를 보존하고 비교 timestamp는 UTC로 정규화한다. 한국 거래일은 Asia/Seoul calendar에 연결한다. timestamp 불명확한 자료에 장중 사용을 허용하지 않는다.
+
+## Two distinct replay modes
+
+- Historical public-information reconstruction: 독립 검증된 과거 원문과 publication evidence에 기반한다. 오늘 수집했더라도 과거 원문이라는 사실이 입증되면 사용 가능하다. 결과에는 reconstructed라는 성격과 근거를 남긴다.
+- Operational replay: 실제 그때 시스템이 수신·검증한 snapshot만 사용한다. 허용시각은 공개 가능시각, fetched_at, validated_at 중 가장 늦은 때 이후다. 오늘 확보한 원문을 과거 운영 결과에 몰래 주입하지 않는다.
+
+두 모드의 dataset ID를 분리한다. 전자는 당시 시스템의 수집 성공을 증명하지 않는다. 후자는 누락·장애로 당시 모르던 값도 그대로 누락이어야 한다.
+
+## POINT_IN_TIME_FINANCIAL_POLICY
+
+1. corp_code는 법인 식별자이며 종목/우선주/상장 구간은 별도 mapping한다.
+2. 원문 접수번호별 bytes/hash와 출처를 보존할 권한이 확보된 경우만 historical evidence로 사용한다.
+3. 검색은 최초·정정·철회 제출본을 모두 추적한다. 최신본만 조회해 역사 corpus를 만들지 않는다. 페이지 총건수, 3개월 등 요청 제한, 중복 receipt, 누락 구간을 검증한다.
+4. 연도/보고서별 convenience API는 비교·추출 보조다. 반환 receipt와 해당 원문 값이 일치하는지 확인하지 않으면 historical PIT 입력이 아니다.
+5. 공개 날짜만 확인되면 **그 날짜보다 뒤인 첫 검증된 KRX 거래 세션의 개장 이후**부터 허용한다. 거래일 파일이 미검증이면 eligibility=false. 같은 날 공시 전 거래에 사용하지 않는다.
+6. 정확한 공개시각이 확보되면 그 시각 이후의 다음 전략 decision cutoff에서 사용한다. 같은 timestamp 내 순서가 불명하면 한 decision 늦추거나 제외한다.
+7. 상충하는 동일일 정정본의 최종 순서를 증명하지 못하면 다음날이라는 이유만으로 임의 선택하지 않는다. 원문 관계/순서 증거를 확보할 때까지 해당 항목 격리한다.
+8. fiscal_period가 과거여도 이후 보고서의 비교열에서 처음 얻은 값은 이후 보고서 공개 전 사용 금지다.
+9. 관측 결측과 실제 0, 보고 안 함, parsing 실패, 통화/단위 불명을 구분한다. 미래 관측값으로 backfill하지 않는다.
+
+근거: OpenDART [검색 계약](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001), [전체재무 요청](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS003&apiId=2019020), [접수 원문](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019003). 날짜만 있는 접수와 vintage 지정 없는 재무 요청의 차이를 정책으로 보완하며, 날짜 규칙만으로 수정값 문제를 해결한다고 주장하지 않는다.
+
+## RESTATEMENT_POLICY
+
+- 초기 제출본과 모든 정정/철회는 append-only version으로 연결한다. 원본을 정정값으로 overwrite하지 않는다.
+- revision chain에는 predecessor, successor, relation evidence, 공개 가능시각, 변경된 항목을 기록한다. 연결 근거가 없으면 receipt 번호의 크기나 보고서명만으로 자동 확정하지 않는다.
+- as_of cutoff에는 그때까지 공개된 유효 제출본 중 관계가 검증된 최신본만 고른다. 이후 정정은 이후 cutoff에만 영향을 준다.
+- **현재 검색 응답의 정정/철회 표시도 미래 정보일 수 있다.** 오늘 보이는 표시 때문에 당시 유효했던 최초본을 역사 전체에서 제외하지 않는다. 철회 공개 이후에는 별도 이용중지/결측 정책을 적용한다.
+- 공급자가 동일 receipt bytes를 재작성하면 content hash가 다른 source revision으로 격리한다. receipt ID만으로 immutable을 보증하지 않는다.
+- as_reported와 latest_restated 연구 데이터셋을 분리한다. 후자는 회계 비교 연구용이지 당시 매매 가능 정보의 증거가 아니다.
+- 원문 최초본이 없어 정정본만 남으면 `PIT_UNRECOVERABLE`로 표시한다. 임의 지연이나 추정으로 PASS 처리하지 않는다.
+
+예시(가상): 최초 보고서 공개일 2020-04-29, 정정일 2020-05-15라면 2020-05-01 cutoff의 값에 5월 정정값을 넣지 않는다. 최초본도 calendar 기반 이용시각을 통과해야 한다. 그 날짜가 거래일인지와 실제 주문 가능 여부는 별도이며 이 예시는 거래일을 보증하지 않는다.
+
+## Accounting and historical valuation
+
+연결/별도, 지배기업/비지배지분, 계속/중단영업, 통화와 단위, 계정 taxonomy, 결산월, 기간길이를 명시한다. 같은 이름의 계정을 무조건 동일 의미로 합치지 않는다. 해당 법인에 연결재무가 없으면 별도 선택 정책을 기록하고 계열사 간 합산하지 않는다.
+
+TTM은 cutoff에서 알려진 일관된 범위·정책의 기간만 사용한다. 누적 현금흐름/손익을 분기값으로 바꿀 때 호환되는 누적 기간끼리 차감하고 양쪽 vintage를 남긴다. 결산월 변경·단위 변경·restatement 불일치는 계산 중지 사유다.
+
+| 지표 후보 | 자체 계산 정의안 | 차단 조건 |
+|---|---|---|
+| PER / earnings yield | 동일 주주범위 시총 / TTM 귀속이익, 역수 | 적자 PER는 N/A; 적자 yield는 별도 명시, 회계범위 불일치 차단 |
+| PBR | 해당 지분범위 시총 / 귀속자본 | 자본 0 이하, 우선주 배분 불명 |
+| PSR | 명시한 전체 equity 시총 / TTM 매출 | 지분/연결범위 불일치; 매출 0 이하 |
+| FCF yield | TTM(영업현금흐름 - 명시적 capex) / 대응 시총 | capex sign·범위·누적기간 불명 |
+| EV / EBITDA | (시총 + 정의된 부채 + 필요 조정 - 현금) / TTM EBITDA | 우선주/비지배지분 조정 불명, EBITDA 0 이하, D&A 불명 |
+
+이는 계산 후보 정의이지 구현 또는 투자 유효성 승인 아니다. EPS는 가중평균 주식수, BPS는 기말 관련 주식수와 연결될 수 있으므로 같은 분모로 대체하지 않는다. KRX 상장주식수와 treasury-adjusted outstanding, diluted shares를 구분한다. 보통주 가격에 전체 자본을 임의 배분하지 않는다. 모든 주식수·부채·현금도 cutoff에 알려진 값이어야 한다.
+
+## Macro release policy
+
+관측월/분기와 발표일을 분리한다. ECOS의 현재 시계열을 historical vintage로 부르지 않는다. GDP 속보/잠정/확정, CPI 기준년/계절조정, 통화량 revision은 공개 버전별로 관리한다. 금리 결정시각과 시행일, FX fixing과 발표시각도 별도다.
+
+[한국은행 통계공표일정](https://www.bok.or.kr/portal/stats/statsPublictSchdul/listCldr.do?menuNo=200775)은 예정 발표 탐색원이다. 실제 발표 원문/시각을 대조하고 일정만으로 조기 공개를 가정하지 않는다. 과거 vintage 부재 지표는 descriptive-only로 격리하거나 regime 입력에서 제외한다.
+
+## Future acceptance tests — not executed
+
+- 공개 전/당일/다음 세션 경계, 휴일, 시각 불명, 동일일 정정 순서.
+- 최초값과 후일 정정값이 다른 원문; cutoff를 바꾸면 의도한 시점에만 값 변경.
+- 현재 rm 표시가 과거 최초본 eligibility를 바꾸지 않음.
+- 사후 비교열·미래 주식수·최신 macro 값이 과거 계산에 침투하면 reject.
+- 운영 replay는 늦게 수신한 원문을 과거 snapshot에 추가하지 않음.
+- 폐지법인·비12월 결산·연결/별도·누적 CF와 단위 예외 표본.
+
+이 시험의 fixture 확보와 실행 증거 없이는 하위 Gate PASS 불가. [Lineage](DATA_LINEAGE_POLICY.md)와 [Storage](DATA_STORAGE_STRATEGY.md)를 함께 적용한다.
