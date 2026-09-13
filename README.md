@@ -33,8 +33,10 @@ python -m venv .venv
 
 ```sh
 python -m pip install --require-hashes -r requirements.lock
-python -m pip install --no-deps --no-build-isolation -e .
+python -m pip install --no-deps --no-build-isolation .
 ```
+
+Phase 1의 공식 로컬 경로는 CI와 동일한 non-editable install이다. Hatchling editable install은 별도 build dependency가 필요하므로 현재 잠금된 baseline에 포함하지 않는다.
 
 .env.example을 .env로 복사한다. DATABASE_URL은 사용할 비운영 DB가 있을 때만 .env에서 설정한다. APP_ENV=development, TRADING_MODE=PAPER, 두 enable=false를 유지한다.
 
