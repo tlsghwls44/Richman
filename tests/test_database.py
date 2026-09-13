@@ -28,12 +28,34 @@ def test_postgres_connection_session_and_migration(
     try:
         command.upgrade(config, "head")
         command.upgrade(config, "head")
+        command.current(config)
         with engine.connect() as connection:
             assert (
                 connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one()
-                == "0001_foundation"
+                == "0002_alembic_version_rls"
             )
             assert inspect(connection).get_table_names() == ["alembic_version"]
+            assert (
+                connection.exec_driver_sql(
+                    """
+                    SELECT c.relrowsecurity
+                    FROM pg_class AS c
+                    JOIN pg_namespace AS n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public' AND c.relname = 'alembic_version'
+                    """
+                ).scalar_one()
+                is True
+            )
+            assert (
+                connection.exec_driver_sql(
+                    """
+                    SELECT count(*)
+                    FROM pg_policies
+                    WHERE schemaname = 'public' AND tablename = 'alembic_version'
+                    """
+                ).scalar_one()
+                == 0
+            )
         with create_session_factory(engine)() as session:
             assert session.connection().exec_driver_sql("SELECT 1").scalar_one() == 1
         command.check(config)

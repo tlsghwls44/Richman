@@ -1,18 +1,20 @@
 # Phase 1 Acceptance
 
-검증일: 2026-09-12  
-PHASE_1_STATUS = CONDITIONAL_PASS
+검증일: 2026-09-13  
+PHASE_1_STATUS = PASS
 
-Core Foundation은 통과했다. Vercel Preview와 Supabase non-production 연결은 사용자 조치가 남아 있어 전체 PASS로 표시하지 않는다. Phase 2 구현을 시작하지 않는다.
+Core Foundation, Vercel Preview, Supabase non-production 연결과 Alembic version table RLS hardening이 통과했다. PR #3이 병합되면 이 상태가 main의 공식 기준선이 된다. Phase 2 구현을 시작하지 않는다.
 
 ## Baseline / Evidence
 
 - Phase 0 PR #1은 사용자 승인에 따라 merge commit 0764f33626e4db8dd11bf7c6d5ed87d24d2bdde5로 병합했다. 기존 commit history는 유지했다.
-- Phase 1 branch: feature/phase1-foundation. Phase 1 PR merge는 별도 review 대상이다.
-- 실행 코드 검증 commit: 915fcc1a850b44473d5ea613875028bff55bdaee
-- 실제 CI: [Foundation CI 34675532383](https://github.com/tlsghwls44/Richman/actions/runs/34675532383)
-- 이 기록을 추가하는 문서 commit의 최종 결과는 [branch의 최신 CI](https://github.com/tlsghwls44/Richman/actions/workflows/ci.yml?query=branch%3Afeature%2Fphase1-foundation)와 PR Checks에서 확인한다.
-- 로컬 실행기가 없는 Work 세션이므로 clean install/build/runtime 검증은 GitHub-hosted Ubuntu 24.04, Python 3.12, Node 24, PostgreSQL 17에서 수행했다. Windows/macOS에서 직접 실행한 증거로 표시하지 않는다.
+- Phase 1 PR #2는 merge commit 440f708206b4bce16fca06dee1120d192320db87로 main에 병합했다.
+- RLS hardening은 [PR #3](https://github.com/tlsghwls44/Richman/pull/3)의 Alembic revision `0002_alembic_version_rls`로 관리한다.
+- Core 실행 코드 검증 commit: 915fcc1a850b44473d5ea613875028bff55bdaee
+- Core CI: [Foundation CI 34675532383](https://github.com/tlsghwls44/Richman/actions/runs/34675532383)
+- RLS migration/test CI: [Foundation CI 34702054237](https://github.com/tlsghwls44/Richman/actions/runs/34702054237)
+- 사용자가 credential을 공개하지 않고 `richman-dev`에 `alembic upgrade head`를 실행했으며 `alembic current`는 `0002_alembic_version_rls (head)`를 반환했다. Work 세션은 원격 catalog와 Advisor를 독립 재검증했다.
+- Clean install/build/runtime와 migration 회귀검증은 GitHub-hosted Ubuntu 24.04, Python 3.12, Node 24, disposable PostgreSQL 17에서 수행했다.
 
 ## Acceptance Gates
 
@@ -35,8 +37,10 @@ Core Foundation은 통과했다. Vercel Preview와 Supabase non-production 연�
 | LIVE_DEFAULT_DISABLED | PASS | LIVE/enable 요청 거부, 주문 endpoint 없음 |
 | SECRET_CHECK | PASS | tracked 파일·빈 예시·token pattern, client canary 격리 |
 | GITHUB_CI | PASS | Backend/Frontend jobs 모두 success |
-| VERCEL_PREVIEW | USER_ACTION_REQUIRED | 연결된 Richman 프로젝트·Preview URL 없음 |
-| SUPABASE_NONPROD | USER_ACTION_REQUIRED | 지정된 비운영 프로젝트 접속 미구성 |
+| VERCEL_PREVIEW | PASS | `tlsghwls44/Richman`, root `apps/web`, Next.js Preview READY; Production live=false |
+| SUPABASE_NONPROD | PASS | `richman-dev`, ACTIVE_HEALTHY, PostgreSQL 17.6, 원격 connectivity 확인 |
+| SUPABASE_RLS | PASS | revision `0002_alembic_version_rls`, RLS=true, policy=0 |
+| SECURITY_ADVISOR | PASS | Critical/Warning 0; 의도된 `rls_enabled_no_policy` INFO 1건 |
 
 추가 Frontend unit tests: 15 passed. API에 health/live, health/ready, version 외 금융 endpoint는 없다. 주문/Worker/Factor/Ranking/Risk/OMS/Reconciliation은 구현하지 않았다.
 
@@ -52,7 +56,8 @@ Config는 frozen typed model이며 LIVE mode, 두 trading enable flag의 true/�
 
 ## Known Limitations / Technical Debt
 
-- Vercel team 접근은 확인했지만 프로젝트가 없고, Supabase의 기존 비활성 프로젝트는 용도 미지정이라 변경하지 않았다.
+- Vercel Preview는 인증 보호 상태이며 Backend API는 아직 연결하지 않았다.
+- `public.alembic_version`의 `rls_enabled_no_policy` INFO는 API 역할에 접근을 허용하지 않는 의도된 default-deny 설계다. 이를 제거하기 위한 anon/authenticated policy를 만들지 않는다.
 - Backend pytest에서 httpx TestClient 및 AnyIO BlockingPortal 관련 upstream deprecation 경고 2건을 관측했다. 시험은 통과했고 경고를 숨기지 않았다.
 - Python 3.13/3.14와 Windows/macOS 실행은 이번 CI의 검증 범위 밖이다.
 - Readiness는 DB 연결 확인이며 migration revision, Broker 또는 trading readiness는 아니다.
@@ -63,10 +68,9 @@ Config는 frozen typed model이며 LIVE mode, 두 trading enable flag의 true/�
 
 ## User Action Required
 
-USER_ACTION_REQUIRED: Supabase non-production project connection  
-USER_ACTION_REQUIRED: Vercel Richman project / GitHub Preview connection
+외부 설정 관련 사용자 조치는 없다. 자격증명을 대화나 Repository에 저장하지 않았다.
 
-자세한 연결 범위와 안전한 설정은 [EXTERNAL_SETUP.md](EXTERNAL_SETUP.md)를 따른다. 자격증명을 대화에 보내거나 Repository에 넣지 않는다. Phase 1 PR review/merge 여부도 별도 사용자 결정이다.
+PR #3의 review/merge는 별도 승인 대상이며, 병합 전까지 main의 공식 migration head는 기존 기준선을 유지한다. 자세한 연결 증거와 안전 경계는 [EXTERNAL_SETUP.md](EXTERNAL_SETUP.md)를 따른다.
 
 ## Recommended Next Gate
 
@@ -80,6 +84,6 @@ USER_ACTION_REQUIRED: Vercel Richman project / GitHub Preview connection
 - Historical valuation availability.
 - 데이터 license·재배포·retention/storage 정책.
 
-Phase 1의 조건부 수용은 위 데이터 Gate의 통과, Factor 구현 또는 거래 승인으로 확대하지 않는다.
+Phase 1 PASS는 위 데이터 Gate의 통과, Factor 구현 또는 거래 승인으로 확대하지 않는다.
 
 [실행 방법](../../README.md) · [Scope](FOUNDATION_SCOPE.md) · [ADR](../decisions/README.md)
