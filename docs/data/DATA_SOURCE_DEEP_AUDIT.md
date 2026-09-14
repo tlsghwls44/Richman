@@ -1,5 +1,7 @@
 # Data Source Deep Audit / Market Data Gate
 
+> Subsequent evidence (2026-09-14): an authenticated bounded KRX sample was reviewed in [KRX_SAMPLE_AUDIT_RESULT](KRX_SAMPLE_AUDIT_RESULT.md). It changes `COVERAGE_GATE` from `NOT_TESTED` to `CONDITIONAL_PASS` and establishes `KRX_MARKET_CORE_GATE=CONDITIONAL_PASS`; it does not replace this full-audit baseline or change `MARKET_DATA_GATE=NO_GO`.
+
 ## Decision and scope
 
 `MARKET_DATA_GATE=NO_GO` — 공급 후보와 설계는 정리되었지만, 한국 주식 전체 역사 연구용 수집을 승인할 증거는 아직 부족하다. NO_GO는 데이터 취득 불가능의 단정이 아니라 **필수 이력·권리 검증 전 구현 진입 보류**다. 문서 PR 승인은 데이터 사용계약 승인이나 Phase 2 구현 승인이 아니다.
