@@ -1,6 +1,6 @@
 # Point-in-Time Financial and Macro Policy
 
-상태: PROPOSED_POLICY, 문서 설계만 수행. 적용 가능한 공급 데이터의 증거는 [Audit](DATA_SOURCE_DEEP_AUDIT.md#financials-and-corrections). `PIT_FINANCIALS=CONDITIONAL`, `RESTATEMENT_CONTROL=CONDITIONAL`.
+상태: PROPOSED_POLICY, 문서 설계만 수행. 적용 가능한 공급 데이터의 증거는 [Audit](DATA_SOURCE_DEEP_AUDIT.md#financials-and-corrections). 2026-09-14 evidence review에서 source feasibility는 `PIT_FINANCIALS=CONDITIONAL`이지만 실행 증거가 없어 `PIT_VALUE_REPRODUCTION=FAIL`, `RESTATEMENT_CONTROL=FAIL`, `FINANCIAL_PIT_GATE=NO_GO`다. 근거와 로컬 검증 계약은 [Financial PIT Evidence](FINANCIAL_PIT_EVIDENCE.md) 및 [Restatement Evidence](RESTATEMENT_EVIDENCE.md)에 있다.
 
 ## Time contract
 
