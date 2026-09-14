@@ -1,21 +1,23 @@
 # Market Data Access & Rights Verification Gate
 
-Role: Quant Data Licensing / Market Data Access Auditor
+Role: Quant Data Rights Rebaseline Auditor
 
-검토일: 2026-09-13. 기준 main: `a6e39b626541e25466ac05a866fc87830339a9e4`.
-`PHASE_1_CLOSED=PASS`, `MARKET_DATA_GATE=NO_GO` 유지.
+재검토일: 2026-09-14. 기준 main: `c598a3aec13bff87a85e938ad2ca722e0b8bf314`.
+`PHASE_1_STATUS=PASS`, `PHASE_1_CLOSED=PASS`, `MARKET_DATA_GATE=NO_GO` 유지.
 
 ## Decision
 
-`MARKET_DATA_ACCESS_RIGHTS_GATE=NO_GO`.
+`KRX_ACTIVE_TERM_RIGHTS_GATE=PASS`, `MARKET_DATA_ACCESS_RIGHTS_GATE=CONDITIONAL_PASS`.
 
-개인 연구·투자 목적의 허용 근거는 확보했다. 그러나 Richman이 요구하는 저장·가공·백업·장기 재현 전체 경로의 권리는 아직 확인되지 않았다. 특히 종료 후 원천정보를 이용하는 backtest는 현행 KRX 공개약관과 충돌한다. 인증키 발급만으로 이 문제가 해소되지 않는다.
+계정 접근, 인증키 신청 승인·발급과 공식 KRX 회신/계정 조건을 확인한 사용자 증거가 추가됐다. 유효한 계약을 끊김 없이 유지하는 동안 개인 비상업 연구·투자, 자동 수집, 본인 전용 Local/Cloud 저장, 변환·파생, 백업, 장기 연구와 반복 Backtest 요구는 충족한다. 다만 계약 종료 시 원천 및 해당 권리에 종속된 가공 데이터 삭제가 원칙이며, 종료 후 기존 데이터의 Backtest 재사용 권리는 없다.
+
+따라서 active-term 권리는 PASS지만 영구 재사용권이 없으므로 전체 Access Rights Gate는 CONDITIONAL_PASS다. Historical universe, delisted coverage, corporate action, price semantics, completeness는 API로 시험하지 않았으므로 `COVERAGE_GATE=NOT_TESTED`, `MARKET_DATA_GATE=NO_GO`를 유지한다.
 
 이번 결과는 기술 프로젝트의 이용권 수용 판단이며 법률 자문이 아니다. 원천별/사용목적별 허용범위와 실제 계정 승인을 구분한다. 기존 [Deep Audit](DATA_SOURCE_DEEP_AUDIT.md), [Decision Matrix](DATA_SOURCE_DECISION_MATRIX.md), [Storage](DATA_STORAGE_STRATEGY.md), [PIT](POINT_IN_TIME_POLICY.md)의 의미를 바꾸지 않고 아래 확인 근거를 추가한다.
 
 ## Evidence register
 
-모든 링크는 공식 자료다. 표시된 시행일/수정일과 이번 열람일을 구분한다. 공개 화면을 읽었으며 로그인 후 약관/승인 상태는 확인하지 않았다. `ACCOUNT_FLOW` 증거는 없다. 날짜 표시 없는 FAQ 답변은 열람일 기준이다.
+K01~E04는 공식 공개 자료다. U01/U02는 사용자가 공식 KRX 계정 흐름과 회신/계정 조건에서 확보해 비밀·개인식별정보를 제거하여 전달한 증거다. Work는 원문 계정에 로그인하거나 회신 원본을 저장하지 않았으며, 인증키·계정·이메일 주소는 문서화하지 않는다. 날짜 표시 없는 FAQ 답변은 최초 검토일 기준이다.
 
 | ID | Type | Source / 검토 범위 |
 |---|---|---|
@@ -30,6 +32,8 @@ Role: Quant Data Licensing / Market Data Access Auditor
 | K09 | OFFICIAL_FAQ | [데이터 라이센스 안내](https://openapi.krx.co.kr/contents/OPP/DATA/OPPDATA004.jsp), 정보상품 계약 종류. Open API 무료 이용권과 구분 |
 | K10 | EXPLICIT_TERMS | [연결된 정보이용정책 PDF](https://data.krx.co.kr/inc/datasale/Market%20Data%20Usage%20Polices_ko.pdf), 문서일 2024-01-01; 코스콤 계약 범위와 비조회형 실시간정보 조항. Richman 적용 확정 아님 |
 | K11 | OFFICIAL_FAQ | [공개 로그인 화면](https://openapi.krx.co.kr/contents/OPP/COMS/client/OPPCOMS001.cmd), 로그인·본인인증 필요 경계만 관찰 |
+| U01 | ACCOUNT_FLOW | 사용자 제공 sanitized 상태 증거: KRX 계정 접근, Open API 인증키 신청 승인, 인증키 발급, 대상 API 접근 승인 완료. Credential·계정 식별정보 미수집 |
+| U02 | OFFICIAL_WRITTEN_CONFIRMATION | 사용자 제공 sanitized 공식 KRX 회신/계정 조건: active-term 저장·백업·변환·파생·반복 Backtest 허용, 제3자 배포 금지, 연속 갱신 조건, 종료 시 삭제 및 종료 후 이용 금지 |
 | D01 | EXPLICIT_TERMS | [OpenDART 이용약관](https://opendart.fss.or.kr/intro/terms.do), 시행 2020-01-21; 개인 신청·API 이용·요금·저작권·해지 |
 | D02 | OFFICIAL_API_DOC | [접수 원문 ZIP](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019003) 및 [XBRL ZIP](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS003&apiId=2019019) 다운로드 명세 |
 | D03 | OFFICIAL_API_DOC | [공시 검색](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001), 전체 제출본/최종본 선택 |
@@ -38,7 +42,7 @@ Role: Quant Data Licensing / Market Data Access Auditor
 | E03 | OFFICIAL_FAQ | [이용지침 변경 공지](https://ecos.bok.or.kr/#/CustomerSupport/Notice/0000003136), 게시 2026-06-15 / 시행 2026-06-17 |
 | E04 | OFFICIAL_API_DOC | [ECOS 개발명세](https://ecos.bok.or.kr/api/#/DevGuide/DevSpeciflcation), 요청·항목·통계 metadata |
 
-KRX footer 법적고지 링크는 조회 시 404였다. K10이 안내하는 코스콤 최신 정책 URL도 열람에 실패했다. 따라서 K10을 최신 전체 정책 또는 무료 API에 자동 적용되는 계약으로 제시하지 않는다. 로그인 뒤 추가 조건, 비공개 회신, 별도 계약은 모두 미확보다.
+KRX footer 법적고지 링크는 최초 검토 시 404였고 K10의 코스콤 최신 정책 URL도 열람하지 못했다. 따라서 K10을 무료 API에 자동 적용되는 계약으로 제시하지 않는다. U01/U02는 이 공개문서 공백을 사용자 계정에 적용되는 실제 상태와 공식 확인 범위로 보완하지만, 공개 계약상품 전체 또는 다른 이용자에게 일반화하지 않는다.
 
 ## KRX findings and contractual boundaries
 
@@ -48,7 +52,9 @@ K01은 승인·이용기간·호출량·비상업 목적·원천정보 외부 �
 
 K02는 개인 연구·투자를 비상업적 목적에 포함한다. 광고·유료 기능 없는 가공 화면은 출처표시 조건으로 안내되지만 원천 공유는 허용하지 않는다. 무료 서비스이고 갱신은 자동이 아니다. [K02](https://openapi.krx.co.kr/contents/OPP/COMM/faq/OPPCOMM004.cmd)
 
-공식 안내상 인증키 승인과 서비스별 활용 승인 두 단계가 필요하다. 사용자 계정의 두 승인 상태는 UNKNOWN이다. [K03](https://openapi.krx.co.kr/contents/OPP/INFO/OPPINFO003.jsp)
+공식 안내상 인증키 승인과 서비스별 활용 승인 두 단계가 필요하다. 공개 절차 근거 K03과 사용자 상태 증거 U01을 결합하여 현재 두 승인 상태를 PASS로 판정한다. [K03](https://openapi.krx.co.kr/contents/OPP/INFO/OPPINFO003.jsp)
+
+U01로 계정 접근, 인증키 신청 승인·발급과 대상 API 접근 상태가 PASS로 재확인됐다. U02는 유효계약 중 본인 전용 저장·백업·가공·파생·반복 Backtest를 허용하고, 연속 갱신 시 과거 수집 데이터의 계속 이용이 가능하다고 확인한다. 반대로 원본/파생 데이터의 제3자 배포·판매·공유를 금지하고, 계약 종료 시 원천 및 가공 데이터 삭제와 기존 데이터 이용 중단을 요구한다. 이 범위를 active contract 밖으로 확장하지 않는다.
 
 K09/K10은 계약상품과 실시간 비조회형 이용을 다룬다. 그 요금·신고·재분배 허용을 무료 Daily API에 자동 전용하지 않는다. 향후 자동 실거래·지수 생성의 적용범위는 질의 Q7 대상이며, 지금 유료 계약이 필수라는 근거로 쓰지 않는다.
 
@@ -60,50 +66,79 @@ K04~K08의 네 서비스는 2010-01-04 이후 제공을 안내한다. 개별 서
 
 ## KRX acceptance
 
-PASS는 명시한 좁은 범위의 증거 충족, CONDITIONAL은 미결 해소 필요, FAIL은 현 요구와 명시적 충돌, UNKNOWN은 계정 등 증거 부재다. 아래 권리와 실제 접근 승인을 합쳐야 사용할 수 있다.
+PASS는 active contract와 명시된 개인 전용 범위 안에서 증거를 충족한다는 뜻이다. FAIL은 계약 종료 후 요구와 명시적으로 충돌하는 범위다.
 
 | Gate | Verdict | Evidence / reason |
 |---|---|---|
-| KRX_ACCOUNT_READY | UNKNOWN | K11; 로그인하지 않음 |
-| KRX_API_APPLICATION_READY | CONDITIONAL | K03·K05~K08; 공개 절차 확인, 실제 신청 조건 미확인 |
-| KRX_API_ACCESS_APPROVED | UNKNOWN | 인증키/네 API 승인 증거 없음 |
-| KRX_PERSONAL_RESEARCH_RIGHT | PASS | K02; 목적 범위 한정, 저장·실행 승인 아님 |
-| KRX_AUTOMATION_RIGHT | CONDITIONAL | Matrix A01~A05; API 기본 접근과 운영 수집 방식 분리 |
-| KRX_LOCAL_STORAGE_RIGHT | CONDITIONAL | S01 / Q2 |
-| KRX_CLOUD_STORAGE_RIGHT | CONDITIONAL | S02~S04 / Q3 |
-| KRX_LONG_TERM_RETENTION_RIGHT | CONDITIONAL | R01·R05 / Q5 |
-| KRX_BACKUP_RIGHT | CONDITIONAL | R02~R04 / Q4 |
-| KRX_TRANSFORMATION_RIGHT | CONDITIONAL | T01~T06 / Q2 |
-| KRX_DERIVED_DATA_RIGHT | CONDITIONAL | T03~T05 / Q2 |
-| KRX_BACKTEST_RIGHT | CONDITIONAL | P04 / Q2·Q5; stored dataset 경로 전체 |
-| KRX_POST_TERMINATION_RETENTION_RIGHT | CONDITIONAL | X01~X02·X04~X05 / Q6 |
-| KRX_POST_TERMINATION_BACKTEST_RIGHT | FAIL | X03; K01 제11조③ |
+| KRX_ACCOUNT_READY | PASS | U01; 계정 접근 완료 |
+| KRX_API_APPLICATION_READY | PASS | U01; 인증키 신청 승인 완료 |
+| KRX_API_ACCESS_APPROVED | PASS | U01; 인증키 발급 및 대상 API 접근 승인 완료 |
+| KRX_PERSONAL_RESEARCH_RIGHT | PASS | K02·U02; 개인 비상업 연구·투자 |
+| KRX_AUTOMATION_RIGHT | PASS | K01·K03~K08·U02; 승인 API·한도·active contract 범위 |
+| KRX_LOCAL_STORAGE_RIGHT | PASS | U02; 본인 전용, active contract only |
+| KRX_CLOUD_STORAGE_RIGHT | PASS | U02; 본인 전용 개인 Cloud, active contract only |
+| KRX_LONG_TERM_RETENTION_RIGHT | PASS | U02; 계약 연속 유지 중 연구 목적 보관 |
+| KRX_BACKUP_RIGHT | PASS | U02; 본인 전용 장애복구 목적, active contract only |
+| KRX_TRANSFORMATION_RIGHT | PASS | U02; Parquet·normalization 등 개인 연구 가공 |
+| KRX_DERIVED_DATA_RIGHT | PASS | U02; factor 등 파생 dataset 생성·보관, 제3자 배포 금지 |
+| KRX_BACKTEST_RIGHT | PASS | U02; 장기·반복 Backtest, active contract only |
+| KRX_POST_TERMINATION_RETENTION_RIGHT | FAIL | K01 제11조③·U02; 원천 및 권리 종속 가공 데이터 삭제 원칙 |
+| KRX_POST_TERMINATION_BACKTEST_RIGHT | FAIL | K01 제11조③·U02; 종료 후 기존 데이터 이용 불가 |
 
 상세 개별 판정과 Evidence Type은 [Data Rights Matrix](DATA_RIGHTS_MATRIX.md)에 있다.
 
 ```text
-KRX_ACCESS_GATE=NO_GO
-STORAGE_RIGHTS=CONDITIONAL
-AUTOMATION_RIGHTS=CONDITIONAL
-TRANSFORMATION_RIGHTS=CONDITIONAL
-RETENTION_RIGHTS=CONDITIONAL
+KRX_ACCOUNT_READY=PASS
+KRX_API_APPLICATION_READY=PASS
+KRX_API_ACCESS_APPROVED=PASS
+KRX_PERSONAL_RESEARCH_RIGHT=PASS
+KRX_AUTOMATION_RIGHT=PASS
+KRX_LOCAL_STORAGE_RIGHT=PASS
+KRX_CLOUD_STORAGE_RIGHT=PASS
+KRX_LONG_TERM_RETENTION_RIGHT=PASS
+KRX_BACKUP_RIGHT=PASS
+KRX_TRANSFORMATION_RIGHT=PASS
+KRX_DERIVED_DATA_RIGHT=PASS
+KRX_BACKTEST_RIGHT=PASS
+KRX_POST_TERMINATION_RETENTION_RIGHT=FAIL
+KRX_POST_TERMINATION_BACKTEST_RIGHT=FAIL
+KRX_ACTIVE_TERM_RIGHTS_GATE=PASS
+STORAGE_RIGHTS=PASS_ACTIVE_TERM_ONLY
+AUTOMATION_RIGHTS=PASS_ACTIVE_TERM_ONLY
+TRANSFORMATION_RIGHTS=PASS_ACTIVE_TERM_ONLY
+RETENTION_RIGHTS=PASS_ACTIVE_TERM_ONLY
 POST_TERMINATION_RIGHTS=FAIL
 OPENDART_READINESS=CONDITIONAL
 ECOS_READINESS=CONDITIONAL
-RIGHTS_GATE=NO_GO
+RIGHTS_GATE=CONDITIONAL_PASS
 COVERAGE_GATE=NOT_TESTED
-MARKET_DATA_ACCESS_RIGHTS_GATE=NO_GO
+MARKET_DATA_ACCESS_RIGHTS_GATE=CONDITIONAL_PASS
 MARKET_DATA_GATE=NO_GO
 PAID_SERVICE_REQUIRED=NOT_YET_PROVEN
+PHASE_1_STATUS=PASS
+PHASE_1_CLOSED=PASS
+PHASE_2_IMPLEMENTATION=NOT_STARTED
 ```
 
-RIGHTS 요약값은 우선 대상 KRX 네 서비스의 Richman 사용 전체 경로다. POST_TERMINATION FAIL은 모든 저장이 금지라는 뜻이 아니라 필요한 재실행 권리의 충돌 때문이다. COVERAGE_GATE는 이번 작업에서 시험하지 않았으며 기존 coverage 하위 CONDITIONAL을 유지한다.
+RIGHTS 요약값은 우선 대상 KRX 네 서비스의 Richman 사용 전체 경로다. PASS는 계약이 유효하고 동일 권리가 끊김 없이 연장되는 기간에만 성립한다. POST_TERMINATION FAIL은 원천과 해당 권리에 종속된 가공 데이터의 삭제 및 재사용 금지를 뜻한다. Coverage는 이번 작업에서 시험하지 않았다.
+
+## KRX_LICENSE_CONTINUITY_POLICY
+
+- API 계약 상태를 dataset lineage의 필수 metadata로 취급한다.
+- 적용 계약/권리 evidence ID와 expiry date를 기록한다. Credential 값은 lineage에 넣지 않는다.
+- 만료 전에 renewal을 완료하고, 갱신 승인과 다음 expiry date를 기록해야 한다.
+- 계약 만료·해지 또는 권리 상태 UNKNOWN 발생 시 ingest를 즉시 중단한다.
+- 종료된 계약에 종속된 원천·가공 데이터의 research/Backtest 접근을 차단한다.
+- 원천 및 해당 권리에 종속된 normalized/adjusted/derived dataset과 backup을 식별하고 purge하는 감사 가능한 절차가 필요하다.
+- 원천 또는 파생 dataset의 제3자 배포·판매·공유를 금지한다. 허용된 비복원 요약 결과의 범위도 별도 확인 전 공개하지 않는다.
+
+Phase 2에서는 license status가 `ACTIVE`, 현재시각이 expiry 이전, 허용 purpose가 일치해야만 ingest/read가 가능한 fail-closed guard가 필요하다. 이 정책 정의는 구현 승인이 아니다.
 
 ## Secondary sources and application priority
 
 | Source | Priority | 판단 |
 |---|---|---|
-| KRX | APPLY_NOW | 사용자 주도로 계정/신청 가능 여부와 권리 회신 확보 가치 있음. 이미 승인됐다면 재신청 대신 비민감 상태만 확인 |
+| KRX | ACTIVE_TERM_READY | U01/U02로 active-term 접근·권리 확인. 만료 전 renewal과 lineage metadata가 필수 |
 | OpenDART | APPLY_LATER | 공개 계약/다운로드 경로 확인. KRX 우선 해소 후 재무 원문 권리 질의·신청 |
 | ECOS | APPLY_LATER | 작성기관별 권리와 보존 조건 확인 후 신청 |
 | KIS | APPLY_LATER | 이번 데이터 권리 Gate에는 불필요. 향후 Broker Gate에서 별도 승인 |
@@ -127,8 +162,8 @@ OpenDART는 개인 신청과 API 이용·원문 다운로드를 안내하지만,
 
 ## Required next action and stop
 
-사용자 실행 순서·화면·비용·credential 생성 여부·회신 항목은 [KRX Access Checklist](KRX_ACCESS_CHECKLIST.md)에 있다. 이번에는 공개 로그인 경계에서 계정 작업을 멈췄고, 제공자에게 메시지를 보내지 않았다.
+완료된 사용자 계정/승인 단계와 향후 renewal·expiry 관리 항목은 [KRX Access Checklist](KRX_ACCESS_CHECKLIST.md)에 있다. Credential과 개인식별정보는 수집·기록하지 않았다.
 
-권리 회신을 받은 뒤에도 [Sample Audit Plan](SAMPLE_AUDIT_PLAN.md)은 별도 승인 전 비활성 상태다. 저장/장기보존/종료 후 권리 및 수집 제한을 해소하기 전 실행하지 않는다. 사용자에게 종료 후 재실행 요구를 포기하라고 전제하지 않으며, 이를 바꾸려면 명시적 요구사항 변경이 필요하다.
+Active-term 권리 확인은 [Sample Audit Plan](SAMPLE_AUDIT_PLAN.md)의 권리 선행조건만 해소한다. expiry metadata와 실행 시점 계약 유효성을 확인하고 사용자가 별도로 승인하기 전까지 Sample Audit은 비활성이다. 계약 종료 후 영구 재사용 요구는 충족되지 않았으며, 이 제약을 숨기거나 우회하지 않는다.
 
 코드·API client·loader·dependency·CI·DB·migration·deployment 변경, 인증 데이터 조회, 대량 다운로드, scraping, 신청/본인인증/동의/결제는 수행하지 않았다. 문서 PR까지만 작성하고 merge 승인을 기다린다.

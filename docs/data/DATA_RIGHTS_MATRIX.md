@@ -1,26 +1,26 @@
 # Data Rights Matrix
 
-검토일 2026-09-13. 적용 baseline `a6e39b626541e25466ac05a866fc87830339a9e4`.
+재검토일 2026-09-14. 적용 baseline `c598a3aec13bff87a85e938ad2ca722e0b8bf314`.
 Source ID는 [Evidence register](MARKET_DATA_RIGHTS_GATE.md#evidence-register)에 연결된다.
 
 ## Reading rules
 
-ALLOWED는 해당 행의 좁은 범위에 명시적 근거가 있다는 뜻이다. 실제 계정 승인 또는 모든 이용 방식의 허용을 뜻하지 않는다. PROHIBITED는 현재 확인한 표준 조건의 금지이며 별도 유효 계약의 존재를 가정하지 않는다. REQUIRES_CONFIRMATION은 관련 문구는 있으나 구체 사용범위에 회신이 필요하다. UNKNOWN은 근거가 없다.
+ALLOWED는 해당 행의 좁은 범위와 명시한 계약 유효기간 안에서 근거가 있다는 뜻이다. KRX의 active-term ALLOWED는 U01/U02의 사용자 계정 상태·공식 확인 범위에 한정되며 다른 계정이나 종료 후로 확장하지 않는다. PROHIBITED는 확인된 조건의 금지다. REQUIRES_CONFIRMATION은 구체 범위의 회신이 더 필요하고 UNKNOWN은 근거가 없다.
 
-Evidence enum: EXPLICIT_TERMS, OFFICIAL_FAQ, OFFICIAL_API_DOC, ACCOUNT_FLOW, WRITTEN_CONFIRMATION_REQUIRED, UNKNOWN. ACCOUNT_FLOW 증거는 이번에 확보하지 않았다. 확인 필요 행의 Source는 관련성/미결 근거이며 ALLOWED의 증거가 아니다.
+Evidence enum: EXPLICIT_TERMS, OFFICIAL_FAQ, OFFICIAL_API_DOC, ACCOUNT_FLOW, OFFICIAL_WRITTEN_CONFIRMATION, WRITTEN_CONFIRMATION_REQUIRED, UNKNOWN. U01/U02는 [Evidence register](MARKET_DATA_RIGHTS_GATE.md#evidence-register)의 sanitized 사용자 증거이며 Credential·계정·이메일 식별정보를 포함하지 않는다.
 
-질의 Q1~Q7은 [사용자 확인 요청안](KRX_ACCESS_CHECKLIST.md#provider-questions)에 있다. 제안하는 Richman 사용 형태는 공급자 문구와 구분한다.
+기존 질의 Q1~Q6의 active-term 범위와 종료 조건은 U02로 재판정했다. Q7 중 실제 주문용 자동매매와 공개 결과의 세부 경계는 이번 Phase 2 이전 research access 판정과 분리한다.
 
 ## KRX dataset scope
 
-네 dataset 모두 동일한 공개 공통약관 K01과 FAQ K02를 적용해 검토한다. 각 API의 로그인 후 별도 조건은 UNKNOWN이며, 한 서비스 승인이 다른 서비스 승인으로 전파되지 않는다.
+네 dataset 모두 동일한 공개 공통약관 K01과 FAQ K02를 적용해 검토한다. U01은 대상 API 접근 승인 상태를 보완하지만, 한 서비스 승인이 향후 추가되는 다른 서비스로 자동 전파되지는 않는다.
 
 | Dataset | API doc | Public history guidance | Actual account approval |
 |---|---|---|---|
-| KOSPI 기본정보 | [K05](https://openapi.krx.co.kr/contents/OPP/USES/service/OPPUSES002_S2.cmd?BO_ID=PiwgMdTwmsenXhmqqxuj) | 2010-01-04 이후 | UNKNOWN |
-| KOSDAQ 기본정보 | [K06](https://openapi.krx.co.kr/contents/OPP/USES/service/OPPUSES002_S2.cmd?BO_ID=CifLHplnUFMgpHIMMPXs) | 2010-01-04 이후 | UNKNOWN |
-| KOSPI 일별매매 | [K07](https://openapi.krx.co.kr/contents/OPP/USES/service/OPPUSES002_S2.cmd?BO_ID=JvJFzlAENzZlPBDNGAWC) | 2010-01-04 이후 | UNKNOWN |
-| KOSDAQ 일별매매 | [K08](https://openapi.krx.co.kr/contents/OPP/USES/service/OPPUSES002_S2.cmd?BO_ID=hZjGpkllgCBCWqeTsYFj) | 2010-01-04 이후 | UNKNOWN |
+| KOSPI 기본정보 | [K05](https://openapi.krx.co.kr/contents/OPP/USES/service/OPPUSES002_S2.cmd?BO_ID=PiwgMdTwmsenXhmqqxuj) | 2010-01-04 이후 | PASS — U01, active term |
+| KOSDAQ 기본정보 | [K06](https://openapi.krx.co.kr/contents/OPP/USES/service/OPPUSES002_S2.cmd?BO_ID=CifLHplnUFMgpHIMMPXs) | 2010-01-04 이후 | PASS — U01, active term |
+| KOSPI 일별매매 | [K07](https://openapi.krx.co.kr/contents/OPP/USES/service/OPPUSES002_S2.cmd?BO_ID=JvJFzlAENzZlPBDNGAWC) | 2010-01-04 이후 | PASS — U01, active term |
+| KOSDAQ 일별매매 | [K08](https://openapi.krx.co.kr/contents/OPP/USES/service/OPPUSES002_S2.cmd?BO_ID=hZjGpkllgCBCWqeTsYFj) | 2010-01-04 이후 | PASS — U01, active term |
 
 ### Purpose
 
@@ -28,71 +28,71 @@ Evidence enum: EXPLICIT_TERMS, OFFICIAL_FAQ, OFFICIAL_API_DOC, ACCOUNT_FLOW, WRI
 |---|---|---|---|---|
 | P01 개인 연구 | ALLOWED | OFFICIAL_FAQ | K02 | 개인용·비상업 목적 |
 | P02 개인 투자 | ALLOWED | OFFICIAL_FAQ | K02 | 본인 투자 목적 |
-| P03 비상업 Quant Research 목적 | ALLOWED | OFFICIAL_FAQ | K02 | P01 범위; 저장/가공 별도 |
-| P04 자동매매 연구 Backtest 입력 전체 경로 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01·K02 | Q2·Q5 |
-| P05 향후 개인 실거래 시스템 입력 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K02·K09·K10 | Q7 |
+| P03 비상업 Quant Research 목적 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | K02·U02 | active contract only |
+| P04 자동매매 연구 Backtest 입력 전체 경로 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 개인 연구, active contract only |
+| P05 향후 개인 실거래 시스템 입력 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K02·K09·K10·U02 | 개인 투자 목적은 허용; 실제 주문용 비조회형 경계는 Broker Gate에서 별도 확인 |
 
 ### Access
 
 | Right | Verdict | Evidence | Source | Notes |
 |---|---|---|---|---|
 | A01 승인 API의 프로그램 자동 호출 | ALLOWED | OFFICIAL_API_DOC | K03~K08 | key·서비스 승인·유효기간·한도 내 |
-| A02 예약 실행 운영 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01·K02 | Q1; 운영 수집 계획 |
-| A03 반복 수집·재시도·갱신 감지 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01·K02 | Q1; 재수집 규모 |
-| A04 Bulk retrieval / 다년 전체 archive | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01·K04 | Q1; API 수치한도≠bulk 승인 |
+| A02 예약 실행 운영 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | K01·K02·U02 | 승인 API·한도·active contract 범위 |
+| A03 반복 수집·재시도·갱신 감지 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | K01·K02·U02 | 개인 연구·반복 이용, 한도 준수 |
+| A04 다년 historical retrieval | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | K01·K04·U02 | 제공 API·호출한도 안; 무제한 bulk 권리 아님 |
 | A05 지원 범위 historical retrieval | ALLOWED | OFFICIAL_API_DOC | K04~K08 | 제공기간·허용 API 한정 |
 
-A02/A03의 확인은 예약 함수 자체의 금지 주장과 다르다. 승인 목적·실제 수집량·반복 재수집 계획이 포함된 운영 이용권을 확정하려는 Gate다. 일일한도는 K01/K02로 확인했지만 별도 운영 공지·계정 제한은 아직 확인하지 못했다. 재시도 한도나 적절한 스케줄을 임의로 공급자 승인값으로 만들지 않는다.
+자동화 PASS는 승인 API, active contract, 개인 비상업 목적과 공식 호출한도 안에서만 성립한다. 무제한 bulk, rate-limit 우회, scraping 또는 승인되지 않은 서비스로 확대하는 권리는 아니다.
 
 ### Storage
 
 | Right | Verdict | Evidence | Source | Notes |
 |---|---|---|---|---|
-| S01 Local PC 저장 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01 | Q2 |
-| S02 Cloud 저장 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01 | Q3 |
-| S03 Supabase metadata 저장 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01 | Q3; source-derived 항목 |
-| S04 Object Storage 저장 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01 | Q3 |
-| S05 Parquet 저장 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01·K02 | Q2 |
-| S06 Database normalization | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01·K02 | Q2 |
-| S07 Raw data 장기 저장 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01 | Q5·Q6 |
+| S01 Local PC 저장 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 본인 전용, active contract only |
+| S02 개인 Cloud 저장 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 본인만 접근, active contract only |
+| S03 Supabase metadata 저장 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 본인 전용 project, source-derived metadata 포함 |
+| S04 Object Storage 저장 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 본인 전용 개인 Cloud 범위 |
+| S05 Parquet 저장 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 개인 연구용 변환 |
+| S06 Database normalization | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 개인 연구용 정규화 |
+| S07 Raw data 장기 저장 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 계약 연속 유지 중에만 |
 
-S03은 공급 symbol/분류/행 수준 값 등을 포함하는 catalog를 말한다. Richman 자체 run ID만 저장하는 것까지 공급 데이터 복제라고 단정하지 않는다. 실제 column 범위를 정해 문의한다. 이번에는 Supabase에 어떤 metadata도 쓰지 않았다.
+S03은 공급 symbol/분류/행 수준 값 등을 포함하는 catalog를 말한다. 실제 저장은 active-term license metadata와 접근통제를 결합해야 한다. 이번 rebaseline에서는 Supabase에 어떤 metadata도 쓰지 않았다.
 
 ### Transformation
 
 | Right | Verdict | Evidence | Source | Notes |
 |---|---|---|---|---|
-| T01 CSV → Parquet | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01·K02 | Q2; lossless 여부 |
-| T02 Schema normalization | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01·K02 | Q2; 단위·타입 |
-| T03 Derived dataset 생성 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01·K02 | Q2 |
-| T04 Adjusted dataset 생성 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01·K02 | Q2; 경제값 변경 |
-| T05 Factor 계산 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01·K02·K09 | Q2; 지수산출 구분 |
-| T06 Backtest dataset 생성 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01·K02 | Q2·Q5 |
+| T01 CSV → Parquet | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 개인 연구, active contract only |
+| T02 Schema normalization | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 개인 연구, active contract only |
+| T03 Derived dataset 생성 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 개인 연구·보관, 제3자 배포 금지 |
+| T04 Adjusted dataset 생성 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 권리상 허용; 조정 의미·품질은 미검증 |
+| T05 Factor 계산 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 개인 연구, 공식 KRX 지표로 오인 금지 |
+| T06 Backtest dataset 생성 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | active contract only |
 | T07 가공 화면 제공, 광고·유료 기능 없음 | ALLOWED | OFFICIAL_FAQ | K02 | 출처표시·원천공유 제외 |
 
-T07의 화면 제공과 다운로드 가능한 dataset 배포는 별도다. K01 제12조의 부가정보 면책만으로 T01~T06 전체를 허용 처리하지 않는다. 원본과 자체 계산값의 분리, 왜곡 방지, 공식 KRX 지표로 오인시키지 않는 설계를 요청안에 포함한다.
+T07의 화면 제공과 다운로드 가능한 dataset 배포는 별도다. T01~T06의 ALLOWED는 U02의 개인 사용 확인에 근거하며 원본과 자체 계산값의 분리, 왜곡 방지, 공식 KRX 지표로 오인시키지 않는 조건을 유지한다.
 
 ### Retention during valid service
 
 | Right | Verdict | Evidence | Source | Notes |
 |---|---|---|---|---|
-| R01 장기 보관 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01 | Q5 |
-| R02 백업 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01 | Q4 |
-| R03 여러 copy | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01 | Q4 |
-| R04 Disaster recovery copy | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01·K10 | Q4; 계약 범위 구분 |
-| R05 Historical snapshot 유지 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01 | Q5 |
+| R01 장기 보관 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 계약 연속 유지 중 연구 목적 |
+| R02 백업 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 본인 전용 장애복구 목적 |
+| R03 여러 copy | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | Local/개인 Cloud, 접근통제·필요 최소 |
+| R04 Disaster recovery copy | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 본인 전용, active contract only |
+| R05 Historical snapshot 유지 | ALLOWED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 반복 Backtest, active contract only |
 
 ### Post-termination
 
 | Right | Verdict | Evidence | Source | Notes |
 |---|---|---|---|---|
-| X01 기존 raw 비사용 보관 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01 제11조③ | Q6; 보관/사용 분리 |
-| X02 기존 dataset 비사용 보관 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01 제11조③ | Q6 |
-| X03 기존 원천정보로 Backtest 재실행 | PROHIBITED | EXPLICIT_TERMS | K01 제11조③ | 계약 종료 후 이용 |
-| X04 Derived dataset 유지 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01 제11조③ | Q6; 파생물 범위 |
-| X05 Backup 유지 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K01 제11조③ | Q6; 삭제·복원 범위 |
+| X01 기존 raw 보관 | PROHIBITED | OFFICIAL_WRITTEN_CONFIRMATION | K01 제11조③·U02 | 계약 종료 시 삭제 원칙 |
+| X02 기존 normalized/Backtest dataset 보관 | PROHIBITED | OFFICIAL_WRITTEN_CONFIRMATION | K01 제11조③·U02 | 권리에 종속된 가공 데이터 삭제 |
+| X03 기존 원천정보로 Backtest 재실행 | PROHIBITED | EXPLICIT_TERMS | K01 제11조③·U02 | 계약 종료 후 이용 불가 |
+| X04 Derived dataset 유지 | PROHIBITED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 해당 원천 권리에 종속된 파생 dataset 삭제 |
+| X05 Backup 유지·복원 | PROHIBITED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 종료 후 purge 대상; 복원·이용 불가 |
 
-종료 후 normalized 파일을 raw와 다른 확장자로 보관했다고 X03 제한이 사라지지 않는다. 비복원 가능한 통계 결과/이미지/실험기록의 존속 여부는 파생물별로 질문한다. 명시하지 않은 즉시 전량 폐기 의무를 만들어내지도 않는다.
+파일 형식이나 저장 위치를 바꿔 종료 조건을 우회하지 않는다. 원천 및 해당 권리에 종속된 가공·파생·backup은 purge 대상으로 추적한다. 비복원 요약 성과나 감사기록의 존속은 별도 명시 근거 없이는 배포·재사용하지 않는다.
 
 ### Distribution
 
@@ -100,10 +100,10 @@ T07의 화면 제공과 다운로드 가능한 dataset 배포는 별도다. K01 
 |---|---|---|---|---|
 | B01 제공받은 원천정보의 제3자 제공 | PROHIBITED | EXPLICIT_TERMS | K01 제11조② | 별도 계약 없음 |
 | B02 원천정보를 공개 Repository에 저장 | PROHIBITED | EXPLICIT_TERMS | K01 제11조② | 제3자 공개 |
-| B03 Derived 결과 공개 일반 | REQUIRES_CONFIRMATION | WRITTEN_CONFIRMATION_REQUIRED | K02·K09 | Q7; T07만 한정 허용 |
+| B03 Derived dataset 제3자 배포·판매·공유 | PROHIBITED | OFFICIAL_WRITTEN_CONFIRMATION | U02 | 개인 사용 범위 밖 |
 | B04 Raw data 재배포 | PROHIBITED | EXPLICIT_TERMS | K01 제11조② | 원천공유 |
 
-Private GitHub나 암호화 cloud라는 이유만으로 S02/B01을 ALLOWED로 바꾸지 않는다. 데이터가 없는 코드/정책 문서 PR은 원천 데이터셋 업로드와 구분한다.
+S02는 **본인만 접근하는 개인 Cloud**라서 허용된 것이다. Private GitHub라는 이유만으로 dataset 배포가 허용되지는 않으며, 협업자·외부 서비스 접근이 생기면 권리 범위를 재검토한다. 데이터가 없는 코드/정책 문서 PR은 원천 dataset 업로드와 구분한다.
 
 ## Secondary sources
 
