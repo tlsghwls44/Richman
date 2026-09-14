@@ -1,6 +1,6 @@
 # Data Source Decision Matrix
 
-기준: 2026-09-13 / main `b12c78b245ffea6f6d52f9c3a974f262ba184d68`.
+원 감사 기준: 2026-09-13 / main `b12c78b245ffea6f6d52f9c3a974f262ba184d68`. 2026-09-14 authenticated sample evidence는 [결과](KRX_SAMPLE_AUDIT_RESULT.md)와 [증거표](KRX_COVERAGE_EVIDENCE.md)에 추가했다.
 공식 문서 근거·약관·미검증 사항은 [Audit](DATA_SOURCE_DEEP_AUDIT.md#sources)에 있다. 아래 Preferred는 조건부 기술 추천이며 사용권 또는 데이터 품질 승인과 다르다. Backup도 자동 전환 허가가 아니다.
 
 | Dataset | Preferred | Backup | History | PIT | Delisted | Automation | Cost | License | Verdict |
@@ -14,6 +14,18 @@
 | Financials | OpenDART receipt 원문/XBRL | as-reported PIT 계약 feed | 전체재무 명세 2015년부터; 원문별 가용성 별도 | receipt별 최초/정정 확인 필요 | 폐지 법인 receipt coverage 미검증 | 승인 OpenDART API | 무료 우선 | 첨부 원문·장기 저장 권리 확인 | CONDITIONAL |
 | Valuation | PIT 재무 + 원가격·당시 주식수 직접 계산 | 정의/vintage 있는 공급 지표 | 입력 coverage 교집합만 | 모든 분모·분자 cutoff 준수 | terminal event와 재무 결측 처리 | 입력 권리 확보 후 자체 계산 | 계산 자체 별도 구독 없음 | 파생지표 권리가 입력 계약에 종속 | CONDITIONAL |
 | Macro | ECOS + 작성기관 발표 증거 | 작성기관 원문/vintage feed | series/item별 상이; 수록기간 미확정 | 조회값과 발표 vintage 별도 | 해당 없음 | ECOS 승인 API | 무료 우선 | 원 작성기관 제한·출처·보관 확인 | CONDITIONAL |
+
+## Authenticated KRX sample rebaseline — 2026-09-14
+
+| Dataset | New evidence | Revised Gate |
+|---|---|---|
+| Symbol Master | KOSPI/KOSDAQ five-date snapshots; daily/master row parity; corrected short-code join | CONDITIONAL — sampled schema works, full identity/event history not certified |
+| Historical Universe | 287 securities present only in 2018 were all present in 2018 daily; two later-delisted cases officially confirmed | CONDITIONAL — full-session recall and all event types remain open |
+| OHLCV | Five dates per market; no duplicate/missing IDs, date mismatch, negative or null/blank values | CONDITIONAL — price/action/update semantics not complete |
+| Corporate Actions | Samsung Electronics 50:1 split and suspension window match issuer primary disclosures | CONDITIONAL — one split cannot cover all action types |
+| Calendar | Sample dates returned consistently | CONDITIONAL — complete official session/exception calendar not tested |
+
+`KRX_SAMPLE_AUDIT=PASS`, `KRX_MARKET_CORE_GATE=CONDITIONAL_PASS`, and `COVERAGE_GATE=CONDITIONAL_PASS` apply only to the bounded evidence. The dataset-level verdicts above remain CONDITIONAL and the overall `MARKET_DATA_GATE=NO_GO`.
 
 ## Excluded or limited paths
 

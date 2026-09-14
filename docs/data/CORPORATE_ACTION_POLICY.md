@@ -1,6 +1,6 @@
 # Corporate Action and Price Policy
 
-상태: PROPOSED_POLICY. `CORPORATE_ACTION=CONDITIONAL`. 공급자 adjustment semantics와 사건별 이력은 [Audit](DATA_SOURCE_DEEP_AUDIT.md)에 명시한 대로 미검증이다. 이 문서는 변환·backtest 구현이 아니다.
+상태: PROPOSED_POLICY. `CORPORATE_ACTION=CONDITIONAL`. [Samsung split sample](KRX_SAMPLE_AUDIT_RESULT.md#samsung-electronics-corporate-action-probe)은 raw-like nominal price evidence를 제공하지만, 공급자 adjustment semantics와 사건별 전체 이력은 미검증이다. 이 문서는 변환·backtest 구현이 아니다.
 
 ## RAW_PRICE_POLICY
 
@@ -48,6 +48,14 @@
 공식 session_id와 open/close/break/auction, timezone, status(정상/특별/휴장), 공지 및 효력 interval을 정의한다. 연말 휴장, 임시휴장, 개장 지연/단축, 예외 시장 사건을 공식 운영공지와 대조한다. 수능일 등 특정 유형의 시간표를 매년 동일하다고 가정하지 않는다.
 
 주가 행이 없으면 휴일이라는 역추론은 금지한다. calendar evidence가 없는 날은 데이터 누락과 휴장을 구분할 수 없으므로 quarantine한다. 최종 실제 calendar와 당시 알려진 예정 calendar를 구분하여 예기치 않은 휴장의 look-ahead를 방지한다. [Calendar 미결](DATA_SOURCE_DECISION_MATRIX.md)은 완료된 거래일 데이터셋이 아니다.
+
+## Authenticated KRX sample semantics — 2026-09-14
+
+The Samsung Electronics 50:1 split probe retained pre-split nominal prices through the zero-volume suspension window and resumed in post-split units on 2018-05-04. Issuer primary disclosures independently confirm the ratio and trading-suspension schedule. This supports `RAW_LIKE_NOMINAL_PRICE_EVIDENCE=OBSERVED_ONE_EVENT`, not `RAW_CONFIRMED_FOR_ALL_HISTORY`.
+
+A zero-volume record with O/H/L zero and positive close, market cap, and listed shares is structurally valid. It must be tagged `NO_TRADE_OR_SUSPENSION_CANDIDATE`; formal suspension and execution eligibility require a separate status event. O/H/L must not be imputed from close.
+
+`KRX_CORPORATE_ACTION_SEMANTICS=CONDITIONAL` remains because reverse splits, reductions, issues, dividends, mergers, spin-offs, identifier changes, retrospective rewrites, and rounding were not sampled.
 
 ## Future acceptance — not executed
 

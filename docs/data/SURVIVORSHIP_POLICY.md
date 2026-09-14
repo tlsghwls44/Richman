@@ -1,6 +1,6 @@
 # Historical Universe and Survivorship Policy
 
-상태: PROPOSED_POLICY. `HISTORICAL_UNIVERSE=CONDITIONAL`, `SURVIVORSHIP_CONTROL=CONDITIONAL`. [공식 source 근거](DATA_SOURCE_DEEP_AUDIT.md#krx-history-fields-and-automation)와 실제 전수 검증을 구분한다.
+상태: PROPOSED_POLICY. `HISTORICAL_UNIVERSE=CONDITIONAL`, `SURVIVORSHIP_CONTROL=CONDITIONAL`. [공식 source 근거](DATA_SOURCE_DEEP_AUDIT.md#krx-history-fields-and-automation), [authenticated sample](KRX_SAMPLE_AUDIT_RESULT.md), 실제 전수 검증을 구분한다.
 
 ## Identity and interval model
 
@@ -55,6 +55,14 @@ delisting_date와 last_trade_date, 사유, 마지막 정상/정리매매 가격,
 ## SECTOR_HISTORY policy
 
 분류 제공자·taxonomy version·industry code·effective interval·publication evidence를 저장한다. 시장 소속부를 업종으로 오인하지 않는다. 이전 분류가 없으면 UNKNOWN 또는 sector 연구 비활성화다. 현재 업종을 2018년에 소급하거나 사후 확인된 분할회사 업종을 분할 전 사용하지 않는다. UNKNOWN 비중을 기간별 보고하며 알려진 분류만 남기는 표본선택 편향도 측정한다.
+
+## Authenticated sample evidence — 2026-09-14
+
+Five sampled KOSPI/KOSDAQ snapshots varied by date, and the corrected join `Master.ISU_SRT_CD = Daily.ISU_CD` produced exact master/daily row parity. All 287 securities present on 2018-01-02 but absent on 2026-09-11 were present in the 2018 daily datasets. SBS미디어홀딩스(101060) and 광림(014200) were independently confirmed through official KRX/KIND records as securities that later delisted.
+
+This resolves the narrow question of whether future-delisted securities can appear in a historical sample. It does not measure recall across all delistings or sessions, reconstruct identifier/venue changes, or resolve terminal value. Therefore `KRX_DELISTED_COVERAGE=CONDITIONAL` and `SURVIVORSHIP_CONTROL=CONDITIONAL`.
+
+Zero-volume rows with zero O/H/L and positive close/capitalization are retained as `NO_TRADE_OR_SUSPENSION_CANDIDATE`. They are not deleted as invalid and are not labeled as formal suspensions without an effective-dated status event.
 
 ## Future evidence and acceptance — not executed
 

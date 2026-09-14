@@ -1,26 +1,26 @@
 # Read-only Sample Audit Plan
 
-상태: `DRAFT_NOT_AUTHORIZED`, `SAMPLE_AUDIT=NOT_EXECUTED`.
-재검토일 2026-09-14. 기준 main `c598a3aec13bff87a85e938ad2ca722e0b8bf314`.
+상태: `EXECUTED_LOCAL_SANITIZED_EVIDENCE_REVIEWED`, `SAMPLE_AUDIT=PASS`.
+재검토일 2026-09-14. 실행 전 기준 main `2cdee2c7e699438fd043adb076a447c2b598ecc3`.
 
-## Entry gate
+## Entry gate and execution record
 
-이 문서는 실행 제안의 초안이다. `KRX_ACTIVE_TERM_RIGHTS_GATE=PASS`, `MARKET_DATA_ACCESS_RIGHTS_GATE=CONDITIONAL_PASS`로 재판정됐지만 **Sample Audit은 아직 승인되거나 실행되지 않았다**. [Rights Gate](MARKET_DATA_RIGHTS_GATE.md)의 계약 연속성 제약과 [Access Checklist](KRX_ACCESS_CHECKLIST.md)의 실행 전 운영 상태를 적용한다.
+The user authorized and executed the bounded audit locally with an active KRX contract. The repository review received sanitized evidence only: `TOTAL_REAL_API_CALLS=31`, `CREDENTIAL_LOGGED=false`, and `RAW_ROWS_COMMITTED=false`. No credential or raw response was requested or transferred.
 
-계정·키·대상 API와 active-term 이용권은 확인됐다. 남은 진입 조건은 실행 시점 `LICENSE_STATUS=ACTIVE`, expiry 기록, 요청 예산·저장 위치·purge 책임자 고정, 사용자의 별도 Sample Audit 승인이다. 계약 만료 이후 이용을 허용한다고 전제하거나 파일 형식으로 종료 조건을 우회하지 않는다.
+The execution stayed within the four approved KRX services and the five planned dates. Findings and limitations are recorded in [KRX_SAMPLE_AUDIT_RESULT](KRX_SAMPLE_AUDIT_RESULT.md) and [KRX_COVERAGE_EVIDENCE](KRX_COVERAGE_EVIDENCE.md). Rights remain subject to the active-term license-continuity policy.
 
-## Proposed sample boundary
+## Executed sample boundary
 
 | Dimension | 제안 범위 | 실행 전 확정할 근거 |
 |---|---|---|
 | Dates | 2018-01 첫 실제 거래일; 2020-03 변동성 구간 중 1일; 2022-01 첫 실제 거래일; 2024-01 첫 실제 거래일; 최근 완료 거래일 | 공식 거래일 자료·공지로 정확한 날짜 확정. 주중 날짜를 거래일로 추정하지 않음 |
 | Markets | KOSPI, KOSDAQ | 당시 membership 기준, 현재 master 소급 금지 |
 | APIs | 두 시장의 기본정보 + 일별매매, 총 4개 | K05~K08, 각 서비스 승인 상태 |
-| Request budget | 4 API × 5 날짜 = 기본 20회; 재시도·승인된 보충 조회 포함 **최대 60회** 제안 | Richman 자체 상한이며 공급자 승인 한도가 아님. 응답 pagination/요청 단위 확인 후 조정은 재승인 |
+| Request budget | Stage A 20회; 공식 교차검증용 보충을 포함한 실제 authenticated API 호출 총 31회 | Richman 자체 상한이며 공급자 승인 한도가 아님. 응답 pagination/요청 단위 확인 후 조정은 재승인 |
 | Data volume | 승인된 날짜별 응답만; 다년 연속 archive 수집 없음 | 행 수와 응답 크기 사전 확인 가능 범위 기록 |
 | Credentials | 로컬 또는 승인 Secret Store | Key가 URL/로그/보고서에 노출되지 않는 승인된 실행 방법. 이 rebaseline에서 API client를 구현하지 않음 |
 
-정확한 날짜·종목·조회 방법은 권리 해소 후 승인안에 고정한다. 현재 알려지지 않은 필드를 얻기 위해 다른 API나 Marketplace 조회로 범위를 자동 확장하지 않는다. 위 60회도 별도 실행 승인 전에는 0회 허용이다.
+실행은 계획된 날짜·시장·4개 서비스 범위에서 완료됐다. 알려지지 않은 필드를 얻기 위해 다른 API나 scraping으로 범위를 확장하지 않았다. 후속 호출은 이 완료된 승인에 포함되지 않으며 별도 Gate가 필요하다.
 
 ## Cases and observations
 
@@ -33,7 +33,7 @@
 | 우선주 | 보통주와 식별자·주식종류 구분 | security/share type |
 | 시장 이전 가능 사례 | 이전 전후 시장·유효일·동일 security 연결 | 공식 이전 사건이 확인된 사례만 선정 |
 
-사례의 종목명/코드와 공식 사건 근거는 실행 승인 시 확정한다. 기본 5일에 사례가 포함되지 않으면 이를 숨기지 않고 `NOT_COVERED`로 남기거나 보충 조회 범위를 재승인받는다. Sample에 폐지 종목 한 개가 존재해도 전체 survivorship control PASS 근거가 되지 않는다.
+SBS미디어홀딩스(101060)와 광림(014200)은 공식 KRX/KIND 사건과 교차검증했다. 삼성전자(005930)는 50:1 split/정지 표본으로 검증했다. 이 사례들은 전체 survivorship 또는 corporate-action completeness PASS 근거가 아니다.
 
 ## Fields and quality checks
 
@@ -58,12 +58,12 @@
 ```text
 KRX_ACTIVE_TERM_RIGHTS_GATE=PASS
 MARKET_DATA_ACCESS_RIGHTS_GATE=CONDITIONAL_PASS
-COVERAGE_GATE=NOT_TESTED
-SAMPLE_AUDIT=NOT_EXECUTED
+COVERAGE_GATE=CONDITIONAL_PASS
+SAMPLE_AUDIT=PASS
 MARKET_DATA_GATE=NO_GO
 PHASE_1_STATUS=PASS
 PHASE_1_CLOSED=PASS
 PHASE_2_IMPLEMENTATION=NOT_STARTED
 ```
 
-표본 성공만으로 전체 Market Data Gate를 PASS하지 않는다. 이번 PR에서는 어떠한 시장 데이터 요청도 실행하지 않았으며 Sample Audit 또는 Phase 2로 자동 전환하지 않는다.
+표본 성공만으로 전체 Market Data Gate를 PASS하지 않는다. 실제 호출은 사용자의 로컬 read-only 실행으로 완료됐고, 이 문서 변경은 sanitized evidence review만 반영한다. 추가 API 호출이나 Phase 2로 자동 전환하지 않는다.
