@@ -27,6 +27,17 @@
 
 `KRX_SAMPLE_AUDIT=PASS`, `KRX_MARKET_CORE_GATE=CONDITIONAL_PASS`, and `COVERAGE_GATE=CONDITIONAL_PASS` apply only to the bounded evidence. The dataset-level verdicts above remain CONDITIONAL and the overall `MARKET_DATA_GATE=NO_GO`.
 
+## OpenDART financial PIT rebaseline — 2026-09-14
+
+| Dataset | New evidence | Revised Gate |
+|---|---|---|
+| Financials | Official search/receipt/XBRL/current financial API contracts reviewed; authenticated receipt bytes not fetched | CONDITIONAL source feasibility; `FINANCIAL_PIT_GATE=NO_GO` |
+| Restatements | Correction/withdrawal discovery signals exist, but no complete byte-verified chain or changed-value T1/T2/T3 test | `RESTATEMENT_CONTROL=FAIL` |
+| Filing time | Official search response exposes receipt date; exact public time not established by reviewed contract | CONDITIONAL; next verified KRX session rule remains |
+| Rights | XML extraction/research use is positively described; long-term raw/XBRL retention, backup, normalized corpus and derived retention not explicit | CONDITIONAL |
+
+`OPENDART_API_ACCESS=CONDITIONAL`, `PIT_VALUE_REPRODUCTION=FAIL`, and `FINANCIAL_PIT_GATE=NO_GO`. The bounded KRX verdicts remain unchanged: `KRX_MARKET_CORE_GATE=CONDITIONAL_PASS`, `COVERAGE_GATE=CONDITIONAL_PASS`. Overall `MARKET_DATA_GATE=NO_GO`.
+
 ## Excluded or limited paths
 
 - 현재 상장목록을 과거에 적용: FAIL. historical membership 대체 불가.
