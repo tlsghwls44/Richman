@@ -1,0 +1,164 @@
+# OpenDART Financial Point-in-Time Evidence Gate
+
+감사일: 2026-09-14  
+기준선: `main` `b11a614f001ffa1e0601ed4231fbceea7e9d8126`  
+범위: 공식 공개 문서와 공개 DART 화면의 read-only 검토. OpenDART 인증 호출, 원문/XBRL 다운로드, 코드·DB·loader 구현은 수행하지 않았다.
+
+## Executive verdict
+
+임의의 과거 시점 `T`에서 당시 공개된 재무정보만 복원하려면 receipt별 원문과 정정본을 별도 보존하고, 공개 cutoff에 따라 유효 version을 선택해야 한다. OpenDART는 이 설계에 필요한 식별자와 원문 다운로드 경로를 제공하지만, 현재 재무제표 API만으로는 과거 as-reported version을 선택할 수 없다. Work 환경에는 인증키가 없었고 실제 receipt bytes 및 변경 숫자를 검증하지 못했으므로 Gate를 통과시키지 않는다.
+
+| Gate | Verdict | 근거와 한계 |
+|---|---|---|
+| `OPENDART_API_ACCESS` | `CONDITIONAL` | 공식 API와 인증키 신청 경로는 확인. 이 감사에서는 인증 호출을 하지 않음. |
+| `ORIGINAL_FILING_RETRIEVAL` | `CONDITIONAL` | `document.xml?rcept_no=...`가 receipt별 ZIP 원문을 반환한다고 명시. 표본 bytes/hash replay 미실행. |
+| `CORRECTION_CHAIN` | `CONDITIONAL` | 검색의 `last_reprt_at=N`, 보고서명 접두사, `rm`으로 후보 chain 탐색 가능. predecessor/successor를 직접 주는 필드는 확인되지 않음. |
+| `FILING_TIMESTAMP` | `CONDITIONAL` | 검색 응답은 `rcept_dt`(YYYYMMDD)를 제공하지만 이 경로에서 receipt time은 확인되지 않음. |
+| `CFS_OFS_CONTROL` | `CONDITIONAL` | 재무 API가 `CFS`/`OFS`를 명시적으로 구분. receipt별 원문과의 실제 parity 미검증. |
+| `PERIOD_ALIGNMENT` | `CONDITIONAL` | 보고서 코드·재무제표 구분·당기/누적 필드가 존재. 비12월 결산과 누적 차감 표본 미검증. |
+| `PIT_VALUE_REPRODUCTION` | `FAIL` | 동일 concept의 최초값과 정정값이 실제로 다른 T1/T2/T3 표본을 아직 재현하지 못함. |
+| `RESTATEMENT_CONTROL` | `FAIL` | 최초·각 정정 원문 hash, 변경 concept, chain 관계를 receipt별로 검증하지 못함. 최신값만으로는 대체 불가. |
+| `FINANCIAL_PIT_GATE` | `NO_GO` | 핵심 숫자 변경 및 complete chain evidence가 없음. |
+
+`USER_ACTION_REQUIRED=LOCAL_OPENDART_SAMPLE_EXECUTION`
+
+## Source architecture
+
+| 경로 | 공식 contract | PIT 역할 | 금지된 해석 |
+|---|---|---|---|
+| 공시검색 | `list.json/xml`; 회사·기간·공시유형 검색, `rcept_no`, `rcept_dt`, `report_nm`, `rm` 반환 | 모든 제출본 후보 발견. `last_reprt_at=N` 유지 | 현재 결과의 `rm=정/철`을 최초 공시 당시 이미 알았던 정보로 간주 |
+| receipt 원문 | `document.xml`; `rcept_no`로 ZIP 원문 다운로드[^5] | 각 제출 version의 불변 raw evidence 후보 | 최신 원문 하나만 저장하고 과거 값까지 대표 |
+| XBRL 원문 | 정기보고서 재무제표 원본 XBRL 다운로드 경로[^6] | taxonomy, 기간, CFS/OFS, 값 비교의 우선 구조화 evidence | XBRL이 존재한다는 이유만으로 모든 보고서·모든 concept coverage 보장 |
+| 단일회사 전체재무 | `fnlttSinglAcntAll`; 사업연도·보고서 코드·`CFS/OFS` 요청 | current extraction 및 receipt 원문과의 비교 보조 | 요청에 vintage `rcept_no`가 없는데 과거 최초 제출값으로 사용 |
+| 다중회사/비교 기능 | 여러 회사의 주요계정·재무지표 비교 | screening·cross-check 보조 | receipt version별 historical store 대체 |
+| DART viewer | receipt별 공개 원문 및 정정 묶음 확인 | 사람이 chain 후보와 정정표를 검토하는 2차 evidence | 렌더링 화면만 hash 없이 장기 재현 증거로 사용 |
+
+공식 공시검색은 `[기재정정]`, `[첨부정정]`, `[첨부추가]`, `[정정명령부과]`, `[정정제출요구]`를 구분하고 `rm`에 후속 정정 또는 철회 상태를 표시한다. 이는 탐색 신호이지 완전한 directed chain contract가 아니다. 검색 결과를 날짜와 보고서명만으로 자동 연결하지 않는다.[^1]
+
+공식 전체재무 API는 사업연도(2015년 이후), 보고서 코드(`11013`, `11012`, `11014`, `11011`)와 `fs_div=CFS/OFS`를 받으며 응답에 `rcept_no`, 재무제표 구분과 당기·누적 금액을 포함한다. 그러나 요청에 receipt/vintage selector가 없다. 따라서 오늘 받은 응답에 과거 filing delay를 붙이는 방식은 as-reported PIT가 아니다.[^2]
+
+## Timestamp contract
+
+| 필드 | 정의 | 이번 evidence에서 확인된 precision | Richman rule |
+|---|---|---|---|
+| `fiscal_period_end` | 측정 대상 회계기간 말 | 원문/XBRL 또는 API 기간 필드 | 공시시점으로 대체 금지 |
+| `report_type` | annual/semiannual/Q1/Q3 | 공식 report code로 구분 | code와 보고서명 둘 다 보존 |
+| `rcept_no` | 제출 version 식별자 | 14자리 receipt | 문자열, receipt별 raw/hash parent |
+| `filing_date` | DART 접수일 | `rcept_dt=YYYYMMDD` | 원문 날짜 그대로 보존 |
+| `filing_time` | 실제 공개·접수 시각 | 이번 공식 검색 API evidence에서 미확인 | 추정 금지; precision=`date` |
+| `effective_at` | 전략이 사용할 수 있는 최초 cutoff | 정책 산출값 | `first confirmed public availability`; 날짜만 확인되면 해당일 장중 사용 금지, 다음 검증된 KRX 세션부터 |
+| `correction_filing_date` | 정정 receipt 접수일 | 정정 receipt의 `rcept_dt` | 최초본을 overwrite하지 않음 |
+| `superseded_at` | predecessor가 더 이상 최신 유효본이 아닌 시점 | chain 확인 후 산출 | 정확한 순서 미확인 시 격리 |
+
+`rcept_no`의 숫자 크기나 파일명으로 정확한 공개시각을 만들어내지 않는다. 향후 운영 수집에서는 `fetched_at`과 `validated_at`도 별도 기록하며, historical reconstruction과 당시 실제 수신 상태인 operational replay를 분리한다.
+
+## Reporting scope contract
+
+- Annual, semiannual, Q1, Q3는 report code별 dataset partition으로 분리한다.
+- `CFS`와 `OFS`는 서로 다른 observation scope다. 같은 회사·기간·concept라도 혼합하거나 fallback 결합하지 않는다.
+- 연결재무가 존재하면 전략별로 CFS 우선 여부를 명시한다. CFS 부재 시 OFS를 사용하려면 별도 eligibility reason과 scope flag가 필요하다.
+- 손익·현금흐름의 `current quarter`와 `cumulative YTD`를 구분한다. 분기 flow는 호환되는 동일 scope·단위·taxonomy의 누적값끼리만 차감한다.
+- 재무상태표는 point-in-time balance, 손익·현금흐름은 기간 flow다. 둘을 동일 period semantics로 취급하지 않는다.
+- 결산월 변경, 회계기간 길이 변경, 통화·단위 변경, taxonomy mapping 불명은 계산 중지 사유다.
+
+## Financial concept feasibility
+
+| Concept | 재현 후보 | Gate condition |
+|---|---|---|
+| Revenue | XBRL concept + statement context | CFS/OFS, continuing/discontinued operations, period and unit match |
+| Operating income | XBRL/API account + statement context | 업종·taxonomy별 의미 확인; 이름만으로 merge 금지 |
+| Net income | consolidated total vs owners attributable 분리 | factor 정의에 사용 지분범위 명시 |
+| Assets / liabilities / equity | balance-sheet instant context | same fiscal instant, scope, unit |
+| Operating cash flow | cumulative duration context | standalone quarter 계산 시 compatible YTD subtraction |
+| EPS / BPS | 원문은 검증 보조 | 가중평균/기말 주식수, treasury/dilution, stock class를 PIT 입력으로 직접 계산 가능성 평가 |
+
+## Sample cases selected
+
+이 표는 로컬 authenticated audit의 최소 대상이다. 공개 evidence로 filing 존재를 확인했지만 숫자 변경은 확인하지 않았으므로 모두 acceptance fixture가 아니다.
+
+| Case | 대상과 이유 | 현재 공개 evidence | 로컬에서 반드시 확인할 것 |
+|---|---|---|---|
+| A — normal | 삼성전자 2024 사업보고서. 대형 상장사·CFS/OFS 및 주요 concept 정상 경로 확인용 | DART receipt 후보 `20250311001085`; 로컬 검색으로 재확정 필요 | receipt 원문/XBRL hash, CFS/OFS, 7 concepts, API parity |
+| B — correction | 네오크레마 2025 반기보고서. 최초와 기재정정 receipt가 공개 viewer에서 함께 확인되는 사례 | 최초 `20250814004461`, 정정 `20251016000348` 후보[^7] | 실제 정정표, 같은 concept의 값 변경, predecessor relation, T1/T2/T3 |
+| C — complex | 포스코인터내셔널 2025 사업보고서 정정. 합병 이력이 있는 연결기업의 scope·taxonomy·정정 복합성 probe | 발행사 IR에 2026-03-18 `[기재정정]사업보고서 (2025.12)` 표시[^8] | DART list로 모든 receipt 확정, 정정 횟수, 연결범위/기간 영향, 값 변경. 조건 미충족 시 API 검색으로 실제 복수정정·연결범위 변경 사례를 대체 선정 |
+
+Case C의 합병 이력과 해당 정정 내용이 직접 관련됐다고 주장하지 않는다. 로컬 원문 정정표가 복잡성 조건을 충족하지 않으면 fixture에서 제외하고, 동일 기준을 충족하는 실제 회사를 다시 선택한다.
+
+## Look-ahead rejection rules
+
+다음 입력은 자동 reject 대상이다.
+
+1. `effective_at` 이전 filing 사용.
+2. 후일 정정값을 최초 공시 직후 cutoff로 소급.
+3. 오늘 검색에서 보이는 `rm=정/철`을 과거 cutoff의 knowledge로 사용.
+4. 최신 taxonomy mapping을 원문 context 검증 없이 역사 전체에 적용.
+5. CFS와 OFS 혼합 또는 silent fallback.
+6. fiscal period, duration/instant, quarter/YTD, currency/unit 불일치.
+7. 후속 보고서의 비교열에서 처음 얻은 과거값을 그 후속 보고서 공개 전 사용.
+
+## Local authenticated evidence procedure
+
+작업 환경에는 OpenDART 인증키가 없다. 사용자는 인증키를 채팅·문서·Git에 제공하지 않고 로컬 shell의 현재 process/session environment에만 주입한다. `.env`, command argument, shell history, stdout에 값을 남기지 않는다.
+
+### Call budget
+
+`MAX_REAL_API_CALLS=40`
+
+| 단계 | 최대 호출 | 목적 |
+|---|---:|---|
+| corp code archive | 1 | 세 회사의 `corp_code` 확인; TEMP에서만 처리 |
+| disclosure list | 9 | 각 회사·기간, `last_reprt_at=N`, pagination 확인 |
+| receipt document/XBRL | 18 | 최초·정정·추가정정별 원문과 XBRL |
+| single-company CFS/OFS | 8 | normal/correction current API parity와 no-vintage limitation 확인 |
+| retry/error budget | 4 | transient failure에만 사용; 이유와 count 기록 |
+
+### Required sanitized return
+
+- `TOTAL_REAL_API_CALLS`, HTTP/API status summary, credential logged=false.
+- case별 `corp_code`, `report_nm`, `rcept_no`, `rcept_dt`, report code, CFS/OFS.
+- receipt raw ZIP 및 extracted XML/XBRL SHA-256; raw bytes는 TEMP 삭제 전 로컬 evidence manifest에만 보존하고 Git에 commit하지 않음.
+- correction predecessor/successor 근거가 들어 있는 정정표·원문 section name과 relation verdict.
+- fiscal period, statement type, concept identifier/name, unit, duration/instant.
+- 동일 concept에 대해 `VALUE_CHANGED=true`, 최초/정정 값의 salted 또는 canonical value hash. 대규모 숫자 dump 금지.
+- exact filing time을 공식 response/source에서 찾았는지 여부. 못 찾으면 `precision=date`.
+- CFS/OFS와 current API의 receipt/value parity verdict.
+- raw documents committed=false, credential logged=false.
+
+### PIT acceptance test
+
+실제 값이 달라진 Case B 또는 C 하나에서:
+
+- `T1`: 최초 filing의 보수적 `effective_at` 직후.
+- `T2`: correction `effective_at` 직전.
+- `T3`: correction `effective_at` 이후.
+- 동일 company, fiscal period, CFS/OFS, concept, unit에 대해 T1/T2는 original hash/value, T3는 corrected hash/value를 선택해야 한다.
+- 값이 같거나 관계가 불명확하면 테스트를 통과한 것으로 세지 않는다.
+
+## Rights recheck
+
+공식 OpenDART 소개는 DART 공시원문을 XML로 내려받아 원하는 자료를 추출·활용할 수 있고 개인·기업·기관이 이용할 수 있다고 안내한다.[^3] 이는 개인 연구용 extraction 가능성의 긍정 근거다. 그러나 공개 이용약관 검토만으로 원문/XBRL의 장기 raw retention, cloud backup, normalized corpus 및 downstream factor의 영구 보관·재배포 권리를 명시적으로 확정하지 못했다.[^4]
+
+따라서 `OPENDART_PIT_STORAGE_RIGHTS=CONDITIONAL`이다. 인증키 신청 약관/계정 flow 또는 금융감독원 서면 확인에서 local/cloud 저장, 장기 retention, backup, normalized/derived data, 계약 종료 처리까지 확인하기 전 immutable production archive를 승인하지 않는다. raw 또는 대규모 파생 데이터는 GitHub에 저장하지 않는다.
+
+## Blocking gaps
+
+- 인증 OpenDART 접근과 서비스별 승인 상태 미검증.
+- Case B/C receipt별 원문/XBRL bytes와 hash 미확보.
+- 실제 숫자가 달라진 concept의 T1/T2/T3 미재현.
+- 완전한 correction/withdrawal chain과 exact predecessor relation 미입증.
+- 접수 `date`보다 정밀한 공식 public availability time 미입증.
+- CFS/OFS, 비12월 결산, cumulative YTD, taxonomy drift 표본 미검증.
+- 장기 원문/XBRL 저장·backup·derived retention 권리 확인 미완.
+
+`MARKET_DATA_GATE=NO_GO`. 이 Gate 외에도 historical sector vintage, full calendar/actions coverage, macro vintage 등 기존 미결이 남아 있다.
+
+## Sources
+
+[^1]: 금융감독원 OpenDART, [공시검색 개발가이드](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001), `last_reprt_at`, `rcept_no`, `rcept_dt`, 정정·철회 표시.
+[^2]: 금융감독원 OpenDART, [단일회사 전체 재무제표 개발가이드](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS003&apiId=2019020), 사업연도·보고서 코드·CFS/OFS 및 응답 필드.
+[^3]: 금융감독원 OpenDART, [Open API 소개](https://opendart.fss.or.kr/intro/main.do), 공시원문 XML 다운로드·추출·활용 안내.
+[^4]: 금융감독원 OpenDART, [이용약관](https://opendart.fss.or.kr/intro/terms.do), 서비스 이용·인증키·저작권 관련 조항. 명시되지 않은 저장권을 추론으로 승인하지 않음.
+[^5]: 금융감독원 OpenDART, [공시서류 원본파일 개발가이드](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019003), receipt별 ZIP 원문.
+[^6]: 금융감독원 OpenDART, [재무제표 원본 XBRL 공개 페이지](https://opendart.fss.or.kr/disclosureinfo/fnltt/xbrl/main.do), XBRL 기반 자료의 정확성·완전성 유의 및 공시보고서 대조 안내.
+[^7]: DART, [네오크레마 최초 반기보고서 viewer](https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814004461), 후속 정정본 존재를 표시하는 공개 receipt 화면. 실제 변경 숫자는 로컬 원문 audit 전 미확정.
+[^8]: 포스코인터내셔널, [사업보고서 목록](https://www.poscointl.com/businessReport), 2026-03-18 기재정정 사업보고서 표시. DART receipt와 변경 내용은 로컬 audit에서 재확정.
