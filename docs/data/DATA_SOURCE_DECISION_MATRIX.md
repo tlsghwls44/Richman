@@ -38,6 +38,20 @@
 
 `OPENDART_API_ACCESS=CONDITIONAL`, `PIT_VALUE_REPRODUCTION=FAIL`, and `FINANCIAL_PIT_GATE=NO_GO`. The bounded KRX verdicts remain unchanged: `KRX_MARKET_CORE_GATE=CONDITIONAL_PASS`, `COVERAGE_GATE=CONDITIONAL_PASS`. Overall `MARKET_DATA_GATE=NO_GO`.
 
+## Authenticated OpenDART PIT sample rebaseline — 2026-09-14
+
+| Dataset | New evidence | Revised Gate |
+|---|---|---|
+| API/search | Authenticated status 000, 14-character receipts, about 11 bounded calls | `OPENDART_API_ACCESS=PASS` |
+| Original filing retrieval | Original/corrected document and XBRL ZIP reacquisition, validity and distinct hashes | `ORIGINAL_FILING_RETRIEVAL=PASS` |
+| Restatement | JEIL M&S FY2024 CFS: 73/73 semantic contexts, 165 changed numeric facts, 135 core changes | `RESTATEMENT_CONTROL=CONDITIONAL_PASS` |
+| PIT selection | Revenue T0/T1/T2/T3 selection 4/4; correction not backfilled | `PIT_VALUE_REPRODUCTION=PASS` |
+| Scope/period | CFS/OFS dimension separation in one annual December-fiscal-year case | `CFS_OFS_CONTROL=CONDITIONAL_PASS`, `PERIOD_ALIGNMENT=CONDITIONAL` |
+| Timestamp | Filing date available; exact public time not established | `FILING_TIMESTAMP=CONDITIONAL` |
+| Rights | Long-term raw/XBRL retention and backup/derived retention still not explicit | CONDITIONAL |
+
+`FINANCIAL_PIT_GATE=CONDITIONAL_PASS`: bounded path viability is evidenced, but multiple/withdrawal chains, non-December years, quarterly YTD, taxonomy drift, broader coverage and rights remain open. `KRX_MARKET_CORE_GATE=CONDITIONAL_PASS` and `COVERAGE_GATE=CONDITIONAL_PASS` are unchanged. Overall `MARKET_DATA_GATE=NO_GO`, and `PHASE_2_IMPLEMENTATION=NOT_STARTED`.
+
 ## Excluded or limited paths
 
 - 현재 상장목록을 과거에 적용: FAIL. historical membership 대체 불가.
