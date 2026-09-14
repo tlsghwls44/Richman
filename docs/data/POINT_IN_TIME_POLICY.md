@@ -1,6 +1,6 @@
 # Point-in-Time Financial and Macro Policy
 
-상태: PROPOSED_POLICY, 문서 설계만 수행. 적용 가능한 공급 데이터의 증거는 [Audit](DATA_SOURCE_DEEP_AUDIT.md#financials-and-corrections). 2026-09-14 evidence review에서 source feasibility는 `PIT_FINANCIALS=CONDITIONAL`이지만 실행 증거가 없어 `PIT_VALUE_REPRODUCTION=FAIL`, `RESTATEMENT_CONTROL=FAIL`, `FINANCIAL_PIT_GATE=NO_GO`다. 근거와 로컬 검증 계약은 [Financial PIT Evidence](FINANCIAL_PIT_EVIDENCE.md) 및 [Restatement Evidence](RESTATEMENT_EVIDENCE.md)에 있다.
+상태: PROPOSED_POLICY, 구현 없음. 2026-09-14 authenticated bounded sample에서 `PIT_VALUE_REPRODUCTION=PASS`, `RESTATEMENT_CONTROL=CONDITIONAL_PASS`, `FINANCIAL_PIT_GATE=CONDITIONAL_PASS`로 재판정했다. 정책 근거는 [Financial PIT Evidence](FINANCIAL_PIT_EVIDENCE.md), [Restatement Evidence](RESTATEMENT_EVIDENCE.md), [Sample Result](OPENDART_PIT_SAMPLE_AUDIT_RESULT.md)에 있다. Exact filing time과 기간·taxonomy edge case가 미검증이므로 production/full-history PASS가 아니다.
 
 ## Time contract
 
@@ -17,6 +17,8 @@
 | ingested_at / validated_at | 내부 처리 완료 시각 | fetched_at과 별도 |
 
 원문 시간대와 정밀도를 보존하고 비교 timestamp는 UTC로 정규화한다. 한국 거래일은 Asia/Seoul calendar에 연결한다. timestamp 불명확한 자료에 장중 사용을 허용하지 않는다.
+
+Authenticated sample은 exact filing time 부재 때문에 검증 편의상 `filing date + 1 calendar day`를 사용했고 4/4 cutoff test를 통과했다. 이는 production 규칙으로 채택하지 않는다. 기존 정책대로 날짜만 확인되면 그 날짜보다 뒤인 **첫 검증된 KRX 거래 세션의 개장 이후**부터 허용하며, 휴일·임시휴장·특별세션을 검증하지 못하면 eligibility=false다. Receipt 번호의 날짜형 prefix로 filing date/time을 추론하지 않는다.
 
 ## Two distinct replay modes
 
