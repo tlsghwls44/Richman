@@ -1,13 +1,13 @@
 # Read-only Sample Audit Plan
 
 상태: `DRAFT_NOT_AUTHORIZED`, `SAMPLE_AUDIT=NOT_EXECUTED`.
-검토일 2026-09-13. 기준 main `a6e39b626541e25466ac05a866fc87830339a9e4`.
+재검토일 2026-09-14. 기준 main `c598a3aec13bff87a85e938ad2ca722e0b8bf314`.
 
 ## Entry gate
 
-이 문서는 실행 제안의 초안이다. 현재 `MARKET_DATA_ACCESS_RIGHTS_GATE=NO_GO`이므로 **지금 실행을 권고하거나 승인된 것으로 처리하지 않는다**. [Rights Gate](MARKET_DATA_RIGHTS_GATE.md)와 [Access Checklist](KRX_ACCESS_CHECKLIST.md)의 미결을 먼저 해소해야 한다.
+이 문서는 실행 제안의 초안이다. `KRX_ACTIVE_TERM_RIGHTS_GATE=PASS`, `MARKET_DATA_ACCESS_RIGHTS_GATE=CONDITIONAL_PASS`로 재판정됐지만 **Sample Audit은 아직 승인되거나 실행되지 않았다**. [Rights Gate](MARKET_DATA_RIGHTS_GATE.md)의 계약 연속성 제약과 [Access Checklist](KRX_ACCESS_CHECKLIST.md)의 실행 전 운영 상태를 적용한다.
 
-진입 조건은 계정·키 및 네 API 승인 확인, 해당 표본의 자동 호출/저장/변환/보존/종료 후 이용 조건 확정, 적용 약관 버전과 요청 예산 기록, 사용자의 별도 Sample Audit 승인이다. 메모리에서만 처리하거나 파일을 다른 확장자로 바꿔 기존 권리 Gate를 우회하지 않는다. 범위를 바꾸려면 먼저 그 변경을 승인받는다.
+계정·키·대상 API와 active-term 이용권은 확인됐다. 남은 진입 조건은 실행 시점 `LICENSE_STATUS=ACTIVE`, expiry 기록, 요청 예산·저장 위치·purge 책임자 고정, 사용자의 별도 Sample Audit 승인이다. 계약 만료 이후 이용을 허용한다고 전제하거나 파일 형식으로 종료 조건을 우회하지 않는다.
 
 ## Proposed sample boundary
 
@@ -18,7 +18,7 @@
 | APIs | 두 시장의 기본정보 + 일별매매, 총 4개 | K05~K08, 각 서비스 승인 상태 |
 | Request budget | 4 API × 5 날짜 = 기본 20회; 재시도·승인된 보충 조회 포함 **최대 60회** 제안 | Richman 자체 상한이며 공급자 승인 한도가 아님. 응답 pagination/요청 단위 확인 후 조정은 재승인 |
 | Data volume | 승인된 날짜별 응답만; 다년 연속 archive 수집 없음 | 행 수와 응답 크기 사전 확인 가능 범위 기록 |
-| Credentials | 로컬 또는 승인 Secret Store | Key가 URL/로그/보고서에 노출되지 않는 승인된 실행 방법. 이번에 API client를 구현하지 않음 |
+| Credentials | 로컬 또는 승인 Secret Store | Key가 URL/로그/보고서에 노출되지 않는 승인된 실행 방법. 이 rebaseline에서 API client를 구현하지 않음 |
 
 정확한 날짜·종목·조회 방법은 권리 해소 후 승인안에 고정한다. 현재 알려지지 않은 필드를 얻기 위해 다른 API나 Marketplace 조회로 범위를 자동 확장하지 않는다. 위 60회도 별도 실행 승인 전에는 0회 허용이다.
 
@@ -56,10 +56,12 @@
 결과는 market × date × case/field별로 `OBSERVED`, `MISSING`, `NOT_COVERED`, `NOT_TESTED`와 근거를 구분한다. 실제 관측 성공, API 접근권 충족, 전체 historical completeness의 결론은 별도로 보고한다.
 
 ```text
-RIGHTS_GATE=NO_GO
+KRX_ACTIVE_TERM_RIGHTS_GATE=PASS
+MARKET_DATA_ACCESS_RIGHTS_GATE=CONDITIONAL_PASS
 COVERAGE_GATE=NOT_TESTED
 SAMPLE_AUDIT=NOT_EXECUTED
 MARKET_DATA_GATE=NO_GO
+PHASE_1_STATUS=PASS
 PHASE_1_CLOSED=PASS
 PHASE_2_IMPLEMENTATION=NOT_STARTED
 ```
