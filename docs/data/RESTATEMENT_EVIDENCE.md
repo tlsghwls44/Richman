@@ -1,9 +1,19 @@
 # OpenDART Restatement Evidence and Version Contract
 
-상태: `EVIDENCE_INCOMPLETE`  
+상태: `BOUNDED_EVIDENCE_CONFIRMED`. [Authenticated sample result](OPENDART_PIT_SAMPLE_AUDIT_RESULT.md)가 이 문서의 pre-sample 상태를 갱신한다.
+
+```text
+CORRECTION_CHAIN=CONDITIONAL_PASS
+PIT_VALUE_REPRODUCTION=PASS
+RESTATEMENT_CONTROL=CONDITIONAL_PASS
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+```
+
+삼천당제약의 숫자 비변경 정정과 제일엠앤에스의 실제 숫자 restatement를 구분했다. 제일엠앤에스 원본·정정 XBRL은 서로 다른 SHA-256, 동일한 73개 context semantics, 165개 changed numeric facts와 4/4 PIT cutoff test를 보였다. Multiple correction·withdrawal·비12월 결산·taxonomy drift는 아직 미검증이다.  
+
 연결 문서: [Financial PIT Gate](FINANCIAL_PIT_EVIDENCE.md), [PIT Policy](POINT_IN_TIME_POLICY.md), [Lineage Policy](DATA_LINEAGE_POLICY.md)
 
-## Evidence finding
+## Pre-sample evidence finding — historical
 
 OpenDART는 모든 제출본 검색 후보, receipt 식별자, 원문 다운로드를 제공하므로 append-only restatement ledger를 만들 수 있는 구조적 가능성이 있다. 그러나 검색 응답은 완전한 predecessor/successor edge를 직접 제공하지 않으며, current financial API에는 receipt vintage selector가 없다. 이번 감사에서는 인증키가 없어 원문 정정표와 값 변경을 실행 검증하지 못했다.
 
@@ -125,5 +135,5 @@ stateDiagram-v2
 - [ ] raw files and credentials absent from Git.
 - [ ] storage/retention/backup/derived-data rights confirmed.
 
-완료 전에는 `FINANCIAL_PIT_GATE=NO_GO`다.
+이 checklist의 남은 edge case가 완료되기 전에는 `FINANCIAL_PIT_GATE=PASS`로 승격하지 않는다. 현재는 `FINANCIAL_PIT_GATE=CONDITIONAL_PASS`다.
 
