@@ -1,10 +1,26 @@
 # OpenDART Financial Point-in-Time Evidence Gate
 
+> Authenticated evidence rebaseline (2026-09-14): [OpenDART PIT Sample Audit Result](OPENDART_PIT_SAMPLE_AUDIT_RESULT.md)가 아래 pre-sample verdict를 갱신한다. 현재 authoritative verdict는 다음과 같다.
+>
+> ```text
+> OPENDART_API_ACCESS=PASS
+> ORIGINAL_FILING_RETRIEVAL=PASS
+> CORRECTION_CHAIN=CONDITIONAL_PASS
+> FILING_TIMESTAMP=CONDITIONAL
+> CFS_OFS_CONTROL=CONDITIONAL_PASS
+> PERIOD_ALIGNMENT=CONDITIONAL
+> PIT_VALUE_REPRODUCTION=PASS
+> RESTATEMENT_CONTROL=CONDITIONAL_PASS
+> FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+> MARKET_DATA_GATE=NO_GO
+> PHASE_2_IMPLEMENTATION=NOT_STARTED
+> ```
+
 감사일: 2026-09-14  
 기준선: `main` `b11a614f001ffa1e0601ed4231fbceea7e9d8126`  
 범위: 공식 공개 문서와 공개 DART 화면의 read-only 검토. OpenDART 인증 호출, 원문/XBRL 다운로드, 코드·DB·loader 구현은 수행하지 않았다.
 
-## Executive verdict
+## Pre-sample baseline verdict — historical
 
 임의의 과거 시점 `T`에서 당시 공개된 재무정보만 복원하려면 receipt별 원문과 정정본을 별도 보존하고, 공개 cutoff에 따라 유효 version을 선택해야 한다. OpenDART는 이 설계에 필요한 식별자와 원문 다운로드 경로를 제공하지만, 현재 재무제표 API만으로는 과거 as-reported version을 선택할 수 없다. Work 환경에는 인증키가 없었고 실제 receipt bytes 및 변경 숫자를 검증하지 못했으므로 Gate를 통과시키지 않는다.
 
@@ -20,7 +36,7 @@
 | `RESTATEMENT_CONTROL` | `FAIL` | 최초·각 정정 원문 hash, 변경 concept, chain 관계를 receipt별로 검증하지 못함. 최신값만으로는 대체 불가. |
 | `FINANCIAL_PIT_GATE` | `NO_GO` | 핵심 숫자 변경 및 complete chain evidence가 없음. |
 
-`USER_ACTION_REQUIRED=LOCAL_OPENDART_SAMPLE_EXECUTION`
+`LOCAL_OPENDART_SAMPLE_EXECUTION=COMPLETED`
 
 ```text
 OPENDART_API_ACCESS=CONDITIONAL
@@ -154,7 +170,7 @@ Case C의 합병 이력과 해당 정정 내용이 직접 관련됐다고 주장
 
 따라서 `OPENDART_PIT_STORAGE_RIGHTS=CONDITIONAL`이다. 인증키 신청 약관/계정 flow 또는 금융감독원 서면 확인에서 local/cloud 저장, 장기 retention, backup, normalized/derived data, 계약 종료 처리까지 확인하기 전 immutable production archive를 승인하지 않는다. raw 또는 대규모 파생 데이터는 GitHub에 저장하지 않는다.
 
-## Blocking gaps
+## Pre-sample blocking gaps — superseded by authenticated result
 
 - 인증 OpenDART 접근과 서비스별 승인 상태 미검증.
 - Case B/C receipt별 원문/XBRL bytes와 hash 미확보.
