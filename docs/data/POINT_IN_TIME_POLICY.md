@@ -41,6 +41,26 @@ Authenticated sample은 exact filing time 부재 때문에 검증 편의상 `fil
 
 근거: OpenDART [검색 계약](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001), [전체재무 요청](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS003&apiId=2019020), [접수 원문](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019003). 날짜만 있는 접수와 vintage 지정 없는 재무 요청의 차이를 정책으로 보완하며, 날짜 규칙만으로 수정값 문제를 해결한다고 주장하지 않는다.
 
+## Filing-version and financial-content lineage
+
+Authenticated 세아홀딩스 sample은 `filing_version != financial_content_version`임을 입증했다. Original에서 Correction 1은 financial XBRL이 변경됐지만, Correction 1에서 Correction 2는 새 receipt/document를 만들면서 instance XBRL은 동일했다. 근거는 [Authenticated Complex Chain Sample](OPENDART_COMPLEX_CHAIN_SAMPLE_AUDIT_RESULT.md)에 있다.
+
+1. 모든 유효한 `rcept_no`는 독립된 append-only `filing_version`으로 보존한다.
+2. `financial_content_version`은 동일 entity/period/report scope에서 normalized XBRL 또는 financial semantics가 실제 변경된 경우에만 새로 만든다.
+3. 새 receipt는 그 자체만으로 새 financial snapshot을 의미하지 않는다.
+4. Financial content가 동일한 후속 filing은 새 filing version을 가지되 기존 financial-content version을 참조한다.
+5. As-of query는 먼저 당시 유효한 filing version을 고른 뒤 그 filing이 참조하는 financial-content version을 선택한다.
+6. ZIP container hash 차이는 content 변경의 충분조건이 아니다. 압축 해제한 instance/content와 correction semantics를 비교한다.
+7. OpenDART가 explicit immediate-predecessor field를 제공한다고 가정하지 않는다. 동일 original filing group의 공식 날짜·metadata·정정표로 검증된 순서만 사용한다.
+8. Withdrawal이 확인되면 filing validity cutoff를 먼저 적용한다. Financial content가 같더라도 철회된 filing을 계속 선택하지 않는다.
+
+```text
+MULTI_CORRECTION_CHAIN=PASS
+FILING_VERSION_CHAIN=PASS
+FINANCIAL_CONTENT_VERSIONING=PASS
+WITHDRAWAL_CHAIN=NOT_PROVEN
+```
+
 ## RESTATEMENT_POLICY
 
 - 초기 제출본과 모든 정정/철회는 append-only version으로 연결한다. 원본을 정정값으로 overwrite하지 않는다.
