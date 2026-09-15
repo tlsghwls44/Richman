@@ -71,3 +71,20 @@
 5. dataset manifest와 재현성 규칙 검증 후 사용자에게 구현 승인 요청.
 
 `MARKET_DATA_GATE=NO_GO`. 한 후보 API가 무료이고 동작하더라도 나머지 필수 증거를 대체하지 않는다. [G01–G08](DATA_SOURCE_DEEP_AUDIT.md#required-evidence-before-reopening-the-gate)의 미결을 해소하기 전 Phase 2 구현 범위는 0이다.
+
+## OpenDART official written-rights rebaseline — 2026-09-15
+
+사용자가 받은 OpenDART/FSS 공식 회신의 sanitized 의미를 [OpenDART Rights Evidence](OPENDART_RIGHTS_EVIDENCE.md)에 기록했다. 개인식별정보, 계정정보, credential 및 회신 원문은 Repository에 저장하지 않았다.
+
+| Dataset / right | Written evidence | Revised Gate |
+|---|---|---|
+| Private storage and retention | 본인 전용 local/private cloud, active-term raw XML/XBRL 장기 보관 허용 | `OPENDART_PRIVATE_CLOUD_RIGHT=PASS`, `OPENDART_LONG_TERM_RETENTION_RIGHT=PASS` |
+| Backup | 본인 전용 장애복구 backup/duplicate 허용 | `OPENDART_BACKUP_RIGHT=PASS` |
+| Transformation and PIT corpus | Parsing, normalization, Parquet, PIT financial dataset 생성·보관 허용 | `OPENDART_NORMALIZATION_RIGHT=PASS` |
+| Derived/internal research | Ratio/factor 파생 및 반복 개인 backtest 허용 | `OPENDART_DERIVED_DATA_RIGHT=PASS`, `OPENDART_INTERNAL_BACKTEST_RIGHT=PASS` |
+| Redistribution | Raw 배포 금지; 원천을 복원할 수 없는 직접 도출 연구 결과 공개 가능 | `OPENDART_REDISTRIBUTION_RIGHT=CONDITIONAL_PASS` |
+| Post-termination | Raw/backup purge; raw-equivalent normalized 자료는 별도 허용 없이는 이용중단; non-reversible derived result는 개인 재사용 가능 | `OPENDART_POST_TERMINATION_RIGHT=CONDITIONAL_PASS` |
+
+`OPENDART_ACTIVE_TERM_RIGHTS_GATE=PASS`, `OPENDART_RIGHTS_GATE=CONDITIONAL_PASS`로 재판정한다. Raw redistribution restriction과 post-termination lifecycle 조건 때문에 전체 Rights Gate를 PASS로 올리지 않는다.
+
+Complex-chain 및 전체 Gate는 변경하지 않는다: `MULTI_CORRECTION_CHAIN=CONDITIONAL_PASS`, `WITHDRAWAL_CHAIN=NOT_PROVEN`, `OPENDART_COMPLEX_CHAIN_GATE=NO_GO`, `FINANCIAL_PIT_GATE=CONDITIONAL_PASS`, `MARKET_DATA_GATE=NO_GO`, `PHASE_2_IMPLEMENTATION=NOT_STARTED`.
