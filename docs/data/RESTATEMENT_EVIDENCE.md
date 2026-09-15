@@ -9,9 +9,9 @@ RESTATEMENT_CONTROL=CONDITIONAL_PASS
 FINANCIAL_PIT_GATE=CONDITIONAL_PASS
 ```
 
-삼천당제약의 숫자 비변경 정정과 제일엠앤에스의 실제 숫자 restatement를 구분했다. 제일엠앤에스 원본·정정 XBRL은 서로 다른 SHA-256, 동일한 73개 context semantics, 165개 changed numeric facts와 4/4 PIT cutoff test를 보였다. Multiple correction·withdrawal·비12월 결산·taxonomy drift는 아직 미검증이다.  
+삼천당제약의 숫자 비변경 정정과 제일엠앤에스의 실제 숫자 restatement를 구분했다. 제일엠앤에스 원본·정정 XBRL은 서로 다른 SHA-256, 동일한 73개 context semantics, 165개 changed numeric facts와 4/4 PIT cutoff test를 보였다. 공식 DART viewer에서 동일 회사·기간·보고서 유형의 original + correction 1 + correction 2 묶음을 확인해 `MULTI_CORRECTION_CHAIN=CONDITIONAL_PASS`로 재판정했다. Receipt별 authenticated edge와 실제 정기보고서 withdrawal chain은 미검증이므로 `WITHDRAWAL_CHAIN=NOT_PROVEN`이다. 비12월 결산·taxonomy drift도 아직 미검증이다.  
 
-연결 문서: [Financial PIT Gate](FINANCIAL_PIT_EVIDENCE.md), [PIT Policy](POINT_IN_TIME_POLICY.md), [Lineage Policy](DATA_LINEAGE_POLICY.md)
+연결 문서: [Financial PIT Gate](FINANCIAL_PIT_EVIDENCE.md), [Complex Chain Evidence](OPENDART_COMPLEX_CHAIN_EVIDENCE.md), [OpenDART Rights Evidence](OPENDART_RIGHTS_EVIDENCE.md), [PIT Policy](POINT_IN_TIME_POLICY.md), [Lineage Policy](DATA_LINEAGE_POLICY.md)
 
 ## Pre-sample evidence finding — historical
 
