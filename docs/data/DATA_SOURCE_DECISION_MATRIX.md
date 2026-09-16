@@ -88,3 +88,19 @@
 `OPENDART_ACTIVE_TERM_RIGHTS_GATE=PASS`, `OPENDART_RIGHTS_GATE=CONDITIONAL_PASS`로 재판정한다. Raw redistribution restriction과 post-termination lifecycle 조건 때문에 전체 Rights Gate를 PASS로 올리지 않는다.
 
 Complex-chain 및 전체 Gate는 변경하지 않는다: `MULTI_CORRECTION_CHAIN=CONDITIONAL_PASS`, `WITHDRAWAL_CHAIN=NOT_PROVEN`, `OPENDART_COMPLEX_CHAIN_GATE=NO_GO`, `FINANCIAL_PIT_GATE=CONDITIONAL_PASS`, `MARKET_DATA_GATE=NO_GO`, `PHASE_2_IMPLEMENTATION=NOT_STARTED`.
+
+## Authenticated OpenDART complex-chain sample rebaseline — 2026-09-15
+
+사용자가 로컬에서 수행한 authenticated read-only audit의 sanitized evidence는 [Complex Chain Sample Result](OPENDART_COMPLEX_CHAIN_SAMPLE_AUDIT_RESULT.md)에 기록했다. API key와 raw ZIP/XML/XBRL은 Repository에 포함하지 않았다.
+
+| Dataset / control | New evidence | Revised Gate |
+|---|---|---|
+| Entity and filing group | 세아홀딩스 authenticated corp_code 단일 match와 동일 FY2023 사업보고서 receipt 3건 | `FILING_VERSION_CHAIN=PASS` |
+| Multiple corrections | Original, correction 1, correction 2의 공식 `rcept_dt`, `rm`, receipt별 document/XBRL 확보 | `MULTI_CORRECTION_CHAIN=PASS` |
+| Financial-content versions | Original→C1 instance XBRL 변경, C1→C2 instance XBRL 동일; financial/non-financial correction semantics 일치 | `FINANCIAL_CONTENT_VERSIONING=PASS` |
+| Withdrawal | 한화생명 periodic filing 45건에서 `rm=철` 0건인 negative sample뿐 | `WITHDRAWAL_CHAIN=NOT_PROVEN` |
+| Cleanup | Session key 제거, current audit TEMP 삭제, clean worktree 확인 | `RAW_TEMP_PURGE=PASS` — current Complex Chain audit only |
+
+PASS는 동일 original filing group의 authenticated ordered corrections와 content evolution 재현 범위다. OpenDART가 explicit immediate-predecessor field를 제공한다거나 full-history completeness가 확인됐다는 의미가 아니다.
+
+`OPENDART_COMPLEX_CHAIN_GATE=NO_GO`, `RESTATEMENT_CONTROL=CONDITIONAL_PASS`, `FINANCIAL_PIT_GATE=CONDITIONAL_PASS`, `MARKET_DATA_GATE=NO_GO`, `PHASE_2_IMPLEMENTATION=NOT_STARTED`를 유지한다. 다음 blocker는 실제 정기보고서 withdrawal/invalidation chain이다.

@@ -1,25 +1,27 @@
 # OpenDART Multiple-Correction and Withdrawal Chain Evidence
 
 검토일: 2026-09-15  
-기준선: `main@ef6a5f11392ced1423cf60b2f89a8c7a2903ed7d`  
-범위: 공개 DART/OpenDART 근거만 사용한 정기보고서 multiple-correction, withdrawal 및 daily filing cutoff 검토. 인증 API 호출은 수행하지 않았다.
+기준선: `main@b8d460c57f4e08fc991eff2677bfe880148a283c`  
+범위: 공개 DART/OpenDART 근거와 사용자가 로컬에서 수행한 authenticated read-only audit의 sanitized evidence를 이용한 multiple-correction, withdrawal 및 daily filing cutoff 검토. 이 Repository 작업에서는 OpenDART API를 호출하지 않았다.
 
 ## Verdict
 
 ```text
-MULTI_CORRECTION_CHAIN=CONDITIONAL_PASS
+MULTI_CORRECTION_CHAIN=PASS
+FILING_VERSION_CHAIN=PASS
+FINANCIAL_CONTENT_VERSIONING=PASS
 WITHDRAWAL_CHAIN=NOT_PROVEN
 FILING_TIMESTAMP_DAILY_POLICY=PASS
 INTRADAY_FILING_TIMESTAMP_SUPPORT=NOT_SUPPORTED
+RAW_TEMP_PURGE=PASS
 OPENDART_COMPLEX_CHAIN_GATE=NO_GO
 RESTATEMENT_CONTROL=CONDITIONAL_PASS
 FINANCIAL_PIT_GATE=CONDITIONAL_PASS
 MARKET_DATA_GATE=NO_GO
-USER_ACTION_REQUIRED=LOCAL_OPENDART_COMPLEX_CHAIN_SAMPLE
 PHASE_2_IMPLEMENTATION=NOT_STARTED
 ```
 
-복수정정이 실제로 존재하고 공식 DART viewer가 동일 회사·회계기간·보고서 유형의 receipt 세 건을 하나의 제출 묶음으로 표시한다는 점은 확인했다. 그러나 receipt별 원문/XBRL hash와 correction table, `corp_code`, `rm`, 각 predecessor edge를 authenticated evidence로 재검증하지 않았으므로 `PASS`가 아니다. 정기보고서의 실제 withdrawal/invalidation 사례는 확보하지 못했다.
+공개 viewer evidence에 더해 authenticated corp_code, ordered receipt metadata, receipt별 document/XBRL, content hashes와 correction semantics가 확인됐다. 따라서 동일 original filing group 안의 multiple ordered corrections와 financial-content evolution 재현 범위에서 `MULTI_CORRECTION_CHAIN=PASS`, `FILING_VERSION_CHAIN=PASS`, `FINANCIAL_CONTENT_VERSIONING=PASS`다. OpenDART가 별도 immediate-predecessor field를 제공한다고 주장하지 않는다. 실제 정기보고서 withdrawal/invalidation chain은 여전히 확보되지 않았다. 상세 증거는 [Authenticated Complex Chain Sample Result](OPENDART_COMPLEX_CHAIN_SAMPLE_AUDIT_RESULT.md)에 있다.
 
 ## Official search contract
 
@@ -54,7 +56,7 @@ PHASE_2_IMPLEMENTATION=NOT_STARTED
 이 두 공개 사례는 multiple-correction 존재와 동일 filing group의 순서를 입증한다. 하지만 제목과 viewer grouping만으로 version-to-version financial value 변경이나 정확한 predecessor relation을 모두 확정하지 않는다.
 
 ```text
-MULTI_CORRECTION_CHAIN=CONDITIONAL_PASS
+PUBLIC_ONLY_MULTI_CORRECTION_CHAIN=CONDITIONAL_PASS
 ```
 
 ## Withdrawal chain evidence
@@ -107,31 +109,32 @@ FILING_TIMESTAMP_DAILY_POLICY=PASS
 INTRADAY_FILING_TIMESTAMP_SUPPORT=NOT_SUPPORTED
 ```
 
-## Local authenticated closure plan — not executed
+## Authenticated local closure result
 
-목표는 공개 viewer evidence를 receipt-specific evidence로 닫고 실제 withdrawal chain을 검증하는 것이다.
+기존 closure plan은 사용자의 local read-only audit로 실행됐다. 성공 API 호출 9회, network attempt 10회 중 인증키 누락 1회는 `status=100`으로 분리하고 결과 evidence에서 제외했다.
 
-- 최대 12 API calls.
-- 인증키는 process/session environment에만 주입하고 stdout/log/문서에 출력하지 않는다.
-- `last_reprt_at=N`으로 회사·기간·보고서 유형과 모든 receipt, `corp_code`, `rcept_dt`, `report_nm`, `rm`을 확인한다.
-- original + correction 1 + correction 2의 원문 및 가능하면 XBRL을 receipt별로 TEMP에 받아 ZIP validity와 SHA-256만 남긴다.
-- 정정표/원문에서 각 predecessor edge와 financial filing version 여부를 검증한다.
-- `rm=철` 후보는 filing, withdrawal/invalidation, replacement 또는 replacement 없음까지 공식 receipt로 연결한다.
-- raw XML/XBRL/ZIP은 Git에 commit하지 않고 sanitized metadata와 digest만 반환한다.
-- 완료 후 environment key를 제거하고 TEMP purge를 실제로 확인한다.
+세아홀딩스 `corp_code=00377610`과 세 receipt의 공식 `rcept_dt`, `rm`, receipt별 document/XBRL 및 correction table 의미를 확인했다. Original에서 Correction 1은 financial XBRL이 변경됐고, Correction 1에서 Correction 2는 filing receipt만 바뀌고 instance XBRL은 동일했다.
 
 ```text
-USER_ACTION_REQUIRED=LOCAL_OPENDART_COMPLEX_CHAIN_SAMPLE
-RAW_TEMP_PURGE=NOT_EVIDENCED
+MULTI_CORRECTION_CHAIN=PASS
+FILING_VERSION_CHAIN=PASS
+FINANCIAL_CONTENT_VERSIONING=PASS
 ```
 
-별도로 [OpenDART Rights Evidence](OPENDART_RIGHTS_EVIDENCE.md)의 한국어 문의문을 통해 private cloud, long-term retention, backup, derived storage, redistribution 및 post-termination 권리를 공식 확인해야 한다.
+한화생명 2020-01-01~2026-09-15의 periodic filing 45건에서는 `rm=철`이 발견되지 않았다. 이는 negative sample일 뿐 withdrawal 부재를 일반화하지 않는다.
+
+```text
+WITHDRAWAL_CHAIN=NOT_PROVEN
+RAW_TEMP_PURGE=PASS
+```
+
+Cleanup PASS는 이번 Complex Chain audit에만 적용한다. 이전 Financial PIT audit의 `RAW_TEMP_PURGE=NOT_EVIDENCED`를 소급 변경하지 않는다. Credential과 raw ZIP/XML/XBRL은 Repository에 포함되지 않았다.
 
 ## Remaining blockers
 
-- Receipt-specific authenticated evidence for multiple-correction edges.
 - A real periodic financial filing withdrawal/invalidation chain.
-- Explicit OpenDART storage/retention/backup/post-termination rights.
+- Non-December fiscal years, quarterly YTD reconstruction, taxonomy drift and broader historical coverage.
+- Other Market Data Gate gaps outside this evidence.
 - Out of scope for this Gate: non-December fiscal years, quarterly YTD-to-discrete reconstruction, cross-year taxonomy drift, broader OpenDART history, KRX calendar implementation and corporate actions.
 
 따라서 bounded value-restatement evidence는 유지되지만 closure는 완료되지 않았다.
