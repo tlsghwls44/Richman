@@ -104,3 +104,28 @@ Complex-chain 및 전체 Gate는 변경하지 않는다: `MULTI_CORRECTION_CHAIN
 PASS는 동일 original filing group의 authenticated ordered corrections와 content evolution 재현 범위다. OpenDART가 explicit immediate-predecessor field를 제공한다거나 full-history completeness가 확인됐다는 의미가 아니다.
 
 `OPENDART_COMPLEX_CHAIN_GATE=NO_GO`, `RESTATEMENT_CONTROL=CONDITIONAL_PASS`, `FINANCIAL_PIT_GATE=CONDITIONAL_PASS`, `MARKET_DATA_GATE=NO_GO`, `PHASE_2_IMPLEMENTATION=NOT_STARTED`를 유지한다. 다음 blocker는 실제 정기보고서 withdrawal/invalidation chain이다.
+
+
+## OpenDART periodic-withdrawal candidate discovery rebaseline — 2026-09-16
+
+공개 공식 source 기반 candidate discovery에서는 A001/A002/A003 periodic financial filing의 filing → withdrawal/invalidation → replacement 또는 verified no-replacement 구조를 receipt 수준으로 입증할 strong/medium candidate를 찾지 못했다. OpenDART 검색 계약의 `rm=철`은 철회 또는 철회 간주 상태 신호지만 관계 chain 자체를 제공하지 않는다. 자본시장법 제122조 제6항의 철회 간주 규정을 periodic filing evidence로 전용하지 않는다.
+
+```text
+PERIODIC_WITHDRAWAL_CANDIDATE_DISCOVERY=NOT_FOUND
+STRONG_CANDIDATE_COUNT=0
+MEDIUM_CANDIDATE_COUNT=0
+PRIMARY_CANDIDATE=NONE
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+WITHDRAWAL_LOCAL_AUDIT=DEFERRED_NO_VERIFIED_CANDIDATE
+WITHDRAWAL_FAIL_CLOSED_POLICY=DEFINED_NOT_EMPIRICALLY_VALIDATED
+WITHDRAWAL_SEARCH=DEFERRED
+OPENDART_COMPLEX_CHAIN_GATE=NO_GO
+RESTATEMENT_CONTROL=CONDITIONAL_PASS
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+MARKET_DATA_GATE=NO_GO
+PHASE_2_IMPLEMENTATION=NOT_STARTED
+RECOMMENDED_NEXT_GATE=OPENDART_PERIOD_ALIGNMENT_EVIDENCE
+```
+
+정확한 결론은 `NO_VERIFIED_PERIODIC_WITHDRAWAL_CANDIDATE_FOUND`이며 withdrawal 부재를 의미하지 않는다. Verified candidate가 없으므로 random authenticated scanning과 local API budget은 활성화하지 않는다. Withdrawal debt는 공식 receipt 발견, 공식 evidence 개선 또는 historical corpus audit에서 periodic `rm=철` row가 발견될 때 재개한다.
