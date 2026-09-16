@@ -8,7 +8,7 @@
 > CORRECTION_CHAIN=CONDITIONAL_PASS
 > FILING_TIMESTAMP=CONDITIONAL
 > CFS_OFS_CONTROL=CONDITIONAL_PASS
-> PERIOD_ALIGNMENT=CONDITIONAL
+> PERIOD_ALIGNMENT=CONDITIONAL_PASS
 > PIT_VALUE_REPRODUCTION=PASS
 > RESTATEMENT_CONTROL=CONDITIONAL_PASS
 > FINANCIAL_PIT_GATE=CONDITIONAL_PASS
@@ -192,3 +192,27 @@ Case C의 합병 이력과 해당 정정 내용이 직접 관련됐다고 주장
 [^6]: 금융감독원 OpenDART, [재무제표 원본 XBRL 공개 페이지](https://opendart.fss.or.kr/disclosureinfo/fnltt/xbrl/main.do), XBRL 기반 자료의 정확성·완전성 유의 및 공시보고서 대조 안내.
 [^7]: DART, [네오크레마 최초 반기보고서 viewer](https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20250814004461), 후속 정정본 존재를 표시하는 공개 receipt 화면. 실제 변경 숫자는 로컬 원문 audit 전 미확정.
 [^8]: 포스코인터내셔널, [사업보고서 목록](https://www.poscointl.com/businessReport), 2026-03-18 기재정정 사업보고서 표시. DART receipt와 변경 내용은 로컬 audit에서 재확정.
+
+
+## Authenticated period-alignment sample rebaseline — 2026-09-16
+
+[Period Alignment Sample Audit Result](OPENDART_PERIOD_ALIGNMENT_SAMPLE_AUDIT_RESULT.md)는 삼성전자 2024년 CFS의 Q1/H1/Q3/FY receipt별 XBRL에서 duration·instant context를 검증했다. Revenue, OperatingIncomeLoss, ProfitLoss의 Q2/Q3 누적 차감은 direct 3-month fact와 6/6 exact parity였고, Assets/Liabilities/Equity의 네 instant에서 회계등식이 4/4 성립했다. Operating cash flow는 네 보고기간 모두 cumulative duration으로 확인됐다.
+
+```text
+QUARTERLY_YTD_SEMANTICS=PASS
+INSTANT_BALANCE_SEMANTICS=PASS
+CFS_OFS_PERIOD_SCOPE=PASS
+INCOME_STATEMENT_DISCRETE_PARITY=PASS
+INCOME_STATEMENT_PARITY_TESTS=6/6
+CASH_FLOW_PERIOD_SEMANTICS=PASS
+CASH_FLOW_DISCRETE_RECONSTRUCTION=CONDITIONAL_PASS
+Q4_DIRECT_COMPARATOR=NOT_AVAILABLE_IN_SAMPLE
+VINTAGE_ORDER_COMPATIBILITY=PASS
+VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=NOT_TESTED
+DISCRETE_FLOW_RECONSTRUCTION=CONDITIONAL_PASS
+NON_DECEMBER_FISCAL_YEAR=NOT_TESTED
+PERIOD_ALIGNMENT=CONDITIONAL_PASS
+RAW_TEMP_PURGE=PASS
+```
+
+이 PASS들은 bounded Samsung 2024 CFS evidence다. Global `CFS_OFS_CONTROL=CONDITIONAL_PASS`는 broader company/taxonomy coverage 때문에 유지한다. Q4·현금흐름 direct comparator, correction-aware vintage arithmetic, 비12월 결산과 taxonomy drift가 미검증이므로 `FINANCIAL_PIT_GATE=CONDITIONAL_PASS`, `MARKET_DATA_GATE=NO_GO`, `PHASE_2_IMPLEMENTATION=NOT_STARTED`를 유지한다.
