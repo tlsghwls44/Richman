@@ -14,6 +14,9 @@ WITHDRAWAL_CHAIN=NOT_PROVEN
 FILING_TIMESTAMP_DAILY_POLICY=PASS
 INTRADAY_FILING_TIMESTAMP_SUPPORT=NOT_SUPPORTED
 RAW_TEMP_PURGE=PASS
+PERIODIC_WITHDRAWAL_CANDIDATE_DISCOVERY=NOT_FOUND
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+WITHDRAWAL_LOCAL_AUDIT=DEFERRED_NO_VERIFIED_CANDIDATE
 OPENDART_COMPLEX_CHAIN_GATE=NO_GO
 RESTATEMENT_CONTROL=CONDITIONAL_PASS
 FINANCIAL_PIT_GATE=CONDITIONAL_PASS
@@ -77,6 +80,24 @@ Replacement filing, or verified absence of replacement
 WITHDRAWAL_CHAIN=NOT_PROVEN
 ```
 
+## Periodic withdrawal candidate discovery — 2026-09-16
+
+공개 공식 source를 이용해 A001/A002/A003 사업·반기·분기보고서의 receipt-level withdrawal chain 후보를 재검토했으나 strong/medium candidate를 확보하지 못했다.
+
+```text
+PERIODIC_WITHDRAWAL_CANDIDATE_DISCOVERY=NOT_FOUND
+STRONG_CANDIDATE_COUNT=0
+MEDIUM_CANDIDATE_COUNT=0
+PRIMARY_CANDIDATE=NONE
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+WITHDRAWAL_LOCAL_AUDIT=DEFERRED_NO_VERIFIED_CANDIDATE
+WITHDRAWAL_SEARCH=DEFERRED
+```
+
+정확한 결론은 `NO_VERIFIED_PERIODIC_WITHDRAWAL_CANDIDATE_FOUND`다. 이는 periodic withdrawal이 존재하지 않는다거나 OpenDART에 withdrawal 사례가 없다는 뜻이 아니다. 공식 검색 계약의 `rm=철`은 철회 또는 철회 간주 상태 신호지만, 그 자체로 periodic financial filing, predecessor, withdrawal receipt, replacement 또는 replacement absence를 입증하지 않는다. 기재정정·정정명령부과·정정제출요구와 철회·철회 간주도 구분한다. 자본시장법 제122조 제6항의 철회 간주는 증권신고서 규정이므로 periodic filing evidence로 전용하지 않는다.
+
+검증 가능한 후보가 없으므로 random authenticated API scanning은 수행하지 않았고 local call budget도 활성화하지 않았다. 향후 공식 periodic withdrawal receipt, 개선된 공식 evidence 또는 historical corpus audit의 periodic `rm=철` row가 발견될 때만 이 evidence debt를 재개한다.
+
 ## PIT withdrawal model
 
 | Field | Required meaning |
@@ -87,6 +108,8 @@ WITHDRAWAL_CHAIN=NOT_PROVEN
 | `valid_until` | `superseded_at`과 `withdrawn_at` 중 먼저 발생한 시각의 exclusive upper bound; 둘 다 없으면 null |
 
 Replacement 없이 철회된 filing은 `as_of >= withdrawn_at`에서 선택하지 않는다. 이전 version의 유효성이 공식적으로 회복된다는 근거가 없으면 자동 fallback하지 않고 `PIT_UNAVAILABLE_WITHDRAWN`으로 격리한다. 철회 이전 historical cutoff에서는 당시 이용 가능했던 version을 유지하되, 현재 `rm=철`을 미래에서 소급하지 않는다.
+
+`WITHDRAWAL_FAIL_CLOSED_POLICY=DEFINED_NOT_EMPIRICALLY_VALIDATED`: 위 정책은 conservative design contract이며 실제 periodic withdrawal 표본으로 empirical PASS를 받지 않았다.
 
 ## Filing date policy for Richman daily/weekly scope
 
@@ -132,7 +155,7 @@ Cleanup PASS는 이번 Complex Chain audit에만 적용한다. 이전 Financial 
 
 ## Remaining blockers
 
-- A real periodic financial filing withdrawal/invalidation chain.
+- A real periodic financial filing withdrawal/invalidation chain (`WITHDRAWAL_EVIDENCE_DEBT=OPEN`); public candidate discovery found no verified candidate and local audit is deferred.
 - Non-December fiscal years, quarterly YTD reconstruction, taxonomy drift and broader historical coverage.
 - Other Market Data Gate gaps outside this evidence.
 - Out of scope for this Gate: non-December fiscal years, quarterly YTD-to-discrete reconstruction, cross-year taxonomy drift, broader OpenDART history, KRX calendar implementation and corporate actions.
@@ -143,5 +166,5 @@ Cleanup PASS는 이번 Complex Chain audit에만 적용한다. 이전 Financial 
 RESTATEMENT_CONTROL=CONDITIONAL_PASS
 FINANCIAL_PIT_GATE=CONDITIONAL_PASS
 MARKET_DATA_GATE=NO_GO
-RECOMMENDED_NEXT_GATE=OPENDART_WRITTEN_RIGHTS_AND_LOCAL_COMPLEX_CHAIN_EVIDENCE_REVIEW
+RECOMMENDED_NEXT_GATE=OPENDART_PERIOD_ALIGNMENT_EVIDENCE
 ```
