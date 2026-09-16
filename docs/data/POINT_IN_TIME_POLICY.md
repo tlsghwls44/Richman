@@ -146,3 +146,28 @@ DISCRETE_FLOW_RECONSTRUCTION=CONDITIONAL_PASS
 NON_DECEMBER_FISCAL_YEAR=NOT_TESTED
 PERIOD_ALIGNMENT=CONDITIONAL_PASS
 ```
+
+
+## Fiscal-year boundary contract — non-December evidence
+
+[Non-December Fiscal Year Sample Result](OPENDART_NON_DECEMBER_FISCAL_YEAR_SAMPLE_AUDIT_RESULT.md)의 금비 FY2025 CFS fixture는 fiscal year가 2024-10-01~2025-09-30이고, 달력상 2025-01-01~2025-03-31이 fiscal Q2 direct period임을 receipt별 XBRL context로 확인했다.
+
+Production period logic은 다음을 준수한다.
+
+- Fiscal quarter identity를 calendar month나 보고서 제목만으로 생성하지 않는다.
+- Verified XBRL duration/instant context와 fiscal-year start/end를 authoritative boundary로 사용한다.
+- 각 observation에 entity, fiscal year, period start/end 또는 instant, CFS/OFS, concept semantics, currency, unit, dimensions, filing receipt와 financial-content version을 보존한다.
+- Flow subtraction은 같은 fiscal year와 호환 scope·concept·unit·duration·vintage에서만 수행한다.
+- Instant balance는 차감하지 않는다.
+- Direct 3-month fact가 있으면 derived 값과 parity를 검사하며 derived 값을 무조건 우선하지 않는다.
+- 결산월 변경, 단축·연장 사업연도 또는 호환되지 않는 context는 `DISCRETE_RECONSTRUCTION_ELIGIBILITY=false`로 격리한다.
+- 후일 정정된 입력을 과거 cutoff에 소급하지 않는다.
+
+```text
+FISCAL_YEAR_BOUNDARY_SEMANTICS=PASS
+NON_DECEMBER_FISCAL_YEAR=CONDITIONAL_PASS
+PERIOD_ALIGNMENT=CONDITIONAL_PASS
+VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=NOT_TESTED
+```
+
+위 PASS는 금비 FY2025 bounded clean fixture에 한정된다. Restatement-aware arithmetic과 broader fiscal-year patterns는 별도 Gate다.

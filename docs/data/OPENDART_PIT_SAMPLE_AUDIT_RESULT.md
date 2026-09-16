@@ -161,7 +161,7 @@ PIT_VALUE_REPRODUCTION=PASS
 
 1. Exact filing/receipt public time과 same-day ordering.
 2. Multiple correction and withdrawal chain, missing-original recovery.
-3. Non-December fiscal year and changed fiscal-period length.
+3. Broader non-December coverage, fiscal-year change and shortened/extended fiscal periods beyond the bounded 금비 FY2025 fixture.
 4. Quarterly cumulative YTD to discrete-quarter reconstruction.
 5. Taxonomy/context drift across years and industries.
 6. Broader company, report-type, delisted-company and history coverage.
@@ -171,7 +171,7 @@ PIT_VALUE_REPRODUCTION=PASS
 
 ## Recommended next gate
 
-`RECOMMENDED_NEXT_GATE=OPENDART_NON_DECEMBER_FISCAL_YEAR_EVIDENCE`
+`RECOMMENDED_NEXT_GATE=OPENDART_VINTAGE_SAFE_RESTATEMENT_ARITHMETIC_EVIDENCE`
 
 이 next Gate는 rights와 multiple/withdrawal/period edge-case evidence를 닫기 위한 문서·sample 검증이다. Phase 2 loader, factor, DB schema 또는 production pipeline 구현 승인이 아니다.
 
@@ -209,5 +209,27 @@ PERIOD_ALIGNMENT=CONDITIONAL_PASS
 FINANCIAL_PIT_GATE=CONDITIONAL_PASS
 MARKET_DATA_GATE=NO_GO
 PHASE_2_IMPLEMENTATION=NOT_STARTED
-RECOMMENDED_NEXT_GATE=OPENDART_NON_DECEMBER_FISCAL_YEAR_EVIDENCE
+RECOMMENDED_NEXT_GATE=OPENDART_VINTAGE_SAFE_RESTATEMENT_ARITHMETIC_EVIDENCE
+```
+
+
+## Non-December fiscal-year evidence supplement — 2026-09-16
+
+금비 FY2025 authenticated sample은 calendar month가 아닌 fiscal-period XBRL context를 기준으로 Q1/H1/Q3/FY를 정렬했고, fiscal Q2/Q3 income-statement subtraction을 direct 3-month fact와 6/6 비교했다. 상세 결과는 [Non-December Fiscal Year Sample Result](OPENDART_NON_DECEMBER_FISCAL_YEAR_SAMPLE_AUDIT_RESULT.md)에 있다.
+
+```text
+NON_DECEMBER_CANDIDATE=PASS
+FISCAL_YEAR_BOUNDARY_SEMANTICS=PASS
+NON_DECEMBER_YTD_SEMANTICS=PASS
+NON_DECEMBER_INSTANT_SEMANTICS=PASS
+NON_DECEMBER_INCOME_STATEMENT_DISCRETE_PARITY=PASS
+NON_DECEMBER_PARITY_TESTS=6/6
+NON_DECEMBER_FISCAL_YEAR=CONDITIONAL_PASS
+PERIOD_ALIGNMENT=CONDITIONAL_PASS
+VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=NOT_TESTED
+RAW_TEMP_PURGE=PASS
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+MARKET_DATA_GATE=NO_GO
+PHASE_2_IMPLEMENTATION=NOT_STARTED
+RECOMMENDED_NEXT_GATE=OPENDART_VINTAGE_SAFE_RESTATEMENT_ARITHMETIC_EVIDENCE
 ```
