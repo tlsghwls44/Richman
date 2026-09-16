@@ -105,3 +105,44 @@ TTM은 cutoff에서 알려진 일관된 범위·정책의 기간만 사용한다
 - 폐지법인·비12월 결산·연결/별도·누적 CF와 단위 예외 표본.
 
 이 시험의 fixture 확보와 실행 증거 없이는 하위 Gate PASS 불가. [Lineage](DATA_LINEAGE_POLICY.md)와 [Storage](DATA_STORAGE_STRATEGY.md)를 함께 적용한다.
+
+
+## Period-alignment contract — authenticated bounded evidence
+
+[Period Alignment Sample Audit Result](OPENDART_PERIOD_ALIGNMENT_SAMPLE_AUDIT_RESULT.md)의 삼성전자 2024년 CFS clean fixture에서 income-statement Q2/Q3 YTD subtraction과 direct 3-month facts가 6/6 exact parity를 보였고, operating cash flow는 누적 duration, balance sheet는 instant context로 확인됐다.
+
+### Observation classes
+
+- Flow duration: Revenue, OperatingIncomeLoss, ProfitLoss, Operating Cash Flow.
+- Instant: Assets, Liabilities, Equity. Instant 값은 YTD subtraction 대상이 아니다.
+- `CFS`와 `OFS`는 독립 observation scope다. Silent fallback 또는 mixed subtraction을 금지한다.
+- Additional analytical dimensions가 없는 base statement context만 사용한다. Detail dimension fact를 base 값으로 대체하지 않는다.
+
+### Discrete reconstruction
+
+```text
+Q1_discrete = Q1_YTD
+Q2_discrete = H1_YTD - Q1_YTD
+Q3_discrete = Q3_YTD - H1_YTD
+Q4_discrete = FY_YTD - Q3_YTD
+```
+
+이 식은 flow account에만 적용한다. Direct 3-month fact가 존재하면 derived 값과 parity를 검증하고, derived 값을 무조건 우선하지 않는다. Q4와 cash-flow direct comparator가 없는 현재 표본에서는 해당 산술을 direct-parity PASS로 간주하지 않는다.
+
+### Eligibility and vintage safety
+
+차감 전 동일 entity, fiscal year, CFS/OFS, concept semantics, currency, unit, compatible duration·consolidation·continuing/discontinued-operation scope 및 restatement compatibility를 확인한다. 하나라도 불일치하면 `DISCRETE_RECONSTRUCTION_ELIGIBILITY=false`와 quarantine reason을 기록한다.
+
+`Q2_discrete_at_T`는 cutoff `T`에서 이용 가능했던 H1과 호환 Q1 financial-content version만 사용한다. 후일 정정된 Q1을 과거 H1 cutoff로 소급하지 않는다. 현재 clean fixture는 filing order만 3/3 검증했으므로 `VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=NOT_TESTED`다.
+
+```text
+QUARTERLY_YTD_SEMANTICS=PASS
+INSTANT_BALANCE_SEMANTICS=PASS
+CFS_OFS_PERIOD_SCOPE=PASS
+INCOME_STATEMENT_DISCRETE_PARITY=PASS
+CASH_FLOW_PERIOD_SEMANTICS=PASS
+CASH_FLOW_DISCRETE_RECONSTRUCTION=CONDITIONAL_PASS
+DISCRETE_FLOW_RECONSTRUCTION=CONDITIONAL_PASS
+NON_DECEMBER_FISCAL_YEAR=NOT_TESTED
+PERIOD_ALIGNMENT=CONDITIONAL_PASS
+```
