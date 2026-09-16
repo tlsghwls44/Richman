@@ -11,6 +11,9 @@ MULTI_CORRECTION_CHAIN=PASS
 FILING_VERSION_CHAIN=PASS
 FINANCIAL_CONTENT_VERSIONING=PASS
 WITHDRAWAL_CHAIN=NOT_PROVEN
+PERIODIC_WITHDRAWAL_CANDIDATE_DISCOVERY=NOT_FOUND
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+WITHDRAWAL_LOCAL_AUDIT=DEFERRED_NO_VERIFIED_CANDIDATE
 
 RAW_TEMP_PURGE=PASS
 
@@ -169,13 +172,20 @@ This proves only that no `rm=철` was found in these 45 filings. It does not pro
 
 ```text
 WITHDRAWAL_CHAIN=NOT_PROVEN
+PERIODIC_WITHDRAWAL_CANDIDATE_DISCOVERY=NOT_FOUND
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+WITHDRAWAL_LOCAL_AUDIT=DEFERRED_NO_VERIFIED_CANDIDATE
 ```
+
+A follow-up public-source candidate discovery found no verified A001/A002/A003 periodic filing withdrawal chain. This is bounded as `NO_VERIFIED_PERIODIC_WITHDRAWAL_CANDIDATE_FOUND`; it is not evidence that periodic withdrawal does not exist. No authenticated OpenDART call, credential use, random scanning or local audit was performed for that discovery cycle.
 
 The existing conservative policy remains:
 
 - record `withdrawn_at` and `valid_until`
 - do not select a withdrawn filing after the withdrawal cutoff
 - do not automatically fall back when no officially valid replacement/predecessor is proven
+
+`WITHDRAWAL_FAIL_CLOSED_POLICY=DEFINED_NOT_EMPIRICALLY_VALIDATED`. Search and local audit are deferred until a verified official candidate or a periodic `rm=철` row is found.
 
 ## Gate impact
 
@@ -198,6 +208,6 @@ PHASE_2_IMPLEMENTATION=NOT_STARTED
 The Complex Chain Gate remains `NO_GO` because a real periodic-filing withdrawal/invalidation chain is still not proven. Rights lifecycle restrictions and the other Market Data Gate gaps also remain.
 
 ```text
-BLOCKING_GAPS=PERIODIC_FILING_WITHDRAWAL_CHAIN;OTHER_FINANCIAL_PIT_EDGE_CASES;OTHER_MARKET_DATA_GATES
-RECOMMENDED_NEXT_GATE=OPENDART_PERIODIC_WITHDRAWAL_CHAIN_EVIDENCE
+BLOCKING_GAPS=WITHDRAWAL_EVIDENCE_DEBT_OPEN;PERIOD_ALIGNMENT;OTHER_FINANCIAL_PIT_EDGE_CASES;OTHER_MARKET_DATA_GATES
+RECOMMENDED_NEXT_GATE=OPENDART_PERIOD_ALIGNMENT_EVIDENCE
 ```
