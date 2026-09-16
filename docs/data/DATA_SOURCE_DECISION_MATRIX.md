@@ -125,7 +125,31 @@ RESTATEMENT_CONTROL=CONDITIONAL_PASS
 FINANCIAL_PIT_GATE=CONDITIONAL_PASS
 MARKET_DATA_GATE=NO_GO
 PHASE_2_IMPLEMENTATION=NOT_STARTED
-RECOMMENDED_NEXT_GATE=OPENDART_PERIOD_ALIGNMENT_EVIDENCE
+RECOMMENDED_NEXT_GATE=OPENDART_NON_DECEMBER_FISCAL_YEAR_EVIDENCE
 ```
 
 정확한 결론은 `NO_VERIFIED_PERIODIC_WITHDRAWAL_CANDIDATE_FOUND`이며 withdrawal 부재를 의미하지 않는다. Verified candidate가 없으므로 random authenticated scanning과 local API budget은 활성화하지 않는다. Withdrawal debt는 공식 receipt 발견, 공식 evidence 개선 또는 historical corpus audit에서 periodic `rm=철` row가 발견될 때 재개한다.
+
+
+## Authenticated OpenDART period-alignment sample rebaseline — 2026-09-16
+
+사용자가 로컬에서 수행한 bounded authenticated read-only audit의 sanitized evidence는 [Period Alignment Sample Result](OPENDART_PERIOD_ALIGNMENT_SAMPLE_AUDIT_RESULT.md)에 기록했다. Credential과 raw JSON/XML/XBRL/ZIP은 Repository에 포함하지 않았고, 호출 5회 후 key·TEMP cleanup과 clean worktree가 확인됐다.
+
+| Dataset / control | New evidence | Revised Gate |
+|---|---|---|
+| Quarterly income flow | 삼성전자 2024 CFS Revenue/OperatingIncomeLoss/ProfitLoss의 Q2/Q3 YTD subtraction과 direct 3-month fact 6/6 exact parity | `QUARTERLY_YTD_SEMANTICS=PASS`, `INCOME_STATEMENT_DISCRETE_PARITY=PASS` |
+| Cash flow | Q1/H1/Q3/FY operating cash flow가 fiscal-year-start 누적 duration context | `CASH_FLOW_PERIOD_SEMANTICS=PASS`; direct discrete comparator 부재로 reconstruction은 `CONDITIONAL_PASS` |
+| Balance sheet | 네 quarter-end instant context, Assets=Liabilities+Equity 4/4 | `INSTANT_BALANCE_SEMANTICS=PASS` |
+| Statement scope | base CFS dimension을 고정하고 detail dimension 및 OFS 혼합 제외 | `CFS_OFS_PERIOD_SCOPE=PASS`; broader global control은 `CFS_OFS_CONTROL=CONDITIONAL_PASS` |
+| Vintage order | Q1→H1→Q3→FY input order 3/3 | `VINTAGE_ORDER_COMPATIBILITY=PASS`; restatement-aware arithmetic은 `NOT_TESTED` |
+| Remaining edge cases | Q4/cash-flow direct comparator, non-December year, taxonomy drift, correction-aware vintage | `DISCRETE_FLOW_RECONSTRUCTION=CONDITIONAL_PASS`, `NON_DECEMBER_FISCAL_YEAR=NOT_TESTED` |
+
+```text
+PERIOD_ALIGNMENT=CONDITIONAL_PASS
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+MARKET_DATA_GATE=NO_GO
+PHASE_2_IMPLEMENTATION=NOT_STARTED
+RECOMMENDED_NEXT_GATE=OPENDART_NON_DECEMBER_FISCAL_YEAR_EVIDENCE
+```
+
+이 rebaseline은 한 회사·한 회계연도·12월 결산·CFS clean fixture에 한정된다. Withdrawal debt, restatement control과 다른 Market Data Gate는 변경하지 않는다.

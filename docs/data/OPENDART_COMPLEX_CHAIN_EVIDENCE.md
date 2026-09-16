@@ -156,7 +156,7 @@ Cleanup PASS는 이번 Complex Chain audit에만 적용한다. 이전 Financial 
 ## Remaining blockers
 
 - A real periodic financial filing withdrawal/invalidation chain (`WITHDRAWAL_EVIDENCE_DEBT=OPEN`); public candidate discovery found no verified candidate and local audit is deferred.
-- Non-December fiscal years, quarterly YTD reconstruction, taxonomy drift and broader historical coverage.
+- Period alignment is now bounded `CONDITIONAL_PASS`; non-December fiscal years, Q4/cash-flow direct comparators, restatement-safe arithmetic, taxonomy drift and broader historical coverage remain open. See [Period Alignment Sample](OPENDART_PERIOD_ALIGNMENT_SAMPLE_AUDIT_RESULT.md).
 - Other Market Data Gate gaps outside this evidence.
 - Out of scope for this Gate: non-December fiscal years, quarterly YTD-to-discrete reconstruction, cross-year taxonomy drift, broader OpenDART history, KRX calendar implementation and corporate actions.
 
@@ -166,5 +166,5 @@ Cleanup PASS는 이번 Complex Chain audit에만 적용한다. 이전 Financial 
 RESTATEMENT_CONTROL=CONDITIONAL_PASS
 FINANCIAL_PIT_GATE=CONDITIONAL_PASS
 MARKET_DATA_GATE=NO_GO
-RECOMMENDED_NEXT_GATE=OPENDART_PERIOD_ALIGNMENT_EVIDENCE
+RECOMMENDED_NEXT_GATE=OPENDART_NON_DECEMBER_FISCAL_YEAR_EVIDENCE
 ```
