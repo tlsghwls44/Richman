@@ -133,7 +133,7 @@ Q4_discrete = FY_YTD - Q3_YTD
 
 차감 전 동일 entity, fiscal year, CFS/OFS, concept semantics, currency, unit, compatible duration·consolidation·continuing/discontinued-operation scope 및 restatement compatibility를 확인한다. 하나라도 불일치하면 `DISCRETE_RECONSTRUCTION_ELIGIBILITY=false`와 quarantine reason을 기록한다.
 
-`Q2_discrete_at_T`는 cutoff `T`에서 이용 가능했던 H1과 호환 Q1 financial-content version만 사용한다. 후일 정정된 Q1을 과거 H1 cutoff로 소급하지 않는다. 현재 clean fixture는 filing order만 3/3 검증했으므로 `VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=NOT_TESTED`다.
+`Q2_discrete_at_T`는 cutoff `T`에서 이용 가능했던 H1과 호환 Q1 financial-content version만 사용한다. 후일 정정된 Q1을 과거 H1 cutoff로 소급하지 않는다. [Vintage-Safe Restatement Arithmetic Sample](OPENDART_VINTAGE_SAFE_RESTATEMENT_ARITHMETIC_SAMPLE_AUDIT_RESULT.md)은 실제 정정 fixture에서 direct fact와 derived reconstruction을 분리하고 mixed-vintage를 격리했으므로 `VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=CONDITIONAL_PASS`다.
 
 ```text
 QUARTERLY_YTD_SEMANTICS=PASS
@@ -171,3 +171,31 @@ VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=NOT_TESTED
 ```
 
 위 PASS는 금비 FY2025 bounded clean fixture에 한정된다. Restatement-aware arithmetic과 broader fiscal-year patterns는 별도 Gate다.
+
+## Vintage-safe restatement arithmetic contract
+
+[Vintage-Safe Restatement Arithmetic Sample](OPENDART_VINTAGE_SAFE_RESTATEMENT_ARITHMETIC_SAMPLE_AUDIT_RESULT.md)의 하이소닉(현 케이이엠텍) FY2024 CFS fixture는 Q1 original → H1 original → Q1 correction 순서를 receipt별 XBRL로 검증했다. H1 YTD에서 Q1 original을 차감한 CUT_A는 OperatingIncomeLoss와 ProfitLoss가 direct Q2보다 각각 540,000,000원 어긋났고, Q1 correction을 사용한 CUT_B는 Revenue를 포함한 세 concept이 direct Q2와 3/3 일치했다.
+
+Production reconstruction은 다음 계약을 적용한다.
+
+- `AVAILABLE_AT_CUTOFF`와 `RESTATEMENT_COMPATIBLE`을 독립 조건으로 평가한다.
+- Entity, fiscal year, CFS/OFS, concept/QName semantics, currency, unit, duration 및 financial-content restatement state가 모두 호환되어야 한다.
+- 가용 version만으로 호환성을 입증할 수 없으면 `DISCRETE_RECONSTRUCTION_ELIGIBILITY=false`와 `RESTATEMENT_VERSION_MISMATCH` reason으로 격리한다.
+- 같은 valid receipt에 compatible direct discrete fact가 있으면 direct-fact eligibility는 derived eligibility와 별도로 판정한다.
+- 미래 correction이 direct comparator와 수치상 일치하더라도 과거 cutoff로 소급하지 않는다.
+- Receipt date ordering은 verified KRX trading-session 기반 production `effective_at`과 구분한다.
+- CUT_B compatibility PASS는 해당 entity·FY·Q2·CFS·KRW·세 concept/context에만 적용하며 임의의 latest/older receipt 조합으로 일반화하지 않는다.
+
+```text
+VINTAGE_ARITHMETIC_CANDIDATE=PASS
+CUT_A_DIRECT_Q2_FACT_ELIGIBILITY=PASS
+CUT_A_DERIVED_BATCH_ELIGIBILITY=FALSE
+CUT_A_MIXED_VINTAGE_REJECTION=PASS
+CUT_B_POST_CORRECTION_PARITY=PASS
+CUT_B_DERIVED_Q2_COMPATIBILITY=PASS_BOUNDED_TO_TESTED_CONCEPTS_AND_CONTEXT
+LOOKAHEAD_CONTAMINATION_RISK_DEMONSTRATED=PASS
+MIXED_VINTAGE_FAILURE_DEMONSTRATED=PASS
+VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=CONDITIONAL_PASS
+```
+
+정확한 effective_at, Q3/Q4, OFS/non-KRW, cross-year taxonomy drift 및 broader company/history는 별도 evidence가 필요하다.
