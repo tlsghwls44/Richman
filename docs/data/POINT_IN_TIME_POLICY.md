@@ -183,7 +183,7 @@ Production reconstruction은 다음 계약을 적용한다.
 - 가용 version만으로 호환성을 입증할 수 없으면 `DISCRETE_RECONSTRUCTION_ELIGIBILITY=false`와 `RESTATEMENT_VERSION_MISMATCH` reason으로 격리한다.
 - 같은 valid receipt에 compatible direct discrete fact가 있으면 direct-fact eligibility는 derived eligibility와 별도로 판정한다.
 - 미래 correction이 direct comparator와 수치상 일치하더라도 과거 cutoff로 소급하지 않는다.
-- Receipt date ordering은 verified KRX trading-session 기반 production `effective_at`과 구분한다.
+- Receipt date ordering은 verified KRX trading-session 기반 production `available_at`과 구분한다. Generic `effective_at`은 사건·분류·금리 등의 법적·경제적 효력 시각으로 유지한다.
 - CUT_B compatibility PASS는 해당 entity·FY·Q2·CFS·KRW·세 concept/context에만 적용하며 임의의 latest/older receipt 조합으로 일반화하지 않는다.
 
 ```text
@@ -198,7 +198,7 @@ MIXED_VINTAGE_FAILURE_DEMONSTRATED=PASS
 VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=CONDITIONAL_PASS
 ```
 
-정확한 effective_at, Q3/Q4, OFS/non-KRW, cross-year taxonomy drift 및 broader company/history는 별도 evidence가 필요하다.
+정확한 financial filing `available_at`, Q3/Q4, OFS/non-KRW, cross-year taxonomy drift 및 broader company/history는 별도 evidence가 필요하다.
 
 
 ## Cross-year taxonomy and canonical-concept contract
@@ -237,4 +237,51 @@ QUARANTINE_REASON=TAXONOMY_DRIFT_UNRESOLVED
 
 ~~~text
 RECOMMENDED_NEXT_GATE=KRX_TRADING_SESSION_EFFECTIVE_AT_EVIDENCE
+~~~
+
+
+## KRX trading-session financial availability contract — 2026-09-19
+
+Gate traceability ID는 `KRX_TRADING_SESSION_EFFECTIVE_AT_EVIDENCE`로 유지한다. 다만 이 Gate가 검증하는 financial PIT field는 generic `effective_at`이 아니라 `available_at`이다. 상세 evidence는 [KRX Trading-Session Available-at Sample Audit Result](KRX_TRADING_SESSION_AVAILABLE_AT_SAMPLE_AUDIT_RESULT.md)에 기록한다.
+
+Financial filing metadata는 다음을 분리해 보존한다.
+
+- `source_filing_date`: source institution의 receipt/publication date.
+- `source_published_at`: 실제 외부 공개 시각을 확인한 경우에만 기록.
+- `published_at_precision`: `timestamp` 또는 `date`; date-only evidence를 가짜 시각으로 승격하지 않는다.
+- `next_verified_session_date`: filing date보다 엄격히 뒤인 첫 verified KRX equity session.
+- `session_open_at`: 해당 session의 effective-dated actual regular-session open.
+- `available_at`: 전략이 해당 filing을 사용할 수 있는 최초 시각.
+- `availability_rule_version`: 적용한 availability 정책 version.
+
+Date-only filing contract:
+
+~~~text
+if published_at_precision == date:
+    same_filing_date_eligible = false
+
+    if next KRX equity session is not independently verified:
+        eligibility = false
+        reason = UNVERIFIED_TRADING_SESSION
+
+    if applicable regular-session open is not verified:
+        eligibility = false
+        reason = UNVERIFIED_SESSION_OPEN_TIME
+
+    otherwise:
+        available_at = next_verified_session.session_open_at
+~~~
+
+`filing_date 00:00` 또는 `filing_date 23:59:59`를 publication timestamp로 합성하지 않는다. Weekday를 session으로, session을 09:00 open으로 자동 간주하지 않는다. Default regular open은 공식 KRX rule의 09:00 KST이지만 date-specific official exception이 이를 override한다. Local source timezone `Asia/Seoul`과 normalized UTC를 함께 보존한다.
+
+Bounded evidence는 five date-only fixtures의 next-session mapping 5/5, normal rule, holiday rules, 2024-11-14 CSAT 10:00 open 및 2025-01-02 year-opening 10:00 open을 확인했다. Full historical exceptional-session completeness는 아직 확인하지 않았다.
+
+~~~text
+DATE_ONLY_FILING_SAME_DAY_REJECTION=PASS
+NEXT_VERIFIED_SESSION_MAPPING=PASS
+SESSION_OPEN_TIME_MAPPING=CONDITIONAL_PASS
+FINANCIAL_FILING_AVAILABLE_AT_RULE=CONDITIONAL_PASS
+TIME_FIELD_SEMANTICS=ALIGNED_AFTER_DOC_UPDATE
+KRX_TRADING_SESSION_EFFECTIVE_AT=CONDITIONAL_PASS
+RECOMMENDED_NEXT_GATE=KRX_HISTORICAL_EXCEPTIONAL_SESSION_CALENDAR_COMPLETENESS_EVIDENCE
 ~~~
