@@ -163,3 +163,26 @@ The sample is consistent with a historical nominal/raw-like price representation
 `RECOMMENDED_NEXT_GATE=FINANCIAL_PIT_AND_RESTATEMENT_EVIDENCE_GATE`
 
 The KRX market-core candidate is sufficiently evidenced for a future bounded implementation proposal, but the overall Market Data Gate remains NO_GO. Before Phase 2 approval, prioritize OpenDART point-in-time filing/revision evidence and separately define a full-period KRX completeness plan. No implementation starts from this document.
+
+
+## KRX trading-session available-at evidence supplement — 2026-09-19
+
+상세 결과는 [KRX Trading-Session Available-at Sample Audit Result](KRX_TRADING_SESSION_AVAILABLE_AT_SAMPLE_AUDIT_RESULT.md)에 있다.
+
+- Authenticated KOSPI Daily session-date mapping: 5/5 PASS.
+- Official regular-session trading: 09:00~15:30.
+- Official holiday rules: Saturday, public holidays, Labor Day, year-end closing day, and KRX-designated closures.
+- Official exception controls: 2024-11-14 CSAT 10:00~16:30 and 2025-01-02 year-opening 10:00~15:30.
+- Financial filing `available_at` is distinct from generic `effective_at`.
+- Unverified session or opening time fails closed.
+
+~~~text
+KRX_TRADING_SESSION_EFFECTIVE_AT=CONDITIONAL_PASS
+NEXT_VERIFIED_SESSION_MAPPING=PASS
+SESSION_OPEN_TIME_MAPPING=CONDITIONAL_PASS
+FINANCIAL_FILING_AVAILABLE_AT_RULE=CONDITIONAL_PASS
+KRX_MARKET_CORE_GATE=CONDITIONAL_PASS
+MARKET_DATA_GATE=NO_GO
+PHASE_2_IMPLEMENTATION=NOT_STARTED
+RECOMMENDED_NEXT_GATE=KRX_HISTORICAL_EXCEPTIONAL_SESSION_CALENDAR_COMPLETENESS_EVIDENCE
+~~~
