@@ -273,3 +273,39 @@ Direct fact와 derived reconstruction은 독립 eligibility를 가진다. Availa
 이 verdict는 한 회사·한 FY·Q2·CFS/KRW·세 concept에 한정한다. `RESTATEMENT_CONTROL=CONDITIONAL_PASS`, `FINANCIAL_PIT_GATE=CONDITIONAL_PASS`, `MARKET_DATA_GATE=NO_GO`, `PHASE_2_IMPLEMENTATION=NOT_STARTED`를 유지한다.
 
 `RECOMMENDED_NEXT_GATE=OPENDART_CROSS_YEAR_TAXONOMY_DRIFT_EVIDENCE`
+
+
+## Authenticated cross-year taxonomy-drift rebaseline — 2026-09-19
+
+[Cross-Year Taxonomy Drift Sample](OPENDART_CROSS_YEAR_TAXONOMY_DRIFT_SAMPLE_AUDIT_RESULT.md)은 삼성전자 FY2023~FY2025 annual CFS receipt별 XBRL에서 21개 current-year base facts와 14개 comparative bridge facts를 검증했다.
+
+- FY2023→FY2024 DART taxonomy namespace가 2022-12-01에서 2024-06-30으로 변경됐다.
+- 일곱 core concepts 중 OperatingIncomeLoss만 expanded QName drift를 보였고, 나머지 6개는 안정적이었다.
+- 두 comparative bridge는 각각 7/7 exact value parity였다.
+- OperatingIncomeLoss bridge는 bounded canonical mapping evidence를 제공하지만 same-local-name 또는 same-value 자동 mapping을 허용하지 않는다.
+- Selected base context signature, unit, decimals는 각 7/7 안정적이었다.
+
+~~~text
+CROSS_YEAR_TAXONOMY_CANDIDATE=PASS
+CORE_FACT_TESTS=21/21
+COMPARATIVE_FACT_TESTS=14/14
+TAXONOMY_VERSION_DRIFT_DETECTED=PASS
+CORE_CONCEPT_EXPANDED_QNAME_DRIFT_DETECTED=PASS
+OPERATING_INCOME_CROSS_TAXONOMY_BRIDGE=PASS
+CANONICAL_MAPPING_REQUIRED=PASS
+CROSS_YEAR_TAXONOMY_DRIFT=CONDITIONAL_PASS
+~~~
+
+Verdict는 한 entity·FY2023~FY2025·CFS·KRW-compatible facts·7개 concept·tested annual base contexts에 한정한다. All issuers/history/concepts, OFS/non-KRW, extension mapping, arbitrary context, automatic same-local-name/value equivalence는 승인하지 않는다. Unresolved drift는 TAXONOMY_DRIFT_UNRESOLVED로 fail closed 한다.
+
+~~~text
+VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=CONDITIONAL_PASS
+RESTATEMENT_CONTROL=CONDITIONAL_PASS
+PERIOD_ALIGNMENT=CONDITIONAL_PASS
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+MARKET_DATA_GATE=NO_GO
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+PHASE_2_IMPLEMENTATION=NOT_STARTED
+RECOMMENDED_NEXT_GATE=KRX_TRADING_SESSION_EFFECTIVE_AT_EVIDENCE
+~~~
