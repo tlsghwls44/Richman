@@ -143,7 +143,7 @@ INCOME_STATEMENT_DISCRETE_PARITY=PASS
 CASH_FLOW_PERIOD_SEMANTICS=PASS
 CASH_FLOW_DISCRETE_RECONSTRUCTION=CONDITIONAL_PASS
 DISCRETE_FLOW_RECONSTRUCTION=CONDITIONAL_PASS
-NON_DECEMBER_FISCAL_YEAR=NOT_TESTED
+NON_DECEMBER_FISCAL_YEAR=CONDITIONAL_PASS
 PERIOD_ALIGNMENT=CONDITIONAL_PASS
 ```
 
@@ -167,7 +167,7 @@ Production period logic은 다음을 준수한다.
 FISCAL_YEAR_BOUNDARY_SEMANTICS=PASS
 NON_DECEMBER_FISCAL_YEAR=CONDITIONAL_PASS
 PERIOD_ALIGNMENT=CONDITIONAL_PASS
-VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=NOT_TESTED
+VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=CONDITIONAL_PASS
 ```
 
 위 PASS는 금비 FY2025 bounded clean fixture에 한정된다. Restatement-aware arithmetic과 broader fiscal-year patterns는 별도 Gate다.
@@ -199,3 +199,42 @@ VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=CONDITIONAL_PASS
 ```
 
 정확한 effective_at, Q3/Q4, OFS/non-KRW, cross-year taxonomy drift 및 broader company/history는 별도 evidence가 필요하다.
+
+
+## Cross-year taxonomy and canonical-concept contract
+
+[Cross-Year Taxonomy Drift Sample](OPENDART_CROSS_YEAR_TAXONOMY_DRIFT_SAMPLE_AUDIT_RESULT.md)의 삼성전자 FY2023~FY2025 bounded evidence에서 DART taxonomy namespace 변경과 OperatingIncomeLoss expanded-QName drift가 확인됐다. 다음-year comparative filing은 해당 concept의 taxonomy-version bridge와 exact value parity를 제공했다.
+
+Production PIT design은 source identity와 canonical identity를 분리한다.
+
+- Expanded QName은 (namespace URI, local name)으로 보존한다. Prefix는 identity가 아니다.
+- Source namespace/local name/expanded QName, schema/taxonomy version, scope, context, unit, decimals와 receipt/financial-content lineage를 잃지 않는다.
+- Canonical mapping에는 mapping method, evidence, version을 기록한다.
+- Same local name, same label, same value 또는 same QName만으로 cross-year equivalence를 자동 승인하지 않는다.
+- Comparative-filing bridge는 해당 bounded transition의 evidence이지 전 taxonomy에 적용하는 규칙이 아니다.
+- Canonicalization 이후에도 original source lineage를 보존한다.
+
+~~~text
+CROSS_YEAR_COMPARABLE =
+    SAME_ENTITY
+AND COMPATIBLE_FISCAL_ROLE
+AND COMPATIBLE_STATEMENT_SCOPE
+AND COMPATIBLE_ECONOMIC_CONCEPT
+AND COMPATIBLE_CONTEXT_SEMANTICS
+AND COMPATIBLE_CURRENCY_UNIT
+AND COMPATIBLE_RESTATEMENT_STATE
+AND RESOLVED_TAXONOMY_MAPPING
+~~~
+
+한 조건이라도 미해결이면:
+
+~~~text
+CROSS_YEAR_COMPARABILITY=false
+QUARANTINE_REASON=TAXONOMY_DRIFT_UNRESOLVED
+~~~
+
+현재 evidence는 삼성전자 한 entity·세 FY·두 bridge·CFS·KRW-compatible facts·7개 concept에 한정하므로 CROSS_YEAR_TAXONOMY_DRIFT=CONDITIONAL_PASS다. Mapping production implementation은 아직 시작하지 않는다.
+
+~~~text
+RECOMMENDED_NEXT_GATE=KRX_TRADING_SESSION_EFFECTIVE_AT_EVIDENCE
+~~~

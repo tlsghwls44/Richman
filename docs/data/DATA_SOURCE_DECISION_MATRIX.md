@@ -207,3 +207,41 @@ RECOMMENDED_NEXT_GATE=OPENDART_CROSS_YEAR_TAXONOMY_DRIFT_EVIDENCE
 ```
 
 Direct discrete fact와 cross-receipt derived reconstruction은 독립 eligibility를 가진다. Availability alone은 restatement compatibility가 아니며, 호환성이 입증되지 않은 subtraction은 `RESTATEMENT_VERSION_MISMATCH`로 fail closed 한다.
+
+
+## Authenticated OpenDART cross-year taxonomy-drift rebaseline — 2026-09-19
+
+사용자가 로컬에서 수행한 bounded authenticated read-only audit의 sanitized evidence는 [Cross-Year Taxonomy Drift Sample Result](OPENDART_CROSS_YEAR_TAXONOMY_DRIFT_SAMPLE_AUDIT_RESULT.md)에 기록했다. Credential과 raw list JSON/XML/XBRL/ZIP은 Repository에 포함하지 않았고, 호출 4회 후 key·TEMP cleanup이 확인됐다.
+
+| Dataset / control | New evidence | Revised Gate |
+|---|---|---|
+| Annual receipt chain | 삼성전자 FY2023/FY2024/FY2025 annual receipt 각각 단일 match | AUTHENTICATED_ANNUAL_RECEIPT_CHAIN=PASS |
+| Base fact coverage | 7 concepts × 3 FY, 각 pair 단일 selected CFS fact | CORE_FACT_COVERAGE=PASS, CORE_FACT_TESTS=21/21 |
+| Taxonomy drift | FY2023→FY2024 DART namespace 변경, OperatingIncomeLoss expanded QName 변경 | version/QName drift detection PASS |
+| Comparative bridge | FY2023→FY2024 및 FY2024→FY2025 각각 7/7 exact value parity | OPERATING_INCOME_CROSS_TAXONOMY_BRIDGE=PASS |
+| Base context/unit/precision | selected facts 기준 context signature, unit, decimals 7/7 안정 | all PASS |
+| Mapping control | source expanded QName와 canonical concept 분리; 미해결 drift fail closed | CANONICAL_MAPPING_REQUIRED=PASS |
+| Remaining boundary | one entity, three FY, CFS, KRW-compatible facts, seven concepts | CROSS_YEAR_TAXONOMY_DRIFT=CONDITIONAL_PASS |
+
+~~~text
+DRIFTED_CORE_CONCEPTS=1/7
+DRIFTED_CONCEPT=OperatingIncomeLoss
+STABLE_CORE_CONCEPTS=6/7
+FY23_TO_FY24_VALUE_PARITY=7/7
+FY24_TO_FY25_VALUE_PARITY=7/7
+FY23_TO_FY24_QNAME_CHANGED=1/7
+FY24_TO_FY25_QNAME_CHANGED=0/7
+CANONICAL_MAPPING_REQUIRED=PASS
+CROSS_YEAR_TAXONOMY_DRIFT=CONDITIONAL_PASS
+VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=CONDITIONAL_PASS
+RESTATEMENT_CONTROL=CONDITIONAL_PASS
+PERIOD_ALIGNMENT=CONDITIONAL_PASS
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+MARKET_DATA_GATE=NO_GO
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+PHASE_2_IMPLEMENTATION=NOT_STARTED
+RECOMMENDED_NEXT_GATE=KRX_TRADING_SESSION_EFFECTIVE_AT_EVIDENCE
+~~~
+
+이 evidence는 public candidate hypothesis를 수정한다. FY2023→FY2024에서 실제 drift가 있었고 FY2024→FY2025 tested core concepts는 0/7 QName change였다. Same local name/value 자동 mapping은 금지하며 broader taxonomy·entity·scope·currency/history debt는 남는다.
