@@ -74,9 +74,14 @@ PHASE_2_IMPLEMENTATION=NOT_STARTED
 | `fiscal_period_end` | 측정 대상 회계기간 말 | 원문/XBRL 또는 API 기간 필드 | 공시시점으로 대체 금지 |
 | `report_type` | annual/semiannual/Q1/Q3 | 공식 report code로 구분 | code와 보고서명 둘 다 보존 |
 | `rcept_no` | 제출 version 식별자 | 14자리 receipt | 문자열, receipt별 raw/hash parent |
-| `filing_date` | DART 접수일 | `rcept_dt=YYYYMMDD` | 원문 날짜 그대로 보존 |
-| `filing_time` | 실제 공개·접수 시각 | 이번 공식 검색 API evidence에서 미확인 | 추정 금지; precision=`date` |
-| `effective_at` | 전략이 사용할 수 있는 최초 cutoff | 정책 산출값 | `first confirmed public availability`; 날짜만 확인되면 해당일 장중 사용 금지, 다음 검증된 KRX 세션부터 |
+| `source_filing_date` | DART 접수/공개 날짜 | `rcept_dt=YYYYMMDD` | 원문 날짜 그대로 보존 |
+| `source_published_at` | 실제 외부 공개 timestamp | 이번 evidence에서 미확인 | 추정 금지; timestamp가 없으면 null |
+| `published_at_precision` | 공개 evidence 정밀도 | `date` | date-only를 00:00 또는 23:59:59로 합성 금지 |
+| `next_verified_session_date` | filing date보다 엄격히 뒤인 첫 verified KRX equity session | KRX session evidence로 산출 | weekday 추정 금지 |
+| `session_open_at` | 해당 session의 actual regular-session open | official rule/notice로 산출 | date-specific exception이 default를 override |
+| `available_at` | 전략이 사용할 수 있는 최초 cutoff | 정책 산출값 | date-only면 next verified session의 verified open부터 |
+| `availability_rule_version` | availability 산출 정책 version | rule metadata | 재현 가능한 version 보존 |
+| `effective_at` | 사건·분류·금리 등이 법적·경제적으로 효력을 갖는 시각 | source/event별 | filing availability와 혼동 금지 |
 | `correction_filing_date` | 정정 receipt 접수일 | 정정 receipt의 `rcept_dt` | 최초본을 overwrite하지 않음 |
 | `superseded_at` | predecessor가 더 이상 최신 유효본이 아닌 시점 | chain 확인 후 산출 | 정확한 순서 미확인 시 격리 |
 
@@ -118,7 +123,7 @@ Case C의 합병 이력과 해당 정정 내용이 직접 관련됐다고 주장
 
 다음 입력은 자동 reject 대상이다.
 
-1. `effective_at` 이전 filing 사용.
+1. `available_at` 이전 filing 사용.
 2. 후일 정정값을 최초 공시 직후 cutoff로 소급.
 3. 오늘 검색에서 보이는 `rm=정/철`을 과거 cutoff의 knowledge로 사용.
 4. 최신 taxonomy mapping을 원문 context 검증 없이 역사 전체에 적용.
@@ -158,9 +163,9 @@ Case C의 합병 이력과 해당 정정 내용이 직접 관련됐다고 주장
 
 실제 값이 달라진 Case B 또는 C 하나에서:
 
-- `T1`: 최초 filing의 보수적 `effective_at` 직후.
-- `T2`: correction `effective_at` 직전.
-- `T3`: correction `effective_at` 이후.
+- `T1`: 최초 filing의 보수적 `available_at` 직후.
+- `T2`: correction `available_at` 직전.
+- `T3`: correction `available_at` 이후.
 - 동일 company, fiscal period, CFS/OFS, concept, unit에 대해 T1/T2는 original hash/value, T3는 corrected hash/value를 선택해야 한다.
 - 값이 같거나 관계가 불명확하면 테스트를 통과한 것으로 세지 않는다.
 
@@ -268,7 +273,7 @@ VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=CONDITIONAL_PASS
 RAW_TEMP_PURGE=PASS
 ```
 
-Direct fact와 derived reconstruction은 독립 eligibility를 가진다. Availability alone은 restatement compatibility가 아니며 불명확한 cross-receipt subtraction은 `RESTATEMENT_VERSION_MISMATCH`로 격리한다. Receipt date ordering은 검증됐지만 verified KRX trading session 기반 exact `effective_at`을 확정한 것은 아니다.
+Direct fact와 derived reconstruction은 독립 eligibility를 가진다. Availability alone은 restatement compatibility가 아니며 불명확한 cross-receipt subtraction은 `RESTATEMENT_VERSION_MISMATCH`로 격리한다. Receipt date ordering은 검증됐지만 verified KRX trading session 기반 exact financial `available_at`을 확정한 것은 아니다. Generic `effective_at`은 filing availability와 별도다.
 
 이 verdict는 한 회사·한 FY·Q2·CFS/KRW·세 concept에 한정한다. `RESTATEMENT_CONTROL=CONDITIONAL_PASS`, `FINANCIAL_PIT_GATE=CONDITIONAL_PASS`, `MARKET_DATA_GATE=NO_GO`, `PHASE_2_IMPLEMENTATION=NOT_STARTED`를 유지한다.
 
@@ -308,4 +313,40 @@ WITHDRAWAL_CHAIN=NOT_PROVEN
 WITHDRAWAL_EVIDENCE_DEBT=OPEN
 PHASE_2_IMPLEMENTATION=NOT_STARTED
 RECOMMENDED_NEXT_GATE=KRX_TRADING_SESSION_EFFECTIVE_AT_EVIDENCE
+~~~
+
+
+## KRX trading-session available-at evidence rebaseline — 2026-09-19
+
+[KRX Trading-Session Available-at Sample Audit Result](KRX_TRADING_SESSION_AVAILABLE_AT_SAMPLE_AUDIT_RESULT.md)은 five authenticated KOSPI Daily queries로 five expected next-session dates를 5/5 확인했다. Clock-time evidence는 Daily response가 아니라 official KRX trading-hours rule과 date-specific KIND notices에서 확인했다.
+
+~~~text
+PUBLIC_CONTRACT_REVIEW=PASS
+NORMAL_SESSION_PUBLIC_EVIDENCE=PASS
+HOLIDAY_RULE_PUBLIC_EVIDENCE=PASS
+EXCEPTIONAL_SESSION_CONTROLS=PASS_BOUNDED_TO_TESTED_OFFICIAL_CONTROLS
+AUTHENTICATED_KRX_SESSION_SAMPLE=PASS
+SESSION_TESTS=5/5
+NEXT_VERIFIED_SESSION_MAPPING=PASS
+DATE_ONLY_FILING_SAME_DAY_REJECTION=PASS
+SESSION_OPEN_TIME_MAPPING=CONDITIONAL_PASS
+FINANCIAL_FILING_AVAILABLE_AT_RULE=CONDITIONAL_PASS
+TIME_FIELD_SEMANTICS=ALIGNED_AFTER_DOC_UPDATE
+KRX_TRADING_SESSION_EFFECTIVE_AT=CONDITIONAL_PASS
+~~~
+
+이 verdict는 five date-only fixtures, KOSPI Daily session-date evidence, KRX stock regular-session rule, tested holiday/weekend transitions와 two official exceptional controls에 한정한다. Full historical exceptional-session calendar, intraday publication timestamps, after-hours/pre-market, outages, individual-security tradability와 KOSDAQ authenticated parity를 인증하지 않는다.
+
+~~~text
+CROSS_YEAR_TAXONOMY_DRIFT=CONDITIONAL_PASS
+VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=CONDITIONAL_PASS
+RESTATEMENT_CONTROL=CONDITIONAL_PASS
+PERIOD_ALIGNMENT=CONDITIONAL_PASS
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+KRX_MARKET_CORE_GATE=CONDITIONAL_PASS
+MARKET_DATA_GATE=NO_GO
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+PHASE_2_IMPLEMENTATION=NOT_STARTED
+RECOMMENDED_NEXT_GATE=KRX_HISTORICAL_EXCEPTIONAL_SESSION_CALENDAR_COMPLETENESS_EVIDENCE
 ~~~

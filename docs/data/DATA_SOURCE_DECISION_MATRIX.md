@@ -245,3 +245,34 @@ RECOMMENDED_NEXT_GATE=KRX_TRADING_SESSION_EFFECTIVE_AT_EVIDENCE
 ~~~
 
 이 evidence는 public candidate hypothesis를 수정한다. FY2023→FY2024에서 실제 drift가 있었고 FY2024→FY2025 tested core concepts는 0/7 QName change였다. Same local name/value 자동 mapping은 금지하며 broader taxonomy·entity·scope·currency/history debt는 남는다.
+
+
+## KRX trading-session financial availability rebaseline — 2026-09-19
+
+| Control | Evidence | Verdict |
+|---|---|---|
+| Normal session | Official KRX regular trading 09:00~15:30 | PASS |
+| Holiday rule | Official KRX holiday categories | PASS |
+| Exceptional controls | Official KIND 2024 CSAT and 2025 year-opening notices | PASS_BOUNDED_TO_TESTED_OFFICIAL_CONTROLS |
+| Next session date | Five authenticated KOSPI Daily fixtures | PASS (5/5) |
+| Same-day rejection | date-only filing cannot be used on filing date | PASS |
+| Session open mapping | default plus effective-dated official override | CONDITIONAL_PASS |
+| Financial available_at | next verified session's verified open | CONDITIONAL_PASS |
+
+Gate ID `KRX_TRADING_SESSION_EFFECTIVE_AT_EVIDENCE`는 traceability를 위해 유지한다. Financial PIT field는 `available_at`이고 generic `effective_at`을 재정의하지 않는다. Unverified session/open time은 각각 `UNVERIFIED_TRADING_SESSION`, `UNVERIFIED_SESSION_OPEN_TIME`으로 fail closed 한다.
+
+~~~text
+KRX_TRADING_SESSION_EFFECTIVE_AT=CONDITIONAL_PASS
+TIME_FIELD_SEMANTICS=ALIGNED_AFTER_DOC_UPDATE
+CROSS_YEAR_TAXONOMY_DRIFT=CONDITIONAL_PASS
+VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=CONDITIONAL_PASS
+RESTATEMENT_CONTROL=CONDITIONAL_PASS
+PERIOD_ALIGNMENT=CONDITIONAL_PASS
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+KRX_MARKET_CORE_GATE=CONDITIONAL_PASS
+MARKET_DATA_GATE=NO_GO
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+PHASE_2_IMPLEMENTATION=NOT_STARTED
+RECOMMENDED_NEXT_GATE=KRX_HISTORICAL_EXCEPTIONAL_SESSION_CALENDAR_COMPLETENESS_EVIDENCE
+~~~
