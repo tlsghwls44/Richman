@@ -125,7 +125,7 @@ RESTATEMENT_CONTROL=CONDITIONAL_PASS
 FINANCIAL_PIT_GATE=CONDITIONAL_PASS
 MARKET_DATA_GATE=NO_GO
 PHASE_2_IMPLEMENTATION=NOT_STARTED
-RECOMMENDED_NEXT_GATE=OPENDART_VINTAGE_SAFE_RESTATEMENT_ARITHMETIC_EVIDENCE
+RECOMMENDED_NEXT_GATE=OPENDART_CROSS_YEAR_TAXONOMY_DRIFT_EVIDENCE
 ```
 
 정확한 결론은 `NO_VERIFIED_PERIODIC_WITHDRAWAL_CANDIDATE_FOUND`이며 withdrawal 부재를 의미하지 않는다. Verified candidate가 없으므로 random authenticated scanning과 local API budget은 활성화하지 않는다. Withdrawal debt는 공식 receipt 발견, 공식 evidence 개선 또는 historical corpus audit에서 periodic `rm=철` row가 발견될 때 재개한다.
@@ -149,7 +149,7 @@ PERIOD_ALIGNMENT=CONDITIONAL_PASS
 FINANCIAL_PIT_GATE=CONDITIONAL_PASS
 MARKET_DATA_GATE=NO_GO
 PHASE_2_IMPLEMENTATION=NOT_STARTED
-RECOMMENDED_NEXT_GATE=OPENDART_VINTAGE_SAFE_RESTATEMENT_ARITHMETIC_EVIDENCE
+RECOMMENDED_NEXT_GATE=OPENDART_CROSS_YEAR_TAXONOMY_DRIFT_EVIDENCE
 ```
 
 이 rebaseline은 한 회사·한 회계연도·12월 결산·CFS clean fixture에 한정된다. Withdrawal debt, restatement control과 다른 Market Data Gate는 변경하지 않는다.
@@ -170,11 +170,40 @@ RECOMMENDED_NEXT_GATE=OPENDART_VINTAGE_SAFE_RESTATEMENT_ARITHMETIC_EVIDENCE
 
 ```text
 PERIOD_ALIGNMENT=CONDITIONAL_PASS
-VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=NOT_TESTED
+VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=CONDITIONAL_PASS
 FINANCIAL_PIT_GATE=CONDITIONAL_PASS
 MARKET_DATA_GATE=NO_GO
 PHASE_2_IMPLEMENTATION=NOT_STARTED
-RECOMMENDED_NEXT_GATE=OPENDART_VINTAGE_SAFE_RESTATEMENT_ARITHMETIC_EVIDENCE
+RECOMMENDED_NEXT_GATE=OPENDART_CROSS_YEAR_TAXONOMY_DRIFT_EVIDENCE
 ```
 
 Fiscal quarter identity는 calendar-month mapping이 아니라 verified fiscal-period XBRL context에서 파생한다. 이 rebaseline은 한 회사·한 FY·무정정 CFS fixture에 한정되며 withdrawal debt, restatement control과 다른 Market Data Gate를 변경하지 않는다.
+
+
+## Authenticated OpenDART vintage-safe restatement arithmetic rebaseline — 2026-09-19
+
+사용자가 로컬에서 수행한 bounded authenticated read-only audit의 sanitized evidence는 [Vintage-Safe Restatement Arithmetic Sample Result](OPENDART_VINTAGE_SAFE_RESTATEMENT_ARITHMETIC_SAMPLE_AUDIT_RESULT.md)에 기록했다. Credential과 raw corpCode/list JSON/XML/XBRL/ZIP은 Repository에 포함하지 않았고, 호출 5회 후 key·TEMP cleanup과 clean worktree가 확인됐다.
+
+| Dataset / control | New evidence | Revised Gate |
+|---|---|---|
+| Entity and receipt chain | 하이소닉(현 케이이엠텍) corp_code 단일 match; Q1 original → H1 original → Q1 correction | `AUTHENTICATED_RECEIPT_CHAIN=PASS`, `RECEIPT_DATE_ORDERING=PASS` |
+| Core restatement | Q1 OperatingIncomeLoss·ProfitLoss 각각 +540,000,000 변경 | `Q1_RESTATEMENT_VALUE_CHANGE=PASS` |
+| Direct comparator | H1 receipt의 Revenue/OperatingIncomeLoss/ProfitLoss direct Q2 fact | `DIRECT_Q2_COMPARATOR=PASS` |
+| CUT_A | original Q1 subtraction 1/3 match, two concepts +540,000,000 mismatch | direct fact PASS, derived batch FALSE, mixed-vintage rejection PASS |
+| CUT_B | corrected Q1 subtraction 3/3 exact parity | `PASS_BOUNDED_TO_TESTED_CONCEPTS_AND_CONTEXT` |
+| Compatibility | CFS, KRW, stable QNames, compatible fiscal duration | scope/unit/QName PASS |
+| Remaining boundary | Exact KRX-session effective_at, Q3/Q4, OFS/non-KRW, cross-year taxonomy and broader history | global PASS 아님 |
+
+```text
+VINTAGE_ARITHMETIC_CANDIDATE=PASS
+LOOKAHEAD_CONTAMINATION_RISK_DEMONSTRATED=PASS
+MIXED_VINTAGE_FAILURE_DEMONSTRATED=PASS
+VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=CONDITIONAL_PASS
+RESTATEMENT_CONTROL=CONDITIONAL_PASS
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+MARKET_DATA_GATE=NO_GO
+PHASE_2_IMPLEMENTATION=NOT_STARTED
+RECOMMENDED_NEXT_GATE=OPENDART_CROSS_YEAR_TAXONOMY_DRIFT_EVIDENCE
+```
+
+Direct discrete fact와 cross-receipt derived reconstruction은 독립 eligibility를 가진다. Availability alone은 restatement compatibility가 아니며, 호환성이 입증되지 않은 subtraction은 `RESTATEMENT_VERSION_MISMATCH`로 fail closed 한다.
