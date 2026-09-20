@@ -4,7 +4,6 @@ Status: P2_01_ACCEPTED / FOUNDATION_NOT_READY
 Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`  
 Current SoT: `main@7191a51fd2d69af8f617bccebcb33eb106a4a9c5`  
 Scope: non-production bounded Market Data foundation only
-Scope: non-production bounded Market Data foundation only
 
 ## Entry decision
 
@@ -238,7 +237,9 @@ PR #21 was merged at `7191a51fd2d69af8f617bccebcb33eb106a4a9c5`. The accepted sl
 
 The next candidate is `P2-02_METADATA_PERSISTENCE`, subject first to `P2_02_READ_ONLY_IMPLEMENTATION_AUDIT`. No implementation approval is implied by this closeout.
 
-## First-package test scope
+## Historical first-package test scope
+
+The following list is the original planning test boundary. The accepted P2-01 implementation is limited to pure contract, canonicalization, hashing, rights and structural-lineage tests; PIT selection behavior and source-specific validation remain deferred.
 
 - deterministic canonical serialization and hash;
 - same bytes produce the same raw identity; changed bytes produce a different identity;
