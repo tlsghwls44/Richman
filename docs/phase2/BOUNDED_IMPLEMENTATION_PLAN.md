@@ -1,8 +1,8 @@
 # Phase 2 Bounded Market Data Implementation Plan
 
-Status: P2_02_ACCEPTED / FOUNDATION_NOT_READY  
+Status: P2_03_ACCEPTED / FOUNDATION_NOT_READY  
 Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`  
-Current SoT: `main@bab7c3e72a4106b82061b2bfdea8949141527f25`  
+Current SoT: `main@95bcfc1c90b759e26ae0d0497f392bb6763831b6`  
 Scope: non-production bounded Market Data foundation only
 
 ## Entry decision
@@ -14,12 +14,16 @@ MARKET_DATA_GATE=NO_GO
 PHASE_2_IMPLEMENTATION=STARTED_BOUNDED
 P2_01_IMPLEMENTATION=PASS
 P2_02_METADATA_PERSISTENCE=PASS
+P2_03_RAW_ARTIFACT_CAPTURE=PASS
+P2_04_VALIDATION_QUARANTINE=NOT_STARTED
 P2_FOUNDATION_READY=NOT_YET
+PAPER_READY=NO
+LIVE_READY=NO
 ```
 
 `MARKET_DATA_GATE` and `PHASE_2_ENTRY` answer different questions. The former remains the broad data, backtest, and production approval Gate. The latter permits implementation of a restricted safety and data foundation that cannot silently represent incomplete evidence as market-complete research.
 
-The repository contains the Phase 1 Foundation, the accepted P2-01 Market Data pure contract package, and the accepted P2-02 metadata persistence package. P2-01 remains storage-independent, migration-free and network-free; P2-02 adds only the private `market_data` metadata schema and Alembic lineage persistence. Source adapters, raw artifact storage, validation execution, loaders, factors, strategies, workers, broker clients, PAPER execution and LIVE execution remain unimplemented.
+The repository contains the Phase 1 Foundation, the accepted P2-01 Market Data pure contract package, the accepted P2-02 metadata persistence package, and the accepted P2-03 bounded temporary synthetic raw capture package. P2-01 remains storage-independent, migration-free and network-free; P2-02 owns the private `market_data` metadata schema and Alembic lineage persistence; P2-03 uses only temporary, unencrypted, synthetic-only, non-durable content-addressed capture. This does not represent real source ingestion. Source adapters, validation execution, loaders, factors, strategies, workers, broker clients, PAPER execution and LIVE execution remain unimplemented.
 
 ## Primary objective
 
@@ -70,7 +74,7 @@ The primary architecture is not `API response -> database table`. A research obs
 - PostgreSQL stores metadata, lineage, policy/version state, validation findings and relations.
 - Rights-approved large raw/normalized observations remain object/Parquet-oriented.
 - DuckDB remains a research-consumption candidate, not a required first-package dependency.
-- The first implementation package uses canonical in-memory/synthetic payloads and temporary local storage in tests. It introduces no storage provider, Parquet/DuckDB dependency or migration.
+- The accepted P2-03 implementation uses canonical synthetic payloads and `TemporaryLocalArtifactStore` in temporary local storage for bounded fixtures. It introduces no durable storage provider, Parquet/DuckDB dependency or migration.
 - Alembic remains the sole application-owned database migration path. Supabase Dashboard DDL is prohibited.
 
 ### Artifact identity and capture
@@ -234,9 +238,9 @@ FOUNDATION_CI=PASS (Run 52)
 PYTEST=PASS_108_TESTS
 ```
 
-PR #21 was merged at `7191a51fd2d69af8f617bccebcb33eb106a4a9c5`. The accepted slice is migration-free and network-free; it does not include source ingestion, PIT selection, a validation/quarantine framework, or any production data adapter. `P2_FOUNDATION_READY=NOT_YET` because P2-03 and P2-04 remain not started.
+PR #21 was merged at `7191a51fd2d69af8f617bccebcb33eb106a4a9c5`. The accepted slice is migration-free and network-free; it does not include source ingestion, PIT selection, a validation/quarantine framework, or any production data adapter. `P2_FOUNDATION_READY=NOT_YET` because P2-04 remains not started; P2-03 is accepted below.
 
-The P2-02 read-only implementation audit and bounded implementation were completed in PR #23; current next work is `P2_03_READ_ONLY_IMPLEMENTATION_AUDIT`. No P2-03 implementation approval is implied.
+The P2-02 read-only implementation audit and bounded implementation were completed in PR #23, and P2-03 was implemented and accepted in PR #25. Current next work is `P2_04_READ_ONLY_IMPLEMENTATION_AUDIT`; no P2-04 implementation approval is implied.
 
 ## P2-02 metadata persistence acceptance closeout
 
@@ -253,7 +257,35 @@ SUPABASE_NONPROD=PASS
 P2_FOUNDATION_READY=NOT_YET
 ```
 
-PR #23 adds the private `market_data` schema and exactly seven metadata tables through Alembic revision `0003_market_data_metadata`. The accepted non-production state has seven RLS-enabled tables, no policies, no client schema usage, unchanged `public.alembic_version` hardening, and zero application/source rows. This closeout does not start P2-03; the next engineering step is `P2_03_READ_ONLY_IMPLEMENTATION_AUDIT`.
+PR #23 adds the private `market_data` schema and exactly seven metadata tables through Alembic revision `0003_market_data_metadata`. The accepted non-production state has seven RLS-enabled tables, no policies, no client schema usage, unchanged `public.alembic_version` hardening, and zero application/source rows. P2-03 is accepted separately below; the next engineering step is `P2_04_READ_ONLY_IMPLEMENTATION_AUDIT`. This closeout does not start P2-04.
+
+## P2-03 raw artifact capture acceptance closeout
+
+P2-03 was implemented and accepted in PR #25. This section records the bounded implementation evidence; it does not start P2-04 or approve real source ingestion.
+
+```text
+P2_03_RAW_ARTIFACT_CAPTURE=PASS
+PR #25=MERGED
+MERGE_SHA=95bcfc1c90b759e26ae0d0497f392bb6763831b6
+FOUNDATION_CI=PASS (Run 66)
+PYTEST=PASS_141_TESTS
+ALEMBIC_CHECK=PASS
+WHEEL_PACKAGE=PASS
+MIGRATION=NONE
+DEPENDENCY_CHANGE=NONE
+SHARED_SUPABASE_MUTATION=false
+REAL_SOURCE_PAYLOAD_USED=false
+P2_03_TEMPORARY_SYNTHETIC_CAPTURE=PASS
+DURABLE_RAW_STORAGE=NOT_APPROVED
+LICENSED_PROVIDER_RAW_STORAGE=NOT_APPROVED
+ENCRYPTION_AT_REST_IMPLEMENTATION=DEFERRED
+P2_04_VALIDATION_QUARANTINE=NOT_STARTED
+P2_FOUNDATION_READY=NOT_YET
+```
+
+Accepted evidence includes `TemporaryLocalArtifactStore`, content-addressed object identity, physical same-byte deduplication with distinct capture events, deterministic request-set hashing, request membership and authoritative source-lineage validation, trusted current-rights evaluation, fail-closed rights checks before storage, atomic no-clobber installation, full SHA-256/length verification, object-first/database-second handling, allowed but untrusted orphan objects, prohibited dangling committed captures, idempotent exact retries, conflicting capture-ID rejection and prohibited secret-bearing request escape hatches.
+
+Review fixes are accepted as `FINDING_A_CURRENT_RIGHTS_TIME=PASS` and `FINDING_B_REQUEST_SET_SOURCE_LINEAGE=PASS`. The physical layout is `objects/sha256/{sha256[0:2]}/{sha256}-{content_length}`. The implementation remains temporary, unencrypted, synthetic-only and non-durable. Real KRX/OpenDART payloads were not used. P2-04 remains `NOT_STARTED`; the next engineering step is `P2_04_READ_ONLY_IMPLEMENTATION_AUDIT`.
 
 ## Historical first-package test scope
 
