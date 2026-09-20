@@ -1,6 +1,6 @@
 # Data Storage Strategy
 
-상태: PROPOSED_POLICY. `STORAGE_STRATEGY=PASS`는 아래 설계 검토에 한정한다. 저장소 provisioning, application table, migration, ingestion 또는 restore 시험은 수행하지 않았다. `LICENSE_REVIEW=CONDITIONAL`이므로 실제 공급 데이터 보관 승인이 아니다.
+상태: PROPOSED_POLICY. `STORAGE_STRATEGY=PASS`는 아래 설계 검토에 한정한다. P2-02 PostgreSQL metadata persistence는 구현·수용되었지만 durable raw storage provisioning, source ingestion 또는 restore 시험은 수행하지 않았다. `LICENSE_REVIEW=CONDITIONAL`이므로 실제 공급 데이터 보관 승인이 아니다.
 
 ## Layer boundaries
 
@@ -28,17 +28,19 @@ Parquet는 컬럼형 분석 파일 형식이라는 점에서 후보로 선정한
 
 ## Proposed layout and partitioning
 
-경로 설계 예시이며 폴더나 파일을 실제 생성하지 않는다.
+P2-03의 bounded physical layout은 content identity를 우선한다.
 
-- Raw: `raw/{source}/{dataset}/fetched_date=YYYY-MM-DD/{sha256}.{native_extension}`.
+- Raw object: `objects/sha256/{sha256[0:2]}/{sha256}-{content_length}`.
 - Normalized: `normalized/{dataset}/{schema_version}/{batch_id}/year=YYYY/month=MM/venue=KRX/*.parquet`.
 - Research: `research/{dataset_id}/{dataset_version}/manifest.json`과 pinned object 목록.
+
+Source, resource, fetched date, capture ID, request identity, source revision 및 artifact format은 capture metadata이며 physical object identity나 경로 구성요소가 아니다. 같은 bytes는 source/date와 무관하게 하나의 physical object를 재사용하고, 반복 취득은 별도 capture event로 남긴다. P2-03의 `TemporaryLocalArtifactStore`는 pytest temporary directory의 synthetic fixture만을 위한 **TEMPORARY / UNENCRYPTED / SYNTHETIC-ONLY** 구현이다. licensed provider data 또는 durable local/production storage 승인이 아니다. 실제 공급 데이터 저장 전 encryption at rest, key management, backend identity, backup, retention/purge 및 processor/region 권리를 다시 승인해야 한다.
 
 Daily cross-section은 월/venue 분할 후 security_id/date 정렬을 우선한다. symbol별 작은 파일을 무수히 만들지 않는다. partition 기준은 측정 후 조정하되 이전 manifest는 기존 object를 계속 가리킨다. 재무는 receipt 단위 raw, 정규화는 공개연도/분기 등 접근 패턴에 맞춰 후속 확정한다. 회사명/티커를 경로의 영구 identity로 쓰지 않는다.
 
 ## Logical keys and metadata
 
-Daily row key 후보는 `(source, venue, session_scope, security_id, session_date, price_basis, source_revision)`이다. source_revision이 없으면 `UNKNOWN`과 별도 content hash를 남긴다. 자체 hash를 공급자가 발급한 revision이라고 부르지 않는다.
+Daily row key 후보는 `(source, venue, session_scope, security_id, session_date, price_basis, source_revision)`이다. 공급자 revision이 제공되지 않으면 capture metadata의 `source_revision=None`을 보존한다. 문자열 `UNKNOWN`을 실제 공급자 revision처럼 저장하지 않으며, 별도 content hash를 남긴다. 자체 hash를 공급자가 발급한 revision이라고 부르지 않는다.
 
 | 필드군 | 최소 항목 |
 |---|---|
