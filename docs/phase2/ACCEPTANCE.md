@@ -1,0 +1,129 @@
+# Phase 2 Bounded Market Data Acceptance
+
+Status: CONTRACT_DEFINED / IMPLEMENTATION_NOT_STARTED  
+Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`
+
+This document defines acceptance for the bounded Phase 2 Market Data implementation. It records no implementation PASS and does not promote the global Market Data Gate.
+
+## Entry and global safety
+
+```text
+PHASE_2_ENTRY=CONDITIONAL_READY
+PHASE_2_BLOCKERS=NONE_FOR_BOUNDED_IMPLEMENTATION;BROAD_MARKET_BACKTEST_AND_PRODUCTION_DATA_APPROVAL_REMAIN_BLOCKED
+MARKET_DATA_GATE=NO_GO
+KRX_MARKET_CORE_GATE=CONDITIONAL_PASS
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+CROSS_YEAR_TAXONOMY_DRIFT=CONDITIONAL_PASS
+VINTAGE_SAFE_RESTATEMENT_COMPATIBILITY=CONDITIONAL_PASS
+RESTATEMENT_CONTROL=CONDITIONAL_PASS
+PERIOD_ALIGNMENT=CONDITIONAL_PASS
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+PHASE_2_IMPLEMENTATION=NOT_STARTED
+```
+
+Conditional entry permits safety/data-foundation implementation only. It does not approve market-complete datasets, empirical strategy performance, PAPER, LIVE or production use.
+
+## Acceptance levels
+
+### P2_FOUNDATION_READY
+
+Required:
+
+- typed manifest, source-policy, lineage, artifact, validation and quarantine contracts;
+- canonical serialization and content hashing;
+- minimal Alembic-owned metadata persistence after contract approval;
+- rights state and expiry fail closed for ingest/read;
+- immutable artifact identity and published dataset versions;
+- versioned validation findings and preserved quarantine evidence;
+- synthetic tests, disposable PostgreSQL integration and Foundation CI green.
+
+Current status: `NOT_STARTED`.
+
+### P2_BOUNDED_INGEST_READY
+
+Required:
+
+- separately approved KRX/OpenDART bounded adapters;
+- exact source service/resource and sanitized request identity;
+- reproducible fixture capture without credential or raw payload in Git;
+- count/schema/identity/rights validation and structured rejection;
+- no broad collection or coverage claim.
+
+Current status: `NOT_STARTED`.
+
+### P2_PIT_DATASET_READY
+
+Required:
+
+- normalized bounded market and financial observations;
+- verified session/open manifest where financial `available_at` is required;
+- receipt and financial-content version lineage;
+- CFS/KRW/verified fiscal context and mapping restrictions;
+- direct/derived eligibility separation and restatement-compatible arithmetic;
+- immutable published manifest with exclusion/quarantine/gap counts.
+
+Current status: `NOT_STARTED`.
+
+### P2_RESEARCH_DATASET_READY
+
+Required:
+
+- exact manifest pinning by ResearchRun;
+- deterministic replay from permitted artifacts and versions;
+- synthetic/evidence fixture acceptance;
+- explicit `BOUNDED_RESEARCH` or `NOT_BACKTEST_GRADE` label;
+- no unsupported action, terminal value, withdrawal, taxonomy, calendar or rights state hidden as normal data.
+
+Current status: `NOT_STARTED`.
+
+## Cross-level invariants
+
+Every implementation PR must preserve:
+
+1. PAPER/LIVE disabled and no order/broker endpoints.
+2. Alembic as the only application migration path.
+3. No credential, authorization header, signed secret URL or raw licensed payload in Git, manifest or logs.
+4. No mutable `LATEST` input for historical ResearchRun replay.
+5. No current-universe historical backfill.
+6. No fake publication timestamp; `available_at` and generic `effective_at` remain distinct.
+7. No silent fallback across CFS/OFS, currency, unit, taxonomy, fiscal context or restatement state.
+8. No adjusted-price, terminal-return or market-completeness claim without the corresponding evidence Gate.
+9. Rights and retention conditions propagate to every dependent artifact and dataset.
+10. Existing Foundation CI remains green.
+
+## Calendar deferral acceptance
+
+```text
+KRX_HISTORICAL_EXCEPTIONAL_SESSION_CALENDAR_CLASS=B
+CALENDAR_DEFER_ALLOWED=YES
+```
+
+Deferral is accepted only while unsupported dates fail closed, excluded dates and reason codes are reported, and incomplete datasets cannot be labeled market-complete. Reopen before supported-range expansion, contiguous full-history backtests, additional market/session support, calendar productionization, PAPER or LIVE.
+
+## Work-package acceptance record
+
+| Work package | Status | Required approval evidence |
+|---|---|---|
+| P2-00 bounded plan | `PROPOSED_IN_THIS_PR` | docs-only review and merge approval |
+| P2-01 manifest/lineage contracts | `NOT_STARTED` | unit/type/build/secret-guard CI |
+| P2-02 metadata persistence | `NOT_STARTED` | Alembic + disposable PostgreSQL integrity |
+| P2-03 raw artifact capture | `NOT_STARTED` | immutability, dedupe, rights and secret exclusion |
+| P2-04 validation/quarantine | `NOT_STARTED` | versioned findings and preserved lineage |
+| P2-05/P2-06 bounded KRX path | `NOT_STARTED` | separate API/fixture approval and market restrictions |
+| P2-07/P2-08 bounded OpenDART PIT path | `NOT_STARTED` | separate API/fixture approval and financial restrictions |
+| P2-09 publication/replay | `NOT_STARTED` | manifest immutability and deterministic replay |
+| P2-10 research fixture acceptance | `NOT_STARTED` | bounded grade and known-gap reporting |
+
+## First implementation approval boundary
+
+The recommended next work is only:
+
+```text
+FIRST_IMPLEMENTATION_WORK_PACKAGE=P2-01_DATASET_MANIFEST_AND_INGESTION_LINEAGE_CONTRACTS
+```
+
+It may add pure Python contracts and tests. It may not add a migration, network client, source API call, object-storage provider, Parquet/DuckDB dependency, raw external payload, factor, strategy, worker, broker or trading capability.
+
+Starting P2-01 still requires explicit user approval after this planning PR is reviewed. No later work package starts automatically.
+

@@ -1,0 +1,257 @@
+# Phase 2 Bounded Market Data Implementation Plan
+
+Status: PLANNING_APPROVED_FOR_REVIEW / IMPLEMENTATION_NOT_STARTED  
+Baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`  
+Scope: non-production bounded Market Data foundation only
+
+## Entry decision
+
+```text
+PHASE_2_ENTRY=CONDITIONAL_READY
+PHASE_2_BLOCKERS=NONE_FOR_BOUNDED_IMPLEMENTATION;BROAD_MARKET_BACKTEST_AND_PRODUCTION_DATA_APPROVAL_REMAIN_BLOCKED
+MARKET_DATA_GATE=NO_GO
+PHASE_2_IMPLEMENTATION=NOT_STARTED
+```
+
+`MARKET_DATA_GATE` and `PHASE_2_ENTRY` answer different questions. The former remains the broad data, backtest, and production approval Gate. The latter permits implementation of a restricted safety and data foundation that cannot silently represent incomplete evidence as market-complete research.
+
+The current code is still the Phase 1 Foundation: typed safe configuration, PostgreSQL connectivity, Alembic infrastructure, health/version endpoints, structured logging, CI and tests. There are no Market Data domain models, source adapters, application tables, loaders, factors, strategies, workers, broker clients, PAPER execution, or LIVE execution.
+
+## Primary objective
+
+Phase 2 builds a **Trusted Bounded Market Data Foundation**:
+
+```text
+SOURCE
+  -> RAW CAPTURE
+  -> IDENTITY / HASH
+  -> RIGHTS CHECK
+  -> VALIDATION
+  -> QUARANTINE
+  -> NORMALIZATION
+  -> PIT ELIGIBILITY
+  -> VERSIONED DATASET
+  -> PINNED MANIFEST
+```
+
+The primary architecture is not `API response -> database table`. A research observation must retain source metadata, rights state, content identity, validation disposition, calendar/PIT policy versions, normalization version, and dataset-manifest lineage.
+
+## Allowed and forbidden scope
+
+### Allowed
+
+- Non-production Research only; PAPER and LIVE remain disabled.
+- Bounded ingestion for explicitly approved source, service, market and date scopes.
+- Deterministic normalization and content-addressed raw identity.
+- Rights-aware lineage, validation findings, quarantine and immutable dataset versions.
+- PIT-safe selection using receipt/content versions and `available_at`.
+- Synthetic and sanitized evidence fixtures.
+- Dataset snapshot publication and deterministic replay within rights constraints.
+- Backtest input contract integration tests; no strategy-performance approval.
+
+### Forbidden
+
+- Factor scoring, ranking, portfolio construction, full strategy or performance claims.
+- Risk, OMS, KIS Broker, PAPER/LIVE execution, trading worker or LLM trading authority.
+- Dashboard expansion, production deployment or production database migration.
+- Full historical calendar completion inside the bounded implementation.
+- Macro, sector or valuation factors unless separately approved.
+- Raw KRX/OpenDART payloads, credentials or secret-bearing request identities in Git.
+- An unpinned `LATEST` dataset as a historical ResearchRun input.
+
+## Architecture decisions
+
+### Storage boundary
+
+- PostgreSQL stores metadata, lineage, policy/version state, validation findings and relations.
+- Rights-approved large raw/normalized observations remain object/Parquet-oriented.
+- DuckDB remains a research-consumption candidate, not a required first-package dependency.
+- The first implementation package uses canonical in-memory/synthetic payloads and temporary local storage in tests. It introduces no storage provider, Parquet/DuckDB dependency or migration.
+- Alembic remains the sole application-owned database migration path. Supabase Dashboard DDL is prohibited.
+
+### Artifact identity and capture
+
+Raw bytes are immutable. `content_sha256` is calculated over payload bytes only, never over authorization headers, credentials, signed URLs or secret-bearing request data.
+
+Required capture metadata:
+
+- source and source resource;
+- sanitized request/query identity and its canonical hash;
+- provider source revision when available, otherwise explicit `UNKNOWN`;
+- content SHA-256, byte length and format;
+- fetched timestamp and source publication/effective metadata where evidenced;
+- rights policy version and retention class;
+- artifact location reference;
+- parser/normalization version and ingestion run ID.
+
+The same bytes have the same raw artifact identity. A repeated acquisition may create a new capture record without duplicating or mutating the underlying artifact identity.
+
+### Rights propagation
+
+Every capture and dataset version must reference a source policy version. Eligibility is derived from policy state and permitted purpose, not manually asserted without lineage.
+
+```text
+if LICENSE_STATUS != ACTIVE or (valid_until is set and current_time >= valid_until):
+    DENY_INGEST_AND_READ
+```
+
+The generic policy contract must represent `RIGHTS_ELIGIBLE`, `LICENSE_STATUS`, `POLICY_VERSION`, `RETENTION_CLASS`, permitted purposes and storage, and `PURGE_DEPENDENCY`. It must support KRX active-term-only use and OpenDART lifecycle distinctions without encoding credentials. Renewal automation and destructive purge execution are later operational work.
+
+### Validation and quarantine
+
+Validation disposition and research grade are separate axes:
+
+- disposition: `VALID`, `QUARANTINED`, `REJECTED`;
+- dataset grade: `NOT_BACKTEST_GRADE`, `BOUNDED_RESEARCH`, and reserved `BACKTEST_GRADE`.
+
+Each finding retains `rule_id`, `rule_version`, severity, observed summary, reason code, source artifact/capture, ingestion run and timestamp. Quarantine preserves bytes and lineage subject to rights; it never silently deletes or converts invalid observations into missing/zero values.
+
+### PIT and financial restrictions
+
+`available_at` remains distinct from generic `effective_at`. A date-only filing is ineligible on the filing date. Its earliest bounded availability is the verified opening of the first independently verified KRX equity session strictly after the source filing date.
+
+Unresolved dates fail closed with `UNVERIFIED_TRADING_SESSION` or `UNVERIFIED_SESSION_OPEN_TIME`. Receipt and financial-content lineages are append-only; a future correction cannot rewrite an earlier cutoff.
+
+Initial financial support is restricted to CFS, KRW, verified concept mappings and verified fiscal contexts. December fiscal-year hard-coding is prohibited. Fiscal-year changes, shortened/extended periods, unresolved taxonomy, OFS and non-KRW observations remain quarantined unless separately supported. Direct-fact eligibility and derived-reconstruction eligibility are evaluated independently.
+
+### Market restrictions
+
+- Preserve raw-like nominal observations; do not claim adjusted-price semantics.
+- Current universe data cannot be backfilled into historical dates.
+- Unknown security status is `EXECUTION_INELIGIBLE`.
+- Unsupported corporate-action exposure is `RUN_INELIGIBLE` for performance-grade evaluation.
+- Unknown terminal value retains the position state and rejects the final performance claim.
+
+## Historical calendar decision
+
+```text
+KRX_HISTORICAL_EXCEPTIONAL_SESSION_CALENDAR_CLASS=B
+CALENDAR_DEFER_ALLOWED=YES
+```
+
+Only dates in a verified session/open manifest may create financial `available_at`. Weekday-to-session and universal 09:00 assumptions are prohibited. Excluded dates and reason codes are recorded in the dataset manifest, and incomplete runs cannot be presented as market-complete.
+
+Reopen the calendar completeness Gate before expanding the supported historical range, running contiguous full-history studies, introducing additional markets/sessions, productionizing the calendar engine, or entering PAPER/LIVE.
+
+## Dataset manifest contract
+
+Every published dataset version is immutable and pinnable. Candidate fields:
+
+- manifest schema version, dataset ID and immutable dataset version;
+- creation timestamp, application Git SHA and dependency-lock hash;
+- sorted source policy versions and source artifact/capture hashes;
+- normalization, validation-rule, calendar, PIT-rule, taxonomy-mapping and corporate-action versions;
+- coverage start/end, markets, statement scope and explicit restrictions;
+- observation, excluded-observation and quarantine counts;
+- known gaps and structured reason codes;
+- research grade and publication state;
+- canonical manifest SHA-256, excluding only the hash field itself.
+
+Canonical serialization fixes field names, timestamp format, Unicode form, decimal representation, list ordering and null handling. Published dataset versions cannot be edited; corrections create a new version.
+
+`BACKTEST_GRADE` is reserved until all completeness Gates required by that dataset scope are explicitly satisfied. Phase 2 bounded outputs normally remain `BOUNDED_RESEARCH` or `NOT_BACKTEST_GRADE`.
+
+## ResearchRun contract
+
+A ResearchRun pins the exact dataset manifest SHA/version together with calendar, PIT, taxonomy, action, code and dependency versions. Mutable aliases and `LATEST` references are prohibited as historical inputs:
+
+```text
+UNPINNED_LATEST_DATASET -> PROHIBITED
+```
+
+## Minimal metadata model for a later package
+
+No database migration is part of the first implementation package. After pure contracts are accepted, a dedicated migration package may introduce only:
+
+| Logical entity | Business key and semantics | Mutability / lineage | Primary indexes |
+|---|---|---|---|
+| `data_source_policy_versions` | `(source_key, policy_version)`; purpose, rights, validity, retention/purge policy | append-only version; superseding creates a new row | source + version unique; validity lookup |
+| `ingestion_runs` | immutable run ID and sanitized request-set hash | lifecycle state may advance; terminal inputs immutable | source policy, started/finished, status |
+| `raw_artifacts` | `(sha256, content_length)` payload identity | identity immutable; lifecycle/location state rights-controlled | SHA unique |
+| `artifact_captures` | capture ID; run, resource/query hash, fetched time, artifact | append-only acquisition lineage | run, source/resource, fetched time |
+| `validation_results` | `(subject, rule_id, rule_version, evaluated_at)` | append-only finding; no overwrite of prior evaluation | subject/disposition/severity/reason |
+| `dataset_versions` | `(dataset_id, dataset_version)` and manifest hash | draft may be abandoned; published row immutable | dataset/version and manifest hash unique |
+| `dataset_version_artifacts` | dataset version to capture/artifact relation | append-only before atomic publish; frozen afterward | both foreign-key directions |
+
+Quarantine is represented by structured validation disposition and reason codes in the first schema; a separate quarantine table is added only if workflow requirements justify it. Dataset eligibility is derived through foreign-key lineage to captures and policy versions. Retention/purge processing must be able to find every dependent normalized object, dataset, cache and backup without storing credentials.
+
+## Ordered work packages
+
+| Package | Purpose | Exit condition |
+|---|---|---|
+| `P2-00` | This docs-only bounded entry and acceptance plan | reviewed PR; no implementation |
+| `P2-01` | Dataset manifest and lineage **pure contracts** | deterministic models/hash/serialization and fail-closed unit tests |
+| `P2-02` | Minimal metadata persistence | one Alembic migration, disposable-DB integrity and immutability tests |
+| `P2-03` | Raw artifact identity/capture abstraction | temporary local fixture capture, dedupe, lineage and secret exclusion |
+| `P2-04` | Validation/quarantine framework | versioned findings, disposition transitions and preserved evidence |
+| `P2-05` | KRX Daily/Master bounded adapter | approved fixture parsing and bounded transport separated; no broad collection |
+| `P2-06` | KRX normalized observations and verified session manifest | raw-like nominal data, identity/status/session guardrails |
+| `P2-07` | OpenDART receipt/content provenance adapter | append-only receipt, artifact and content-version lineage |
+| `P2-08` | Financial normalized observations and PIT selection | bounded CFS/KRW mapping and conservative `available_at` |
+| `P2-09` | Dataset publication and deterministic replay | immutable manifest publication and checksum replay |
+| `P2-10` | Synthetic/evidence-fixture research dataset acceptance | bounded dataset accepted without broad performance claim |
+
+Each package is separately reviewed and must preserve Foundation CI. A package cannot silently activate the next one.
+
+## First implementation package
+
+`P2-01_DATASET_MANIFEST_AND_INGESTION_LINEAGE_CONTRACTS` is the only recommended first code package.
+
+Goal:
+
+- establish typed, storage-independent contracts for source policy references, ingestion runs, raw artifact identity, validation disposition, quarantine reasons and dataset manifests;
+- provide canonical serialization and SHA-256 helpers;
+- reject missing policy/version metadata, secret-bearing fields, mutable latest references and unsupported grade promotion;
+- avoid network transports, DB migrations and source-specific adapters.
+
+Expected files, subject to implementation audit:
+
+```text
+core/market_data/__init__.py
+core/market_data/contracts.py
+core/market_data/canonical.py
+tests/test_market_data_contracts.py
+```
+
+No dependency or lockfile change should be required; Python standard library and existing Pydantic are sufficient. `pyproject.toml` may need only mypy package-discovery alignment if the new package is not already included by the existing `core` wheel package configuration.
+
+First-package DB scope: none. The migration head remains `0002_alembic_version_rls`. Persistence begins only in `P2-02` after contract review.
+
+## First-package test scope
+
+- deterministic canonical serialization and hash;
+- same bytes produce the same raw identity; changed bytes produce a different identity;
+- credential/header fields cannot enter request identity, manifest or safe logs;
+- source policy and rule versions are mandatory;
+- invalid/expired rights deny eligibility;
+- published dataset versions are immutable;
+- quarantine retains artifact/capture lineage;
+- unverified session prevents `available_at`;
+- a future filing correction cannot alter an earlier PIT selection fixture;
+- `LATEST` or unpinned dataset input is rejected;
+- existing lint, formatting, strict mypy, pytest, build, repository guard and Foundation CI remain green.
+
+Migration upgrade/current/check and disposable-DB integration become mandatory in `P2-02`, not in the migration-free first package.
+
+## Acceptance levels
+
+| Level | Required evidence | Does not mean |
+|---|---|---|
+| `P2_FOUNDATION_READY` | P2-01 through P2-04: contracts, persistence, artifact capture, validation/quarantine, rights fail-closed | source coverage or Market Data PASS |
+| `P2_BOUNDED_INGEST_READY` | approved adapters reproducibly ingest bounded fixtures with lineage | bulk/history completeness |
+| `P2_PIT_DATASET_READY` | bounded market/financial observations publish with verified PIT eligibility | broad taxonomy/calendar/action approval |
+| `P2_RESEARCH_DATASET_READY` | an explicitly restricted manifest replays deterministically and can feed research scaffolding | `BACKTEST_GRADE`, PAPER or LIVE readiness |
+
+All levels require exact code/data/policy versions and Foundation CI. None promotes `MARKET_DATA_GATE`, `PAPER_READY`, or `LIVE_READY`.
+
+## Contract review verdict
+
+```text
+DATASET_MANIFEST_CONTRACT=PASS_CANDIDATE
+LINEAGE_CONTRACT=PASS_CANDIDATE
+RIGHTS_PROPAGATION_CONTRACT=PASS_CANDIDATE
+VALIDATION_QUARANTINE_CONTRACT=PASS_CANDIDATE
+PIT_CONTRACT=PASS_CANDIDATE
+```
+
+These are planning verdicts. Implementation and executable acceptance evidence do not yet exist.
