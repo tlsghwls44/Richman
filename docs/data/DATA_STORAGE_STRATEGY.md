@@ -1,6 +1,6 @@
 # Data Storage Strategy
 
-상태: PROPOSED_POLICY. `STORAGE_STRATEGY=PASS`는 아래 설계 검토에 한정한다. P2-02 PostgreSQL metadata persistence는 구현·수용되었지만 durable raw storage provisioning, source ingestion 또는 restore 시험은 수행하지 않았다. `LICENSE_REVIEW=CONDITIONAL`이므로 실제 공급 데이터 보관 승인이 아니다.
+상태: PROPOSED_POLICY. `STORAGE_STRATEGY=PASS`는 아래 설계 검토에 한정한다. P2-02 PostgreSQL metadata persistence는 구현·수용되었고, P2-03 temporary synthetic content-addressed capture implementation도 수용되었지만 durable raw storage provisioning, source ingestion 또는 restore 시험은 수행하지 않았다. `LICENSE_REVIEW=CONDITIONAL`이므로 실제 공급 데이터 보관 승인이 아니다.
 
 ## Layer boundaries
 
@@ -28,13 +28,14 @@ Parquet는 컬럼형 분석 파일 형식이라는 점에서 후보로 선정한
 
 ## Proposed layout and partitioning
 
-P2-03의 bounded physical layout은 content identity를 우선한다.
+P2-03의 bounded physical layout은 content identity를 우선한다. 이 temporary synthetic capture 구현의 수용 상태는 `P2_03_TEMPORARY_SYNTHETIC_CAPTURE=PASS`이며, 전체 storage strategy는 여전히 `PROPOSED_POLICY`이다.
 
 - Raw object: `objects/sha256/{sha256[0:2]}/{sha256}-{content_length}`.
+- P2-03 current boundary: `TEMPORARY`, `UNENCRYPTED`, `SYNTHETIC_ONLY`, `NON-DURABLE`.
 - Normalized: `normalized/{dataset}/{schema_version}/{batch_id}/year=YYYY/month=MM/venue=KRX/*.parquet`.
 - Research: `research/{dataset_id}/{dataset_version}/manifest.json`과 pinned object 목록.
 
-Source, resource, fetched date, capture ID, request identity, source revision 및 artifact format은 capture metadata이며 physical object identity나 경로 구성요소가 아니다. 같은 bytes는 source/date와 무관하게 하나의 physical object를 재사용하고, 반복 취득은 별도 capture event로 남긴다. P2-03의 `TemporaryLocalArtifactStore`는 pytest temporary directory의 synthetic fixture만을 위한 **TEMPORARY / UNENCRYPTED / SYNTHETIC-ONLY** 구현이다. licensed provider data 또는 durable local/production storage 승인이 아니다. 실제 공급 데이터 저장 전 encryption at rest, key management, backend identity, backup, retention/purge 및 processor/region 권리를 다시 승인해야 한다.
+Source, resource, fetched date, capture ID, request identity, source revision 및 artifact format은 capture metadata이며 physical object identity나 경로 구성요소가 아니다. 같은 bytes는 source/date와 무관하게 하나의 physical object를 재사용하고, 반복 취득은 별도 capture event로 남긴다. P2-03의 `TemporaryLocalArtifactStore`는 pytest temporary directory의 synthetic fixture만을 위한 **TEMPORARY / UNENCRYPTED / SYNTHETIC-ONLY** 구현이다. licensed provider data 또는 durable local/production storage 승인이 아니다. `DURABLE_RAW_STORAGE=NOT_APPROVED`, `LICENSED_PROVIDER_RAW_STORAGE=NOT_APPROVED`, `ENCRYPTION_AT_REST_IMPLEMENTATION=DEFERRED`이다. 실제 공급 데이터 저장 전 encryption at rest, key management, backend identity, backup, retention/purge 및 processor/region 권리를 다시 승인해야 한다.
 
 Daily cross-section은 월/venue 분할 후 security_id/date 정렬을 우선한다. symbol별 작은 파일을 무수히 만들지 않는다. partition 기준은 측정 후 조정하되 이전 manifest는 기존 object를 계속 가리킨다. 재무는 receipt 단위 raw, 정규화는 공개연도/분기 등 접근 패턴에 맞춰 후속 확정한다. 회사명/티커를 경로의 영구 identity로 쓰지 않는다.
 
