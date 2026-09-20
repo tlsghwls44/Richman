@@ -43,6 +43,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUN_STARTED_AT = datetime(2026, 9, 20, 1, 0, tzinfo=UTC)
 FETCHED_AT = datetime(2026, 9, 20, 1, 1, tzinfo=UTC)
 RIGHTS_AS_OF = datetime(2026, 9, 20, 1, 2, tzinfo=UTC)
+EXPIRED_OPERATION_TIME = datetime(2026, 9, 20, 1, 2, 30, tzinfo=UTC)
 PURPOSE = "synthetic_fixture_research"
 STORAGE = "temporary_local_synthetic"
 
@@ -64,6 +65,11 @@ def database_engine(monkeypatch: pytest.MonkeyPatch) -> Engine:
         yield engine
     finally:
         engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def trusted_capture_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("core.market_data.capture._utc_now", lambda: RIGHTS_AS_OF)
 
 
 def _request(source_key: str, *, date_value: str = "20260920") -> SanitizedRequestIdentity:
@@ -127,7 +133,6 @@ def _capture(
     request_set: tuple[SanitizedRequestIdentity, ...],
     payload: bytes = b"SYNTHETIC_CAPTURE_PAYLOAD",
     fetched_at: datetime = FETCHED_AT,
-    rights_as_of: datetime = RIGHTS_AS_OF,
     purpose: str = PURPOSE,
     storage: str = STORAGE,
     source_revision: str | None = None,
@@ -142,7 +147,6 @@ def _capture(
         request_set=request_set,
         payload=payload,
         fetched_at=fetched_at,
-        rights_as_of=rights_as_of,
         purpose=purpose,
         storage=storage,
         source_revision=source_revision,
@@ -252,6 +256,25 @@ def test_same_bytes_create_one_raw_row_two_distinct_captures(
         assert lineage.source_key == source_key
         assert lineage.policy_version
     assert len([path for path in tmp_path.rglob("*") if path.is_file()]) == 1
+
+
+@pytest.mark.integration
+def test_active_policy_uses_trusted_current_clock(database_engine: Engine, tmp_path) -> None:
+    source_key = f"synthetic.{uuid4().hex}"
+    request = _request(source_key)
+    request_set = (request,)
+    run_id = _insert_policy_and_run(database_engine, request_set=request_set)
+
+    result = _capture(
+        database_engine,
+        TemporaryLocalArtifactStore(tmp_path),
+        run_id=run_id,
+        capture_id=uuid4(),
+        request=request,
+        request_set=request_set,
+    )
+
+    assert result.capture_created is True
 
 
 @pytest.mark.integration
@@ -434,6 +457,41 @@ def test_rights_denial_has_zero_filesystem_and_database_side_effects(
 
 
 @pytest.mark.integration
+def test_expired_before_operation_rejects_historical_fetched_at(
+    database_engine: Engine, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("core.market_data.capture._utc_now", lambda: EXPIRED_OPERATION_TIME)
+    source_key = f"synthetic.{uuid4().hex}"
+    request = _request(source_key)
+    request_set = (request,)
+    historical_fetched_at = FETCHED_AT
+    run_id = _insert_policy_and_run(
+        database_engine,
+        request_set=request_set,
+        valid_until=historical_fetched_at + timedelta(seconds=30),
+    )
+    capture_id = uuid4()
+    payload = f"SYNTHETIC_EXPIRED_OPERATION_{capture_id.hex}".encode()
+    store = TemporaryLocalArtifactStore(tmp_path)
+
+    with pytest.raises(CaptureRightsDeniedError) as exc_info:
+        _capture(
+            database_engine,
+            store,
+            run_id=run_id,
+            capture_id=capture_id,
+            request=request,
+            request_set=request_set,
+            fetched_at=historical_fetched_at,
+            payload=payload,
+        )
+
+    assert exc_info.value.decision is RightsDecisionCode.EXPIRED
+    assert not list(tmp_path.rglob("*"))
+    assert _row_counts(database_engine, capture_id=capture_id, payload=payload) == (0, 0)
+
+
+@pytest.mark.integration
 def test_request_set_mismatch_and_nonmember_fail_before_storage(
     database_engine: Engine, tmp_path
 ) -> None:
@@ -467,6 +525,39 @@ def test_request_set_mismatch_and_nonmember_fail_before_storage(
             capture_id=uuid4(),
             request=current,
             request_set=(other,),
+            payload=payload,
+        )
+
+    assert not list(tmp_path.rglob("*"))
+    assert _row_counts(database_engine, capture_id=capture_id, payload=payload) == (0, 0)
+
+
+@pytest.mark.integration
+def test_mixed_source_request_set_rejected_before_storage(
+    database_engine: Engine, tmp_path
+) -> None:
+    source_a = f"synthetic.source_a.{uuid4().hex}"
+    source_b = f"synthetic.source_b.{uuid4().hex}"
+    current = _request(source_a, date_value="20260920")
+    other_source = _request(source_b, date_value="20260921")
+    request_set = (current, other_source)
+    run_id = _insert_policy_and_run(
+        database_engine,
+        request_set=request_set,
+        stored_request_set_sha256=request_set_sha256(request_set),
+    )
+    capture_id = uuid4()
+    payload = f"SYNTHETIC_MIXED_SOURCE_{capture_id.hex}".encode()
+    store = TemporaryLocalArtifactStore(tmp_path)
+
+    with pytest.raises(CaptureLineageError, match="every request"):
+        _capture(
+            database_engine,
+            store,
+            run_id=run_id,
+            capture_id=capture_id,
+            request=current,
+            request_set=request_set,
             payload=payload,
         )
 
@@ -512,14 +603,17 @@ def test_source_revision_none_and_format_are_metadata_only(
 
 
 @pytest.mark.integration
-def test_aware_rights_and_capture_chronology_fail_closed(database_engine: Engine, tmp_path) -> None:
+def test_aware_rights_and_capture_chronology_fail_closed(
+    database_engine: Engine, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source_key = f"synthetic.{uuid4().hex}"
     request = _request(source_key)
     request_set = (request,)
     run_id = _insert_policy_and_run(database_engine, request_set=request_set)
     store = TemporaryLocalArtifactStore(tmp_path)
 
-    with pytest.raises(ValueError, match="rights_as_of"):
+    monkeypatch.setattr("core.market_data.capture._utc_now", lambda: datetime(2026, 9, 20, 1, 2))
+    with pytest.raises(ValueError, match="rights_checked_at"):
         _capture(
             database_engine,
             store,
@@ -527,9 +621,13 @@ def test_aware_rights_and_capture_chronology_fail_closed(database_engine: Engine
             capture_id=uuid4(),
             request=request,
             request_set=request_set,
-            rights_as_of=datetime(2026, 9, 20, 1, 2),
         )
-    with pytest.raises(CaptureLineageError, match="must not precede fetched_at"):
+
+    monkeypatch.setattr(
+        "core.market_data.capture._utc_now",
+        lambda: FETCHED_AT - timedelta(seconds=1),
+    )
+    with pytest.raises(CaptureLineageError, match="rights_checked_at must not precede fetched_at"):
         _capture(
             database_engine,
             store,
@@ -537,14 +635,13 @@ def test_aware_rights_and_capture_chronology_fail_closed(database_engine: Engine
             capture_id=uuid4(),
             request=request,
             request_set=request_set,
-            rights_as_of=FETCHED_AT - timedelta(seconds=1),
         )
     assert not list(tmp_path.rglob("*"))
 
 
 def test_capture_interface_has_no_secret_bearing_escape_hatches() -> None:
     parameters = python_inspect.signature(capture_raw_artifact).parameters
-    assert {"headers", "cookies", "raw_url", "metadata"}.isdisjoint(parameters)
+    assert {"headers", "cookies", "raw_url", "metadata", "rights_as_of"}.isdisjoint(parameters)
     with pytest.raises(ValidationError):
         RequestParameter(name="api_key", value="TEST_ONLY_REJECTED_VALUE")
     with pytest.raises(TypeError):
@@ -557,7 +654,6 @@ def test_capture_interface_has_no_secret_bearing_escape_hatches() -> None:
             request_set=(),
             payload=b"SYNTHETIC",
             fetched_at=FETCHED_AT,
-            rights_as_of=RIGHTS_AS_OF,
             purpose=PURPOSE,
             storage=STORAGE,
             source_revision=None,

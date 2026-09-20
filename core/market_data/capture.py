@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -73,6 +73,12 @@ def request_set_sha256(requests: Sequence[SanitizedRequestIdentity]) -> str:
     return canonical_sha256(request_hashes)
 
 
+def _utc_now() -> datetime:
+    """Return the trusted operation clock used for storage-right evaluation."""
+
+    return datetime.now(UTC)
+
+
 def capture_raw_artifact(
     *,
     engine: Engine,
@@ -83,7 +89,6 @@ def capture_raw_artifact(
     request_set: Sequence[SanitizedRequestIdentity],
     payload: bytes,
     fetched_at: datetime,
-    rights_as_of: datetime,
     purpose: str,
     storage: str,
     source_revision: str | None,
@@ -104,9 +109,10 @@ def capture_raw_artifact(
     if not isinstance(request, SanitizedRequestIdentity):
         raise TypeError("request must be a SanitizedRequestIdentity")
     _require_aware(fetched_at, field_name="fetched_at")
-    _require_aware(rights_as_of, field_name="rights_as_of")
-    if rights_as_of < fetched_at:
-        raise CaptureLineageError("rights_as_of must not precede fetched_at")
+    rights_checked_at = _utc_now()
+    _require_aware(rights_checked_at, field_name="rights_checked_at")
+    if rights_checked_at < fetched_at:
+        raise CaptureLineageError("rights_checked_at must not precede fetched_at")
 
     requests = tuple(request_set)
     computed_request_set_sha256 = request_set_sha256(requests)
@@ -117,6 +123,10 @@ def capture_raw_artifact(
 
     with engine.begin() as connection:
         run, policy = _load_run_and_policy(connection, run_id)
+        if any(item.resource.source_key != run.policy.source_key for item in requests):
+            raise CaptureLineageError(
+                "every request in the request set must match ingestion run source"
+            )
         if request.resource.source_key != run.policy.source_key:
             raise CaptureLineageError("request source does not match ingestion run source")
         if computed_request_set_sha256 != run.request_set_sha256:
@@ -126,7 +136,7 @@ def capture_raw_artifact(
 
         decision = evaluate_rights(
             policy,
-            as_of=rights_as_of,
+            as_of=rights_checked_at,
             purpose=purpose,
             storage=storage,
         )
