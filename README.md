@@ -2,7 +2,7 @@
 
 Personal Autonomous Quant Trading Platform — 한국 주식 Quant Platform의 안전한 개발 기반.
 
-현재: Phase 0 CONDITIONAL_PASS 기준선 확정, Phase 1 Foundation 구현. 실제 검증 결과와 외부 연결 상태는 [Phase 1 Acceptance](docs/phase1/ACCEPTANCE.md)에 기록한다.
+현재: Phase 1 Foundation은 수용되었고, Phase 2는 `CONDITIONAL_READY`로 계획되었다. 허용 범위는 비운영 bounded Market Data foundation이며 실제 구현은 아직 시작하지 않았다. `MARKET_DATA_GATE=NO_GO`, PAPER/LIVE disabled 상태를 유지한다. 상세 범위와 수용 기준은 [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md)과 [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md)에 기록한다.
 
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
@@ -124,13 +124,14 @@ uv pip compile pyproject.toml --extra dev --universal --python-version 3.12 --ge
 | tests/, tools/ | 관련 테스트·서버 smoke·tracked-secret guard |
 | .github/workflows/ci.yml | 실제 Backend/Frontend quality gates |
 | docs/phase0/, docs/decisions/, docs/phase1/ | 설계·승인 결정·수용 기록 |
+| docs/phase2/ | Bounded Market Data 구현 계획·수용 계약 |
 
 GitHub Actions는 read-only token, 고정 action SHA, PR Secret 미사용으로 검증한다. 로컬 테스트와 CI 결과는 구분하며, branch protection은 실제 저장소 설정과 별도다. CI 자체는 배포하거나 주문을 활성화하지 않는다.
 
 Vercel Preview 프로젝트 연결과 Supabase 비운영 연결은 [외부 설정](docs/phase1/EXTERNAL_SETUP.md)에 정리했다. 아직 Trading Worker 위치의 빈 폴더는 만들지 않는다.
 
-## Next Gate
+## Next Work
 
-다음은 DATA SOURCE DEEP AUDIT / MARKET DATA GATE다. 과거 Universe·폐지·기업행위·calendar·PIT/정정·라이선스·보관 정책을 확인한 후 Phase 2를 별도 승인한다. Factor 구현으로 바로 이동하지 않는다.
+다음 작업은 사용자 승인 후 `P2-01_DATASET_MANIFEST_AND_INGESTION_LINEAGE_CONTRACTS`를 구현하는 것이다. 이는 pure contract/hash/serialization과 fail-closed 단위시험만 포함하며, DB migration·source adapter·API 호출·Factor/Strategy·PAPER/LIVE는 포함하지 않는다. 이후 Work Package도 각각 별도 review를 거친다.
 
 [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md) · [ADR Index](docs/decisions/README.md)
