@@ -8,8 +8,18 @@ from sqlalchemy import inspect
 
 from core.config import Settings
 from core.database import create_database_engine, create_session_factory
+from core.market_data.persistence import MARKET_DATA_SCHEMA
 
 ROOT = Path(__file__).resolve().parents[1]
+EXPECTED_MARKET_DATA_TABLES = {
+    "artifact_captures",
+    "data_source_policy_versions",
+    "dataset_version_captures",
+    "dataset_versions",
+    "ingestion_runs",
+    "raw_artifacts",
+    "validation_findings",
+}
 
 
 @pytest.mark.integration
@@ -31,10 +41,16 @@ def test_postgres_connection_session_and_migration(
         command.current(config)
         with engine.connect() as connection:
             assert (
-                connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar_one()
-                == "0002_alembic_version_rls"
+                connection.exec_driver_sql(
+                    "SELECT version_num FROM public.alembic_version"
+                ).scalar_one()
+                == "0003_market_data_metadata"
             )
-            assert inspect(connection).get_table_names() == ["alembic_version"]
+            inspector = inspect(connection)
+            assert "alembic_version" in inspector.get_table_names(schema="public")
+            assert set(inspector.get_table_names(schema=MARKET_DATA_SCHEMA)) == (
+                EXPECTED_MARKET_DATA_TABLES
+            )
             assert (
                 connection.exec_driver_sql(
                     """
@@ -53,6 +69,23 @@ def test_postgres_connection_session_and_migration(
                     FROM pg_policies
                     WHERE schemaname = 'public' AND tablename = 'alembic_version'
                     """
+                ).scalar_one()
+                == 0
+            )
+            rls_rows = connection.exec_driver_sql(
+                """
+                SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+                FROM pg_class AS c
+                JOIN pg_namespace AS n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'market_data' AND c.relkind = 'r'
+                ORDER BY c.relname
+                """
+            ).all()
+            assert {row[0] for row in rls_rows} == EXPECTED_MARKET_DATA_TABLES
+            assert all(row[1] is True and row[2] is False for row in rls_rows)
+            assert (
+                connection.exec_driver_sql(
+                    "SELECT count(*) FROM pg_policies WHERE schemaname = 'market_data'"
                 ).scalar_one()
                 == 0
             )

@@ -1,12 +1,34 @@
 """One migration path; no credentials in alembic.ini or generated SQL."""
 
 from alembic import context
-from sqlalchemy import MetaData
 
 from core.config import AppEnvironment, load_settings
 from core.database import create_database_engine
+from core.market_data.persistence import MARKET_DATA_SCHEMA, market_data_metadata
 
-target_metadata = MetaData()
+target_metadata = market_data_metadata
+
+
+def include_name(
+    name: str | None,
+    type_: str,
+    parent_names: dict[str, str | None],
+) -> bool:
+    """Restrict schema reflection to Richman-owned Market Data objects."""
+
+    if type_ == "schema":
+        return name == MARKET_DATA_SCHEMA
+    if type_ == "table":
+        return parent_names.get("schema_name") == MARKET_DATA_SCHEMA
+    return True
+
+
+CONFIGURE_OPTIONS = {
+    "target_metadata": target_metadata,
+    "include_schemas": True,
+    "include_name": include_name,
+    "version_table_schema": "public",
+}
 
 
 def run_migrations() -> None:
@@ -16,8 +38,8 @@ def run_migrations() -> None:
     if context.is_offline_mode():
         context.configure(
             dialect_name="postgresql",
-            target_metadata=target_metadata,
             literal_binds=True,
+            **CONFIGURE_OPTIONS,
         )
         with context.begin_transaction():
             context.run_migrations()
@@ -28,7 +50,7 @@ def run_migrations() -> None:
         raise RuntimeError("Set DATABASE_URL for an explicitly approved non-production database")
     try:
         with engine.connect() as connection:
-            context.configure(connection=connection, target_metadata=target_metadata)
+            context.configure(connection=connection, **CONFIGURE_OPTIONS)
             with context.begin_transaction():
                 context.run_migrations()
     finally:
