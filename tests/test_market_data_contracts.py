@@ -288,6 +288,40 @@ def test_request_parameter_order_and_duplicates_normalize_hash() -> None:
     assert canonical_sha256(left) == canonical_sha256(right)
 
 
+def test_request_identity_preserves_distinct_legal_parameter_names() -> None:
+    parameters = tuple(
+        RequestParameter(name=name, value="same")
+        for name in ("foo-bar", "foo_bar", "foo.bar", "foo bar")
+    )
+    request = SanitizedRequestIdentity(
+        resource=make_resource(), operation="identity.test", parameters=parameters
+    )
+    assert tuple(parameter.name for parameter in request.parameters) == tuple(
+        sorted(parameter.name for parameter in parameters)
+    )
+    assert len(request.parameters) == 4
+    assert len({canonical_sha256(parameter) for parameter in request.parameters}) == 4
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "krx_api_key",
+        "provider-client-secret",
+        "my.auth.key",
+        "broker_account_no",
+    ],
+)
+def test_request_prefixed_credential_suffixes_rejected(name: str) -> None:
+    with pytest.raises(ValidationError):
+        RequestParameter(name=name, value="TEST_ONLY_REJECTED_VALUE")
+
+
+def test_request_benign_pagination_token_boundary_accepted() -> None:
+    parameter = RequestParameter(name="pagination_token", value="page-2")
+    assert parameter.name == "pagination_token"
+
+
 def test_rights_active_policy_is_eligible() -> None:
     assert (
         evaluate_rights(make_rights_policy(), as_of=NOW, purpose="research", storage="memory")
@@ -382,6 +416,20 @@ def test_manifest_hash_is_deterministic_and_external() -> None:
     manifest = make_manifest()
     assert manifest_sha256(manifest) == manifest_sha256(manifest)
     assert "manifest_sha256" not in type(manifest).model_fields
+
+
+@pytest.mark.parametrize("tag", ["$uuid", "$datetime", "$future_tag"])
+def test_canonical_reserved_tag_namespace_rejected(tag: str) -> None:
+    with pytest.raises(ValueError, match="reserved"):
+        canonical_json_bytes({tag: "TEST_ONLY_TAG_VALUE"})
+
+
+def test_canonical_uuid_tag_cannot_be_reproduced_by_mapping() -> None:
+    uuid_value = UUID("00000000-0000-0000-0000-000000000004")
+    typed_bytes = canonical_json_bytes(uuid_value)
+    assert typed_bytes == b'{"$uuid":"00000000-0000-0000-0000-000000000004"}'
+    with pytest.raises(ValueError, match="reserved"):
+        canonical_json_bytes({"$uuid": str(uuid_value)})
 
 
 def test_manifest_backtest_grade_rejected() -> None:

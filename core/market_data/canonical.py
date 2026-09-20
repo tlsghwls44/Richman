@@ -69,6 +69,8 @@ def _canonicalize(value: object) -> CanonicalValue:
             if not isinstance(key, str):
                 raise TypeError("canonical mapping keys must be strings")
             normalized_key = unicodedata.normalize("NFC", key)
+            if normalized_key.startswith("$"):
+                raise ValueError("mapping keys beginning with '$' are reserved")
             if normalized_key in normalized:
                 raise ValueError("mapping keys collide after Unicode NFC normalization")
             normalized[normalized_key] = _canonicalize(nested_value)

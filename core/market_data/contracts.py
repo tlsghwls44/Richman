@@ -58,6 +58,24 @@ _FORBIDDEN_REQUEST_KEYS = frozenset(
         "xauthorization",
     }
 )
+_FORBIDDEN_CREDENTIAL_SUFFIXES = frozenset(
+    {
+        "apikey",
+        "authkey",
+        "servicekey",
+        "accesskey",
+        "secretkey",
+        "clientsecret",
+        "accesstoken",
+        "refreshtoken",
+        "password",
+        "passwd",
+        "accountid",
+        "accountno",
+        "accountnumber",
+        "cano",
+    }
+)
 _MUTABLE_DATASET_ALIASES = frozenset({"latest", "current", "head", "default"})
 
 
@@ -146,6 +164,14 @@ def _normalize_request_key(value: str) -> str:
     return _REQUEST_KEY_SEPARATOR_RE.sub("", normalized)
 
 
+def _is_forbidden_request_key(value: str) -> bool:
+    security_key = _normalize_request_key(value)
+    return security_key in _FORBIDDEN_REQUEST_KEYS or any(
+        security_key != suffix and security_key.endswith(suffix)
+        for suffix in _FORBIDDEN_CREDENTIAL_SUFFIXES
+    )
+
+
 def _validate_sha256(value: str, *, field_name: str) -> str:
     if not _SHA256_RE.fullmatch(value):
         raise ValueError(f"{field_name} must be a lowercase SHA-256 hex digest")
@@ -226,7 +252,7 @@ class RequestParameter(ContractModel):
     @classmethod
     def validate_name(cls, value: str) -> str:
         normalized = _normalize_text(value, field_name="name")
-        if _normalize_request_key(normalized) in _FORBIDDEN_REQUEST_KEYS:
+        if _is_forbidden_request_key(normalized):
             raise ValueError("secret-bearing request parameter names are forbidden")
         return normalized
 
@@ -259,7 +285,7 @@ class SanitizedRequestIdentity(ContractModel):
     ) -> tuple[RequestParameter, ...]:
         unique: dict[tuple[str, str], RequestParameter] = {}
         for parameter in values:
-            key = (_normalize_request_key(parameter.name), parameter.value)
+            key = (parameter.name, parameter.value)
             unique[key] = parameter
         return tuple(unique[key] for key in sorted(unique))
 
