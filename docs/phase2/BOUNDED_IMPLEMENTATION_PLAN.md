@@ -1,8 +1,8 @@
 # Phase 2 Bounded Market Data Implementation Plan
 
-Status: P2_01_ACCEPTED / FOUNDATION_NOT_READY  
+Status: P2_02_ACCEPTED / FOUNDATION_NOT_READY  
 Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`  
-Current SoT: `main@7191a51fd2d69af8f617bccebcb33eb106a4a9c5`  
+Current SoT: `main@bab7c3e72a4106b82061b2bfdea8949141527f25`  
 Scope: non-production bounded Market Data foundation only
 
 ## Entry decision
@@ -13,12 +13,13 @@ PHASE_2_BLOCKERS=NONE_FOR_BOUNDED_IMPLEMENTATION;BROAD_MARKET_BACKTEST_AND_PRODU
 MARKET_DATA_GATE=NO_GO
 PHASE_2_IMPLEMENTATION=STARTED_BOUNDED
 P2_01_IMPLEMENTATION=PASS
+P2_02_METADATA_PERSISTENCE=PASS
 P2_FOUNDATION_READY=NOT_YET
 ```
 
 `MARKET_DATA_GATE` and `PHASE_2_ENTRY` answer different questions. The former remains the broad data, backtest, and production approval Gate. The latter permits implementation of a restricted safety and data foundation that cannot silently represent incomplete evidence as market-complete research.
 
-The repository contains the Phase 1 Foundation plus the accepted P2-01 Market Data pure contract package: frozen typed contracts, deterministic canonicalization/hashing, rights evaluation, lineage vocabulary and pinned-manifest references. P2-01 remains storage-independent, migration-free and network-free. Source adapters, persistence, loaders, factors, strategies, workers, broker clients, PAPER execution and LIVE execution remain unimplemented.
+The repository contains the Phase 1 Foundation, the accepted P2-01 Market Data pure contract package, and the accepted P2-02 metadata persistence package. P2-01 remains storage-independent, migration-free and network-free; P2-02 adds only the private `market_data` metadata schema and Alembic lineage persistence. Source adapters, raw artifact storage, validation execution, loaders, factors, strategies, workers, broker clients, PAPER execution and LIVE execution remain unimplemented.
 
 ## Primary objective
 
@@ -162,7 +163,7 @@ A ResearchRun pins the exact dataset manifest SHA/version together with calendar
 UNPINNED_LATEST_DATASET -> PROHIBITED
 ```
 
-## Minimal metadata model for a later package
+## Historical minimal metadata model
 
 No database migration is part of the first implementation package. After pure contracts are accepted, a dedicated migration package may introduce only:
 
@@ -218,7 +219,7 @@ tests/test_market_data_contracts.py
 
 No dependency, `pyproject.toml` or lockfile change was required; Python standard library and existing Pydantic were sufficient, and the existing `core` wheel package configuration included the new package.
 
-P2-01 DB scope: none. The migration head remains `0002_alembic_version_rls`. Persistence begins only in `P2-02` after a separate read-only implementation audit.
+P2-01 DB scope: none. P2-02 now owns the accepted metadata persistence layer; the migration head is `0003_market_data_metadata` after PR #23 and the richman-dev non-production acceptance.
 
 ## P2-01 accepted evidence
 
@@ -233,9 +234,26 @@ FOUNDATION_CI=PASS (Run 52)
 PYTEST=PASS_108_TESTS
 ```
 
-PR #21 was merged at `7191a51fd2d69af8f617bccebcb33eb106a4a9c5`. The accepted slice is migration-free and network-free; it does not include source ingestion, PIT selection, a validation/quarantine framework, or any production data adapter. `P2_FOUNDATION_READY=NOT_YET` because P2-02 through P2-04 remain not started.
+PR #21 was merged at `7191a51fd2d69af8f617bccebcb33eb106a4a9c5`. The accepted slice is migration-free and network-free; it does not include source ingestion, PIT selection, a validation/quarantine framework, or any production data adapter. `P2_FOUNDATION_READY=NOT_YET` because P2-03 and P2-04 remain not started.
 
-The next candidate is `P2-02_METADATA_PERSISTENCE`, subject first to `P2_02_READ_ONLY_IMPLEMENTATION_AUDIT`. No implementation approval is implied by this closeout.
+The P2-02 read-only implementation audit and bounded implementation were completed in PR #23; current next work is `P2_03_READ_ONLY_IMPLEMENTATION_AUDIT`. No P2-03 implementation approval is implied.
+
+## P2-02 metadata persistence acceptance closeout
+
+```text
+P2_02_METADATA_PERSISTENCE=PASS
+PR #23=MERGED
+MERGE_SHA=bab7c3e72a4106b82061b2bfdea8949141527f25
+FOUNDATION_CI=PASS (Run 57)
+PYTEST=PASS_111_TESTS
+ALEMBIC_BEFORE=0002_alembic_version_rls
+ALEMBIC_AFTER=0003_market_data_metadata
+ALEMBIC_CHECK=PASS
+SUPABASE_NONPROD=PASS
+P2_FOUNDATION_READY=NOT_YET
+```
+
+PR #23 adds the private `market_data` schema and exactly seven metadata tables through Alembic revision `0003_market_data_metadata`. The accepted non-production state has seven RLS-enabled tables, no policies, no client schema usage, unchanged `public.alembic_version` hardening, and zero application/source rows. This closeout does not start P2-03; the next engineering step is `P2_03_READ_ONLY_IMPLEMENTATION_AUDIT`.
 
 ## Historical first-package test scope
 

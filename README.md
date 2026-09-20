@@ -132,6 +132,6 @@ Vercel Preview 프로젝트 연결과 Supabase 비운영 연결은 [외부 설�
 
 ## Next Work
 
-P2-01은 pure contract/hash/serialization과 fail-closed 단위시험을 포함하는 bounded slice로 구현·수용되었다. `PHASE_2_IMPLEMENTATION=STARTED_BOUNDED` 상태이며 P2_FOUNDATION_READY는 아직 달성되지 않았다. 다음 engineering step은 사용자 승인 후 `P2-02_METADATA_PERSISTENCE` read-only implementation audit이다. P2-02 구현은 아직 시작하지 않았고, 이후 Work Package도 각각 별도 review를 거친다. DB migration·source adapter·API 호출·Factor/Strategy·PAPER/LIVE는 현재 포함하지 않는다.
+P2-01은 pure contract/hash/serialization과 fail-closed 단위시험을 포함하는 bounded slice로 구현·수용되었다. P2-02 metadata persistence도 PR #23으로 구현·수용되었고, `richman-dev` non-production에는 Alembic `0003_market_data_metadata`가 적용되었다. `PHASE_2_IMPLEMENTATION=STARTED_BOUNDED` 상태이며 P2_FOUNDATION_READY는 아직 달성되지 않았다. P2-03과 P2-04가 남아 있으므로 다음 engineering step은 사용자 승인 후 `P2_03_READ_ONLY_IMPLEMENTATION_AUDIT`이다. DB migration·source adapter·API 호출·Factor/Strategy·PAPER/LIVE는 현재 포함하지 않는다.
 
 [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md) · [ADR Index](docs/decisions/README.md)
