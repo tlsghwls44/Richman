@@ -1,6 +1,6 @@
 # Project Roadmap
 
-기준일: 2026-09-12 · 상태: Phase 0 handoff / Phase 1 승인 대기
+기준일: 2026-09-20 · 상태: Phase 1 수용 / Phase 2 bounded implementation 시작 (P2-01 accepted)
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -52,11 +52,13 @@ Factor/Ranking/Full Backtest, KIS 주문, 자동매매, 최적화, AI agent, adv
 PHASE_2_ENTRY=CONDITIONAL_READY
 PHASE_2_BLOCKERS=NONE_FOR_BOUNDED_IMPLEMENTATION;BROAD_MARKET_BACKTEST_AND_PRODUCTION_DATA_APPROVAL_REMAIN_BLOCKED
 MARKET_DATA_GATE=NO_GO
-PHASE_2_IMPLEMENTATION=NOT_STARTED
+PHASE_2_IMPLEMENTATION=STARTED_BOUNDED
+P2_01_IMPLEMENTATION=PASS
+P2_FOUNDATION_READY=NOT_YET
 ```
 
 Phase 0/1 이력은 유지한다. 이 재정립은 비운영 Research를 위한 bounded ingestion, deterministic normalization, immutable lineage, validation/quarantine, PIT-safe selection과 pinned dataset manifest 구현만 허용한다. Factor/Ranking/Portfolio, broad performance claim, PAPER/LIVE와 production data 승인은 포함하지 않는다.
 
 Historical KRX exceptional-session completeness는 Class B guardrail이다. Verified session/open manifest 밖의 날짜는 fail closed하고, 범위 확대·contiguous full-history·PAPER/LIVE 전에 다시 연다.
 
-상세 범위와 수용 기준은 [Phase 2 Bounded Plan](../phase2/BOUNDED_IMPLEMENTATION_PLAN.md)과 [Phase 2 Acceptance](../phase2/ACCEPTANCE.md)를 따른다. 다음 작업 후보는 `P2-01_DATASET_MANIFEST_AND_INGESTION_LINEAGE_CONTRACTS`이며 사용자 승인 전에는 시작하지 않는다.
+상세 범위와 수용 기준은 [Phase 2 Bounded Plan](../phase2/BOUNDED_IMPLEMENTATION_PLAN.md)과 [Phase 2 Acceptance](../phase2/ACCEPTANCE.md)를 따른다. P2-01 manifest/lineage contracts는 PR #21로 구현·수용되었다. 다음 작업 후보는 `P2-02_METADATA_PERSISTENCE`이며, 먼저 `P2_02_READ_ONLY_IMPLEMENTATION_AUDIT`를 거친다. P2-02 구현은 시작하지 않았고 자동으로 승인되지 않는다.

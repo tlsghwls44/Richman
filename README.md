@@ -2,7 +2,7 @@
 
 Personal Autonomous Quant Trading Platform — 한국 주식 Quant Platform의 안전한 개발 기반.
 
-현재: Phase 1 Foundation은 수용되었고, Phase 2는 `CONDITIONAL_READY`로 계획되었다. 허용 범위는 비운영 bounded Market Data foundation이며 실제 구현은 아직 시작하지 않았다. `MARKET_DATA_GATE=NO_GO`, PAPER/LIVE disabled 상태를 유지한다. 상세 범위와 수용 기준은 [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md)과 [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md)에 기록한다.
+현재: Phase 1 Foundation은 수용되었고, Phase 2 bounded implementation이 시작되었다. `P2_01_IMPLEMENTATION=PASS`로 P2-01 manifest/lineage contracts가 구현·수용되었지만 `P2_FOUNDATION_READY=NOT_YET`이다. 허용 범위는 비운영 bounded Market Data foundation이며 `MARKET_DATA_GATE=NO_GO`, PAPER/LIVE disabled 상태를 유지한다. 상세 범위와 수용 기준은 [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md)과 [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md)에 기록한다.
 
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
@@ -132,6 +132,6 @@ Vercel Preview 프로젝트 연결과 Supabase 비운영 연결은 [외부 설�
 
 ## Next Work
 
-다음 작업은 사용자 승인 후 `P2-01_DATASET_MANIFEST_AND_INGESTION_LINEAGE_CONTRACTS`를 구현하는 것이다. 이는 pure contract/hash/serialization과 fail-closed 단위시험만 포함하며, DB migration·source adapter·API 호출·Factor/Strategy·PAPER/LIVE는 포함하지 않는다. 이후 Work Package도 각각 별도 review를 거친다.
+P2-01은 pure contract/hash/serialization과 fail-closed 단위시험을 포함하는 bounded slice로 구현·수용되었다. `PHASE_2_IMPLEMENTATION=STARTED_BOUNDED` 상태이며 P2_FOUNDATION_READY는 아직 달성되지 않았다. 다음 engineering step은 사용자 승인 후 `P2-02_METADATA_PERSISTENCE` read-only implementation audit이다. P2-02 구현은 아직 시작하지 않았고, 이후 Work Package도 각각 별도 review를 거친다. DB migration·source adapter·API 호출·Factor/Strategy·PAPER/LIVE는 현재 포함하지 않는다.
 
 [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md) · [ADR Index](docs/decisions/README.md)

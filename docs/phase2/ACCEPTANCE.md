@@ -1,9 +1,10 @@
 # Phase 2 Bounded Market Data Acceptance
 
-Status: CONTRACT_DEFINED / IMPLEMENTATION_NOT_STARTED  
-Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`
+Status: P2_01_ACCEPTED / FOUNDATION_NOT_READY  
+Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`  
+Current SoT: `main@7191a51fd2d69af8f617bccebcb33eb106a4a9c5`
 
-This document defines acceptance for the bounded Phase 2 Market Data implementation. It records no implementation PASS and does not promote the global Market Data Gate.
+This document defines acceptance for the bounded Phase 2 Market Data implementation. P2-01 implementation is accepted, but P2_FOUNDATION_READY is not yet achieved and the global Market Data Gate is not promoted.
 
 ## Entry and global safety
 
@@ -19,7 +20,9 @@ RESTATEMENT_CONTROL=CONDITIONAL_PASS
 PERIOD_ALIGNMENT=CONDITIONAL_PASS
 WITHDRAWAL_CHAIN=NOT_PROVEN
 WITHDRAWAL_EVIDENCE_DEBT=OPEN
-PHASE_2_IMPLEMENTATION=NOT_STARTED
+PHASE_2_IMPLEMENTATION=STARTED_BOUNDED
+P2_01_IMPLEMENTATION=PASS
+P2_FOUNDATION_READY=NOT_YET
 ```
 
 Conditional entry permits safety/data-foundation implementation only. It does not approve market-complete datasets, empirical strategy performance, PAPER, LIVE or production use.
@@ -38,7 +41,7 @@ Required:
 - versioned validation findings and preserved quarantine evidence;
 - synthetic tests, disposable PostgreSQL integration and Foundation CI green.
 
-Current status: `NOT_STARTED`.
+Current status: `NOT_YET`. P2-01 is accepted; P2-02 through P2-04 remain required before foundation readiness.
 
 ### P2_BOUNDED_INGEST_READY
 
@@ -105,25 +108,30 @@ Deferral is accepted only while unsupported dates fail closed, excluded dates an
 
 | Work package | Status | Required approval evidence |
 |---|---|---|
-| P2-00 bounded plan | `PROPOSED_IN_THIS_PR` | docs-only review and merge approval |
-| P2-01 manifest/lineage contracts | `NOT_STARTED` | unit/type/build/secret-guard CI |
-| P2-02 metadata persistence | `NOT_STARTED` | Alembic + disposable PostgreSQL integrity |
+| P2-00 bounded plan | `PASS` | docs-only planning PR accepted |
+| P2-01 manifest/lineage contracts | `PASS` | PR #21 merged; Foundation CI Run 52; 108 tests; migration-free; network-free |
+| P2-02 metadata persistence | `NOT_STARTED` | read-only implementation audit, then Alembic + disposable PostgreSQL integrity |
 | P2-03 raw artifact capture | `NOT_STARTED` | immutability, dedupe, rights and secret exclusion |
 | P2-04 validation/quarantine | `NOT_STARTED` | versioned findings and preserved lineage |
-| P2-05/P2-06 bounded KRX path | `NOT_STARTED` | separate API/fixture approval and market restrictions |
-| P2-07/P2-08 bounded OpenDART PIT path | `NOT_STARTED` | separate API/fixture approval and financial restrictions |
+| P2-05 KRX bounded adapter | `NOT_STARTED` | separate API/fixture approval and market restrictions |
+| P2-06 KRX normalization/session manifest | `NOT_STARTED` | separate bounded normalization and session evidence |
+| P2-07 OpenDART provenance | `NOT_STARTED` | separate receipt/content lineage approval |
+| P2-08 financial PIT | `NOT_STARTED` | separate CFS/KRW/PIT acceptance |
 | P2-09 publication/replay | `NOT_STARTED` | manifest immutability and deterministic replay |
 | P2-10 research fixture acceptance | `NOT_STARTED` | bounded grade and known-gap reporting |
 
-## First implementation approval boundary
-
-The recommended next work is only:
+## P2-01 acceptance closeout
 
 ```text
-FIRST_IMPLEMENTATION_WORK_PACKAGE=P2-01_DATASET_MANIFEST_AND_INGESTION_LINEAGE_CONTRACTS
+P2_01_IMPLEMENTATION=PASS
+P2_01_DATASET_MANIFEST_CONTRACT=PASS
+P2_01_LINEAGE_CONTRACT=PASS
+P2_01_RIGHTS_CONTRACT=PASS
+P2_01_VALIDATION_QUARANTINE_STRUCTURAL_CONTRACT=PASS
+P2_01_PIT_FOUNDATION_CONTRACT=PASS
 ```
 
-It may add pure Python contracts and tests. It may not add a migration, network client, source API call, object-storage provider, Parquet/DuckDB dependency, raw external payload, factor, strategy, worker, broker or trading capability.
+PR #21 was merged at `7191a51fd2d69af8f617bccebcb33eb106a4a9c5`. Foundation CI Run 52 passed with 108 tests. The accepted P2-01 slice is migration-free and network-free and contains no source ingestion or external payload.
 
-Starting P2-01 still requires explicit user approval after this planning PR is reviewed. No later work package starts automatically.
+P2-01 does not establish `P2_FOUNDATION_READY`; P2-02, P2-03 and P2-04 remain `NOT_STARTED`. The next engineering step is `P2_02_READ_ONLY_IMPLEMENTATION_AUDIT`, not P2-02 implementation. No later work package starts automatically.
 
