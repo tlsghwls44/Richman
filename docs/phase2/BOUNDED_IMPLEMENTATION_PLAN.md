@@ -1,7 +1,9 @@
 # Phase 2 Bounded Market Data Implementation Plan
 
-Status: PLANNING_APPROVED_FOR_REVIEW / IMPLEMENTATION_NOT_STARTED  
-Baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`  
+Status: P2_01_ACCEPTED / FOUNDATION_NOT_READY  
+Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`  
+Current SoT: `main@7191a51fd2d69af8f617bccebcb33eb106a4a9c5`  
+Scope: non-production bounded Market Data foundation only
 Scope: non-production bounded Market Data foundation only
 
 ## Entry decision
@@ -10,12 +12,14 @@ Scope: non-production bounded Market Data foundation only
 PHASE_2_ENTRY=CONDITIONAL_READY
 PHASE_2_BLOCKERS=NONE_FOR_BOUNDED_IMPLEMENTATION;BROAD_MARKET_BACKTEST_AND_PRODUCTION_DATA_APPROVAL_REMAIN_BLOCKED
 MARKET_DATA_GATE=NO_GO
-PHASE_2_IMPLEMENTATION=NOT_STARTED
+PHASE_2_IMPLEMENTATION=STARTED_BOUNDED
+P2_01_IMPLEMENTATION=PASS
+P2_FOUNDATION_READY=NOT_YET
 ```
 
 `MARKET_DATA_GATE` and `PHASE_2_ENTRY` answer different questions. The former remains the broad data, backtest, and production approval Gate. The latter permits implementation of a restricted safety and data foundation that cannot silently represent incomplete evidence as market-complete research.
 
-The current code is still the Phase 1 Foundation: typed safe configuration, PostgreSQL connectivity, Alembic infrastructure, health/version endpoints, structured logging, CI and tests. There are no Market Data domain models, source adapters, application tables, loaders, factors, strategies, workers, broker clients, PAPER execution, or LIVE execution.
+The repository contains the Phase 1 Foundation plus the accepted P2-01 Market Data pure contract package: frozen typed contracts, deterministic canonicalization/hashing, rights evaluation, lineage vocabulary and pinned-manifest references. P2-01 remains storage-independent, migration-free and network-free. Source adapters, persistence, loaders, factors, strategies, workers, broker clients, PAPER execution and LIVE execution remain unimplemented.
 
 ## Primary objective
 
@@ -193,9 +197,9 @@ Quarantine is represented by structured validation disposition and reason codes 
 
 Each package is separately reviewed and must preserve Foundation CI. A package cannot silently activate the next one.
 
-## First implementation package
+## P2-01 implementation closeout
 
-`P2-01_DATASET_MANIFEST_AND_INGESTION_LINEAGE_CONTRACTS` is the only recommended first code package.
+The original planning baseline named `P2-01_DATASET_MANIFEST_AND_INGESTION_LINEAGE_CONTRACTS` as the first code package. It was implemented and accepted in PR #21; the bounded package remains storage-independent, migration-free and network-free.
 
 Goal:
 
@@ -204,7 +208,7 @@ Goal:
 - reject missing policy/version metadata, secret-bearing fields, mutable latest references and unsupported grade promotion;
 - avoid network transports, DB migrations and source-specific adapters.
 
-Expected files, subject to implementation audit:
+Accepted implementation files from PR #21:
 
 ```text
 core/market_data/__init__.py
@@ -213,9 +217,26 @@ core/market_data/canonical.py
 tests/test_market_data_contracts.py
 ```
 
-No dependency or lockfile change should be required; Python standard library and existing Pydantic are sufficient. `pyproject.toml` may need only mypy package-discovery alignment if the new package is not already included by the existing `core` wheel package configuration.
+No dependency, `pyproject.toml` or lockfile change was required; Python standard library and existing Pydantic were sufficient, and the existing `core` wheel package configuration included the new package.
 
-First-package DB scope: none. The migration head remains `0002_alembic_version_rls`. Persistence begins only in `P2-02` after contract review.
+P2-01 DB scope: none. The migration head remains `0002_alembic_version_rls`. Persistence begins only in `P2-02` after a separate read-only implementation audit.
+
+## P2-01 accepted evidence
+
+```text
+P2_01_IMPLEMENTATION=PASS
+P2_01_DATASET_MANIFEST_CONTRACT=PASS
+P2_01_LINEAGE_CONTRACT=PASS
+P2_01_RIGHTS_CONTRACT=PASS
+P2_01_VALIDATION_QUARANTINE_STRUCTURAL_CONTRACT=PASS
+P2_01_PIT_FOUNDATION_CONTRACT=PASS
+FOUNDATION_CI=PASS (Run 52)
+PYTEST=PASS_108_TESTS
+```
+
+PR #21 was merged at `7191a51fd2d69af8f617bccebcb33eb106a4a9c5`. The accepted slice is migration-free and network-free; it does not include source ingestion, PIT selection, a validation/quarantine framework, or any production data adapter. `P2_FOUNDATION_READY=NOT_YET` because P2-02 through P2-04 remain not started.
+
+The next candidate is `P2-02_METADATA_PERSISTENCE`, subject first to `P2_02_READ_ONLY_IMPLEMENTATION_AUDIT`. No implementation approval is implied by this closeout.
 
 ## First-package test scope
 
@@ -244,7 +265,9 @@ Migration upgrade/current/check and disposable-DB integration become mandatory i
 
 All levels require exact code/data/policy versions and Foundation CI. None promotes `MARKET_DATA_GATE`, `PAPER_READY`, or `LIVE_READY`.
 
-## Contract review verdict
+## Historical planning contract review verdict
+
+The following values are retained as the historical pre-implementation planning verdict. Current implementation evidence is recorded above.
 
 ```text
 DATASET_MANIFEST_CONTRACT=PASS_CANDIDATE
