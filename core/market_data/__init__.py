@@ -1,11 +1,27 @@
-"""Public P2-01 market-data contract API."""
+"""Public bounded Market Data foundation API."""
 
+from core.market_data.artifact_store import (
+    ArtifactIntegrityError,
+    ArtifactNotFoundError,
+    ArtifactStoreError,
+    StoredArtifact,
+    TemporaryLocalArtifactStore,
+)
 from core.market_data.canonical import (
     canonical_json_bytes,
     canonical_sha256,
     manifest_sha256,
     raw_artifact_identity,
     sha256_bytes,
+)
+from core.market_data.capture import (
+    CaptureConflictError,
+    CaptureError,
+    CaptureLineageError,
+    CaptureResult,
+    CaptureRightsDeniedError,
+    capture_raw_artifact,
+    request_set_sha256,
 )
 from core.market_data.contracts import (
     ArtifactCaptureRef,
@@ -32,6 +48,14 @@ from core.market_data.contracts import (
 
 __all__ = [
     "ArtifactCaptureRef",
+    "ArtifactIntegrityError",
+    "ArtifactNotFoundError",
+    "ArtifactStoreError",
+    "CaptureConflictError",
+    "CaptureError",
+    "CaptureLineageError",
+    "CaptureResult",
+    "CaptureRightsDeniedError",
     "ContractModel",
     "DatasetGrade",
     "DatasetManifest",
@@ -47,13 +71,17 @@ __all__ = [
     "SanitizedRequestIdentity",
     "SourcePolicyRef",
     "SourceResource",
+    "StoredArtifact",
+    "TemporaryLocalArtifactStore",
     "ValidationDisposition",
     "ValidationFinding",
     "ValidationSeverity",
     "canonical_json_bytes",
     "canonical_sha256",
+    "capture_raw_artifact",
     "evaluate_rights",
     "manifest_sha256",
     "raw_artifact_identity",
+    "request_set_sha256",
     "sha256_bytes",
 ]
