@@ -1,10 +1,10 @@
 # Phase 2 Bounded Market Data Acceptance
 
-Status: P2_01_ACCEPTED / FOUNDATION_NOT_READY  
+Status: P2_02_ACCEPTED / FOUNDATION_NOT_READY  
 Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`  
-Current SoT: `main@7191a51fd2d69af8f617bccebcb33eb106a4a9c5`
+Current SoT: `main@bab7c3e72a4106b82061b2bfdea8949141527f25`
 
-This document defines acceptance for the bounded Phase 2 Market Data implementation. P2-01 implementation is accepted, but P2_FOUNDATION_READY is not yet achieved and the global Market Data Gate is not promoted.
+This document defines acceptance for the bounded Phase 2 Market Data implementation. P2-01 and P2-02 are accepted, but P2_FOUNDATION_READY is not yet achieved and the global Market Data Gate is not promoted.
 
 ## Entry and global safety
 
@@ -22,6 +22,7 @@ WITHDRAWAL_CHAIN=NOT_PROVEN
 WITHDRAWAL_EVIDENCE_DEBT=OPEN
 PHASE_2_IMPLEMENTATION=STARTED_BOUNDED
 P2_01_IMPLEMENTATION=PASS
+P2_02_METADATA_PERSISTENCE=PASS
 P2_FOUNDATION_READY=NOT_YET
 ```
 
@@ -41,7 +42,7 @@ Required:
 - versioned validation findings and preserved quarantine evidence;
 - synthetic tests, disposable PostgreSQL integration and Foundation CI green.
 
-Current status: `NOT_YET`. P2-01 is accepted; P2-02 through P2-04 remain required before foundation readiness.
+Current status: `NOT_YET`. P2-01 and P2-02 are accepted; P2-03 and P2-04 remain required before foundation readiness.
 
 ### P2_BOUNDED_INGEST_READY
 
@@ -110,7 +111,7 @@ Deferral is accepted only while unsupported dates fail closed, excluded dates an
 |---|---|---|
 | P2-00 bounded plan | `PASS` | docs-only planning PR accepted |
 | P2-01 manifest/lineage contracts | `PASS` | PR #21 merged; Foundation CI Run 52; 108 tests; migration-free; network-free |
-| P2-02 metadata persistence | `NOT_STARTED` | read-only implementation audit, then Alembic + disposable PostgreSQL integrity |
+| P2-02 metadata persistence | `PASS` | PR #23 merged; Run 57; 111 tests; Alembic 0003 accepted on richman-dev; seven private metadata tables with RLS/grant checks |
 | P2-03 raw artifact capture | `NOT_STARTED` | immutability, dedupe, rights and secret exclusion |
 | P2-04 validation/quarantine | `NOT_STARTED` | versioned findings and preserved lineage |
 | P2-05 KRX bounded adapter | `NOT_STARTED` | separate API/fixture approval and market restrictions |
@@ -133,5 +134,27 @@ P2_01_PIT_FOUNDATION_CONTRACT=PASS
 
 PR #21 was merged at `7191a51fd2d69af8f617bccebcb33eb106a4a9c5`. Foundation CI Run 52 passed with 108 tests. The accepted P2-01 slice is migration-free and network-free and contains no source ingestion or external payload.
 
-P2-01 does not establish `P2_FOUNDATION_READY`; P2-02, P2-03 and P2-04 remain `NOT_STARTED`. The next engineering step is `P2_02_READ_ONLY_IMPLEMENTATION_AUDIT`, not P2-02 implementation. No later work package starts automatically.
+P2-01 does not establish `P2_FOUNDATION_READY`; P2-03 and P2-04 remain `NOT_STARTED`. P2-02 is accepted separately below. The next engineering step is `P2_03_READ_ONLY_IMPLEMENTATION_AUDIT`, not P2-03 implementation. No later work package starts automatically.
 
+
+## P2-02 metadata persistence acceptance closeout
+
+```text
+P2_02_METADATA_PERSISTENCE=PASS
+PR #23=MERGED
+MERGE_SHA=bab7c3e72a4106b82061b2bfdea8949141527f25
+FOUNDATION_CI=PASS (Run 57)
+PYTEST=PASS_111_TESTS
+ALEMBIC_BEFORE=0002_alembic_version_rls
+ALEMBIC_AFTER=0003_market_data_metadata
+ALEMBIC_CHECK=PASS
+SUPABASE_NONPROD=PASS
+MARKET_DATA_SCHEMA=7_TABLES
+RLS_TABLES=7/7
+FORCED_RLS_TABLES=0/7
+RLS_POLICIES=0
+APPLICATION_ROWS=0
+P2_FOUNDATION_READY=NOT_YET
+```
+
+The accepted migration created the private `market_data` schema and the seven metadata tables. Lineage uses restrictive foreign keys with no cascade deletion; `public.alembic_version` remains RLS-hardened and unchanged. No source, market or financial rows were inserted. P2-03 remains `NOT_STARTED`; the next work is `P2_03_READ_ONLY_IMPLEMENTATION_AUDIT`.
