@@ -1,6 +1,6 @@
 # Data Lineage and Research Reproducibility Policy
 
-상태: PROPOSED_POLICY. 논리 contract만 정의하며 DB/table/loader 구현 없음. [Storage](DATA_STORAGE_STRATEGY.md), [PIT](POINT_IN_TIME_POLICY.md), [Survivorship](SURVIVORSHIP_POLICY.md), [Corporate actions](CORPORATE_ACTION_POLICY.md)를 결합한다.
+상태: PROPOSED_POLICY. Bounded foundation은 현재 metadata lineage persistence, raw artifact/capture lineage, append-only validation findings 및 logical quarantine evidence를 구현·수용했다. Normalized batches, research dataset publication, factor/backtest lineage 및 operational replay는 future work로 남는다. [Storage](DATA_STORAGE_STRATEGY.md), [PIT](POINT_IN_TIME_POLICY.md), [Survivorship](SURVIVORSHIP_POLICY.md), [Corporate actions](CORPORATE_ACTION_POLICY.md)를 결합한다.
 
 ## Required lineage graph
 

@@ -1,6 +1,6 @@
 # Project Roadmap
 
-기준일: 2026-09-20 · 상태: Phase 1 수용 / Phase 2 bounded implementation 진행 (P2-03 accepted)
+기준일: 2026-09-21 · 상태: Phase 1 수용 / Phase 2 bounded implementation 진행 (P2-04 accepted; Foundation Ready)
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -57,8 +57,11 @@ P2_00_PLAN=PASS
 P2_01_IMPLEMENTATION=PASS
 P2_02_METADATA_PERSISTENCE=PASS
 P2_03_RAW_ARTIFACT_CAPTURE=PASS
-P2_04_VALIDATION_QUARANTINE=NOT_STARTED
-P2_FOUNDATION_READY=NOT_YET
+P2_04_VALIDATION_QUARANTINE=PASS
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
 PAPER_READY=NO
 LIVE_READY=NO
 ```
@@ -67,4 +70,4 @@ Phase 0/1 이력은 유지한다. 이 재정립은 비운영 Research를 위한 
 
 Historical KRX exceptional-session completeness는 Class B guardrail이다. Verified session/open manifest 밖의 날짜는 fail closed하고, 범위 확대·contiguous full-history·PAPER/LIVE 전에 다시 연다.
 
-상세 범위와 수용 기준은 [Phase 2 Bounded Plan](../phase2/BOUNDED_IMPLEMENTATION_PLAN.md)과 [Phase 2 Acceptance](../phase2/ACCEPTANCE.md)를 따른다. P2-01 manifest/lineage contracts는 PR #21로, P2-02 metadata persistence는 PR #23으로, P2-03 bounded temporary synthetic raw artifact capture는 PR #25로 구현·수용되었다. P2-03은 `objects/sha256/{sha256[0:2]}/{sha256}-{content_length}` content-addressed temporary/un-encrypted/synthetic-only/non-durable 경계에 한정되며 real source ingestion을 의미하지 않는다. 다음 candidate는 P2-04 validation/quarantine이지만, 먼저 `P2_04_READ_ONLY_IMPLEMENTATION_AUDIT`를 수행한다. P2-04 구현은 시작하지 않았고 자동으로 승인되지 않는다.
+상세 범위와 수용 기준은 [Phase 2 Bounded Plan](../phase2/BOUNDED_IMPLEMENTATION_PLAN.md)과 [Phase 2 Acceptance](../phase2/ACCEPTANCE.md)를 따른다. P2-01 manifest/lineage contracts는 PR #21로, P2-02 metadata persistence는 PR #23으로, P2-03 bounded temporary synthetic raw artifact capture는 PR #25로, P2-04 source-agnostic validation/quarantine는 PR #27로 각각 구현·수용되었다. P2-04 evidence는 Foundation CI Run 72, 191 tests, migration-free/dependency-free 검증과 no shared Supabase mutation/no real source payload 경계를 포함한다. `P2_FOUNDATION_READY=PASS`는 bounded Market Data Foundation에만 해당하며 `MARKET_DATA_GATE=NO_GO`와 후속 readiness 수준을 승격하지 않는다. Phase 2는 P2-05 이후로 계속되며, 다음 engineering review는 `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`이다. P2-05 구현은 시작되지 않았다.
