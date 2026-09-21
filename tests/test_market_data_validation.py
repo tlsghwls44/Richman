@@ -319,6 +319,44 @@ def test_rule_identity_uses_validation_finding_symbolic_domain(
         validation_rule_set_fingerprint((rule,))
 
 
+@pytest.mark.parametrize("alias", ["latest", "LATEST", "current", "CURRENT", "head", "default"])
+def test_mutable_rule_version_alias_rejected(alias: str) -> None:
+    rule = _rule("synthetic.rule", rule_version=alias)
+    with pytest.raises(ValidationConfigurationError, match="mutable rule version alias"):
+        validation_rule_set_fingerprint((rule,))
+
+
+@pytest.mark.parametrize("rule_version", ["v1", "v2", "2026.09", "schema-3"])
+def test_immutable_rule_versions_remain_valid(rule_version: str) -> None:
+    assert validation_rule_set_fingerprint((_rule("synthetic.rule", rule_version=rule_version),))
+    assert validation_rule_set_fingerprint((_rule("latest", rule_version=rule_version),))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("alias", ["latest", "LATEST", "current", "CURRENT", "head", "default"])
+def test_mutable_rule_version_alias_rejected_before_raw_read_or_write(
+    database_engine: Engine,
+    tmp_path: Path,
+    alias: str,
+) -> None:
+    store = CountingStore(tmp_path)
+    capture_id = _create_capture(database_engine, store)
+    calls: list[bytes] = []
+    store.read_count = 0
+
+    with pytest.raises(ValidationConfigurationError, match="mutable rule version alias"):
+        _validate(
+            database_engine,
+            store,
+            capture_id,
+            (_rule("synthetic.alias", rule_version=alias, calls=calls),),
+        )
+
+    assert store.read_count == 0
+    assert calls == []
+    assert _finding_rows(database_engine, capture_id) == []
+
+
 @pytest.mark.integration
 def test_rule_order_determines_same_fingerprint_ids_findings_and_aggregate(
     database_engine: Engine, tmp_path: Path
@@ -686,13 +724,101 @@ def test_raw_integrity_exact_retry_reuses_framework_finding(
     )
     store.object_path(identity).unlink()
     token = uuid4()
-    rules = (_rule("synthetic.not_run"),)
+    calls: list[bytes] = []
+    rules = (_rule("synthetic.not_run", calls=calls),)
 
+    store.read_count = 0
     first = _validate(database_engine, store, capture_id, rules, token=token)
+    first_rows = _finding_rows(database_engine, capture_id)
+    assert first.aggregate_disposition is ValidationDisposition.REJECTED
+    assert len(first_rows) == 1
+    assert calls == []
+    assert store.read_count == 1
+
+    store.put(PAYLOAD)
+    store.read_count = 0
     retry = _validate(database_engine, store, capture_id, rules, token=token)
 
     assert retry == first
-    assert len(_finding_rows(database_engine, capture_id)) == 1
+    assert store.read_count == 0
+    assert calls == []
+    assert _finding_rows(database_engine, capture_id) == first_rows
+
+    new_calls: list[bytes] = []
+    store.read_count = 0
+    repaired = _validate(
+        database_engine,
+        store,
+        capture_id,
+        (_rule("synthetic.not_run", calls=new_calls),),
+        token=uuid4(),
+    )
+
+    assert store.read_count == 1
+    assert new_calls == [PAYLOAD]
+    assert repaired.aggregate_disposition is ValidationDisposition.VALID
+    assert len(repaired.findings) == 1
+    rows = _finding_rows(database_engine, capture_id)
+    assert len(rows) == 2
+    assert any(row["rule_id"] == "framework.raw_integrity" for row in rows)
+    assert any(row["rule_id"] == "synthetic.not_run" for row in rows)
+    assert rows[0]["finding_id"] == first_rows[0]["finding_id"]
+    assert rows[0]["reason_code"] == "RAW_ARTIFACT_NOT_FOUND"
+
+
+@pytest.mark.integration
+def test_raw_integrity_and_configured_findings_conflict_without_mutation(
+    database_engine: Engine, tmp_path: Path
+) -> None:
+    store = CountingStore(tmp_path)
+    capture_id = _create_capture(database_engine, store)
+    token = uuid4()
+    rules = (_rule("synthetic.expected"),)
+    prepared = validation_module._prepare_rules(rules)
+    fingerprint = validation_module._prepared_rule_set_fingerprint(prepared)
+    capture, _ = _load_authoritative_capture(database_engine, capture_id)
+    framework = ValidationFinding(
+        finding_id=validation_module._finding_id(
+            evaluation_token=token,
+            capture=capture,
+            rule_set_fingerprint=fingerprint,
+            rule_id="framework.raw_integrity",
+            rule_version="p2-04-v1",
+        ),
+        capture_id=capture.capture_id,
+        artifact=capture.artifact,
+        rule_id="framework.raw_integrity",
+        rule_version="p2-04-v1",
+        severity=ValidationSeverity.CRITICAL,
+        disposition=ValidationDisposition.REJECTED,
+        reason_code="RAW_ARTIFACT_NOT_FOUND",
+        evaluated_at=OPERATION_AT,
+    )
+    configured = _expected_finding(
+        capture,
+        token=token,
+        fingerprint=fingerprint,
+        rule_id="synthetic.expected",
+        rule_version="v1",
+    )
+    _insert_finding(database_engine, framework)
+    _insert_finding(database_engine, configured)
+    before_rows = _finding_rows(database_engine, capture_id)
+    store.read_count = 0
+    calls: list[bytes] = []
+
+    with pytest.raises(ValidationConflictError, match="raw-integrity and configured"):
+        _validate(
+            database_engine,
+            store,
+            capture_id,
+            (_rule("synthetic.expected", calls=calls),),
+            token=token,
+        )
+
+    assert _finding_rows(database_engine, capture_id) == before_rows
+    assert store.read_count == 0
+    assert calls == []
 
 
 @pytest.mark.integration

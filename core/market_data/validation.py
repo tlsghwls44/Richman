@@ -55,6 +55,8 @@ _RAW_NOT_FOUND_REASON = "RAW_ARTIFACT_NOT_FOUND"
 _RAW_INTEGRITY_REASON = "RAW_ARTIFACT_INTEGRITY_MISMATCH"
 _RULE_EXECUTION_FAILURE_REASON = "RULE_EXECUTION_FAILURE"
 _RULE_RESULT_INVALID_REASON = "RULE_RESULT_INVALID"
+_MUTABLE_RULE_VERSION_ALIASES = frozenset({"latest", "current", "head", "default"})
+_RAW_INTEGRITY_REASONS = frozenset({_RAW_NOT_FOUND_REASON, _RAW_INTEGRITY_REASON})
 _IDENTITY_PROBE_ARTIFACT = RawArtifactIdentity(content_sha256="0" * 64, content_length=0)
 _IDENTITY_PROBE_TIME = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -200,9 +202,41 @@ def validate_capture(
             )
             for item in prepared
         )
-        existing = _load_findings(connection, tuple(finding_id for _, finding_id in configured_ids))
-        if existing:
-            if len(existing) != len(configured_ids):
+        raw_integrity_finding_id = _finding_id(
+            evaluation_token=evaluation_token,
+            capture=capture,
+            rule_set_fingerprint=rule_set_fingerprint,
+            rule_id=_RAW_INTEGRITY_RULE_ID,
+            rule_version=_RAW_INTEGRITY_RULE_VERSION,
+        )
+        configured_finding_ids = tuple(finding_id for _, finding_id in configured_ids)
+        existing = _load_findings(
+            connection,
+            (raw_integrity_finding_id, *configured_finding_ids),
+        )
+        existing_raw_integrity = existing.get(raw_integrity_finding_id)
+        existing_configured = {
+            finding_id: finding
+            for finding_id, finding in existing.items()
+            if finding_id in configured_finding_ids
+        }
+        if existing_raw_integrity is not None:
+            verified_raw_integrity = _verify_existing_raw_integrity_finding(
+                capture=capture,
+                finding=existing_raw_integrity,
+            )
+            if existing_configured:
+                raise ValidationConflictError(
+                    "one evaluation token cannot contain raw-integrity and configured findings"
+                )
+            return _report(
+                capture=capture,
+                findings=(verified_raw_integrity,),
+                rule_set_fingerprint=rule_set_fingerprint,
+                evaluation_token=evaluation_token,
+            )
+        if existing_configured:
+            if len(existing_configured) != len(configured_ids):
                 raise PartialExistingEvaluationError(
                     "only part of the deterministic validation evaluation exists"
                 )
@@ -227,6 +261,7 @@ def validate_capture(
                 operation_at=operation_at,
                 rule_set_fingerprint=rule_set_fingerprint,
                 evaluation_token=evaluation_token,
+                configured_ids=configured_ids,
                 reason_code=_RAW_NOT_FOUND_REASON,
             )
         except ArtifactIntegrityError:
@@ -236,6 +271,7 @@ def validate_capture(
                 operation_at=operation_at,
                 rule_set_fingerprint=rule_set_fingerprint,
                 evaluation_token=evaluation_token,
+                configured_ids=configured_ids,
                 reason_code=_RAW_INTEGRITY_REASON,
             )
 
@@ -279,6 +315,8 @@ def _prepare_rules(rules: Sequence[ValidationRule]) -> tuple[_PreparedRule, ...]
         if not callable(evaluator):
             raise ValidationConfigurationError("validation rule evaluate must be callable")
         rule_id, rule_version = _validated_rule_identity(rule_id, rule_version)
+        if rule_version.casefold() in _MUTABLE_RULE_VERSION_ALIASES:
+            raise ValidationConfigurationError("mutable rule version alias is not allowed")
         prepared.append(_PreparedRule(rule=rule, rule_id=rule_id, rule_version=rule_version))
 
     prepared.sort(key=lambda item: (item.rule_id, item.rule_version))
@@ -489,6 +527,26 @@ def _verify_existing_configured_findings(
     return tuple(sorted(verified, key=lambda item: (item.rule_id, item.rule_version)))
 
 
+def _verify_existing_raw_integrity_finding(
+    *,
+    capture: ArtifactCaptureRef,
+    finding: ValidationFinding,
+) -> ValidationFinding:
+    if (
+        finding.capture_id != capture.capture_id
+        or finding.artifact != capture.artifact
+        or finding.rule_id != _RAW_INTEGRITY_RULE_ID
+        or finding.rule_version != _RAW_INTEGRITY_RULE_VERSION
+        or finding.severity is not ValidationSeverity.CRITICAL
+        or finding.disposition is not ValidationDisposition.REJECTED
+        or finding.reason_code not in _RAW_INTEGRITY_REASONS
+    ):
+        raise ValidationConflictError(
+            "raw-integrity finding ID identifies different immutable evidence"
+        )
+    return finding
+
+
 def _execute_rule(
     item: _PreparedRule,
     *,
@@ -561,9 +619,9 @@ def _raw_integrity_report(
     operation_at: datetime,
     rule_set_fingerprint: str,
     evaluation_token: UUID,
+    configured_ids: Sequence[tuple[_PreparedRule, UUID]],
     reason_code: str,
 ) -> ValidationReport:
-    findings: tuple[ValidationFinding, ...]
     finding_id = _finding_id(
         evaluation_token=evaluation_token,
         capture=capture,
@@ -571,22 +629,35 @@ def _raw_integrity_report(
         rule_id=_RAW_INTEGRITY_RULE_ID,
         rule_version=_RAW_INTEGRITY_RULE_VERSION,
     )
-    existing = _load_findings(connection, (finding_id,))
-    if existing:
-        finding = existing[finding_id]
-        if (
-            finding.capture_id != capture.capture_id
-            or finding.artifact != capture.artifact
-            or finding.rule_id != _RAW_INTEGRITY_RULE_ID
-            or finding.rule_version != _RAW_INTEGRITY_RULE_VERSION
-            or finding.severity is not ValidationSeverity.CRITICAL
-            or finding.disposition is not ValidationDisposition.REJECTED
-            or finding.reason_code != reason_code
-        ):
+    configured_finding_ids = tuple(item_id for _, item_id in configured_ids)
+    existing = _load_findings(connection, (finding_id, *configured_finding_ids))
+    existing_raw_integrity = existing.get(finding_id)
+    existing_configured = {
+        item_id: finding
+        for item_id, finding in existing.items()
+        if item_id in configured_finding_ids
+    }
+    findings: tuple[ValidationFinding, ...]
+    if existing_raw_integrity is not None:
+        verified_raw_integrity = _verify_existing_raw_integrity_finding(
+            capture=capture,
+            finding=existing_raw_integrity,
+        )
+        if existing_configured:
             raise ValidationConflictError(
-                "raw-integrity finding ID identifies different immutable evidence"
+                "one evaluation token cannot contain raw-integrity and configured findings"
             )
-        findings = (finding,)
+        findings = (verified_raw_integrity,)
+    elif existing_configured:
+        if len(existing_configured) != len(configured_ids):
+            raise PartialExistingEvaluationError(
+                "only part of the deterministic validation evaluation exists"
+            )
+        findings = _verify_existing_configured_findings(
+            capture=capture,
+            configured_ids=configured_ids,
+            existing=existing_configured,
+        )
     else:
         finding = ValidationFinding(
             finding_id=finding_id,
