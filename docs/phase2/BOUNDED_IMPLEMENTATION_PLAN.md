@@ -245,7 +245,7 @@ PYTEST=PASS_108_TESTS
 
 PR #21 was merged at `7191a51fd2d69af8f617bccebcb33eb106a4a9c5`. The accepted slice is migration-free and network-free; it does not include source ingestion, PIT selection, a validation/quarantine framework, or any production data adapter. At the time of the PR #21 closeout, `P2_FOUNDATION_READY` was not established and P2-04 had not yet started. Subsequent P2-02, P2-03 and P2-04 acceptance evidence is recorded below.
 
-The P2-02 read-only implementation audit and bounded implementation were completed in PR #23, and P2-03 was implemented and accepted in PR #25. The P2-04 read-only implementation audit returned `READY`; the current branch is a bounded implementation candidate and does not itself approve or close out P2-04.
+The P2-02 read-only implementation audit and bounded implementation were completed in PR #23, and P2-03 was implemented and accepted in PR #25. The P2-04 read-only implementation audit returned `READY`; P2-04 was subsequently implemented and merged in PR #27, and its accepted closeout evidence is recorded below. The next engineering review is `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-05 implementation is not approved or started.
 
 ## P2-02 metadata persistence acceptance closeout
 
