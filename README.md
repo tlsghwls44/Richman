@@ -2,7 +2,7 @@
 
 Personal Autonomous Quant Trading Platform — 한국 주식 Quant Platform의 안전한 개발 기반.
 
-현재: Phase 1 Foundation은 수용되었고, Phase 2 bounded implementation이 시작되었다. `P2_01_IMPLEMENTATION=PASS`, `P2_02_METADATA_PERSISTENCE=PASS`, `P2_03_RAW_ARTIFACT_CAPTURE=PASS`로 P2-01 manifest/lineage contracts, P2-02 metadata persistence 및 P2-03 bounded temporary synthetic raw capture가 구현·수용되었지만 `P2_FOUNDATION_READY=NOT_YET`이다. P2-04 validation/quarantine가 남아 있으므로 Foundation Ready로 승격하지 않는다. 허용 범위는 비운영 bounded Market Data foundation이며 `MARKET_DATA_GATE=NO_GO`, PAPER/LIVE disabled 상태를 유지한다. 상세 범위와 수용 기준은 [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md)과 [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md)에 기록한다.
+현재: Phase 1 Foundation은 수용되었고, Phase 2 bounded implementation이 진행 중이다. `P2_01_IMPLEMENTATION=PASS`, `P2_02_METADATA_PERSISTENCE=PASS`, `P2_03_RAW_ARTIFACT_CAPTURE=PASS`, `P2_04_VALIDATION_QUARANTINE=PASS`로 P2-01~P2-04 bounded foundation package가 모두 구현·수용되었고 `P2_FOUNDATION_READY=PASS`이다. 이는 bounded Market Data Foundation만을 뜻하며 `MARKET_DATA_GATE=NO_GO`, `P2_BOUNDED_INGEST_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_RESEARCH_DATASET_READY=NO`, PAPER/LIVE disabled 상태를 유지한다. P2-03 raw capture는 temporary/un-encrypted/synthetic-only/non-durable이며 P2-04는 source-agnostic validation/quarantine framework로, real source ingestion을 의미하지 않는다. 상세 범위와 수용 기준은 [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md)과 [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md)에 기록한다.
 
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
@@ -132,6 +132,6 @@ Vercel Preview 프로젝트 연결과 Supabase 비운영 연결은 [외부 설�
 
 ## Next Work
 
-P2-01은 pure contract/hash/serialization과 fail-closed 단위시험을 포함하는 bounded slice로 구현·수용되었다. P2-02 metadata persistence도 PR #23으로 구현·수용되었고, `richman-dev` non-production에는 Alembic `0003_market_data_metadata`가 적용되었다. P2-03 bounded raw artifact capture도 PR #25로 구현·수용되었으며, content-addressed temporary local store와 synthetic payload 경계만 포함한다. `PHASE_2_IMPLEMENTATION=STARTED_BOUNDED` 상태이며 P2_FOUNDATION_READY는 아직 달성되지 않았다. P2-04가 남아 있으므로 다음 engineering step은 사용자 승인 후 `P2_04_READ_ONLY_IMPLEMENTATION_AUDIT`이다. P2-04 구현은 승인되거나 시작되지 않았다. DB migration·source adapter·API 호출·Factor/Strategy·PAPER/LIVE는 현재 포함하지 않는다.
+P2-01은 pure contract/hash/serialization과 fail-closed 단위시험을 포함하는 bounded slice로 구현·수용되었다. P2-02 metadata persistence도 PR #23으로 구현·수용되었고, `richman-dev` non-production에는 Alembic `0003_market_data_metadata`가 적용되었다. P2-03 bounded raw artifact capture도 PR #25로 구현·수용되었으며, content-addressed temporary local store와 synthetic payload 경계만 포함한다. P2-04 validation/quarantine도 PR #27로 구현·수용되었고 Foundation CI Run 72가 green (191 tests)이다. `P2_FOUNDATION_READY=PASS`는 bounded Market Data Foundation의 수용만 의미하며 `MARKET_DATA_GATE=NO_GO`를 변경하지 않는다. 다음 engineering step은 사용자 승인 후 `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`이다. P2-05 구현은 시작되거나 승인되지 않았다. DB migration·source adapter·API 호출·Factor/Strategy·PAPER/LIVE는 현재 포함하지 않는다.
 
 [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md) · [ADR Index](docs/decisions/README.md)

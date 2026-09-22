@@ -1,8 +1,8 @@
 # Phase 2 Bounded Market Data Implementation Plan
 
-Status: P2_03_ACCEPTED / FOUNDATION_NOT_READY  
+Status: P2_04_ACCEPTED / FOUNDATION_READY  
 Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`  
-Current SoT: `main@e5aee3be1643aa011351cf64f39aaef3f179f292`
+Current SoT: `main@41b93a5b24563ac7c86dddf43ccd1641b2b22733`
 
 Scope: non-production bounded Market Data foundation only
 
@@ -17,15 +17,18 @@ P2_00_PLAN=PASS
 P2_01_IMPLEMENTATION=PASS
 P2_02_METADATA_PERSISTENCE=PASS
 P2_03_RAW_ARTIFACT_CAPTURE=PASS
-P2_04_VALIDATION_QUARANTINE=NOT_STARTED
-P2_FOUNDATION_READY=NOT_YET
+P2_04_VALIDATION_QUARANTINE=PASS
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
 PAPER_READY=NO
 LIVE_READY=NO
 ```
 
 `MARKET_DATA_GATE` and `PHASE_2_ENTRY` answer different questions. The former remains the broad data, backtest, and production approval Gate. The latter permits implementation of a restricted safety and data foundation that cannot silently represent incomplete evidence as market-complete research.
 
-The repository contains the Phase 1 Foundation, the accepted P2-01 Market Data pure contract package, the accepted P2-02 metadata persistence package, and the accepted P2-03 bounded temporary synthetic raw capture package. P2-01 remains storage-independent, migration-free and network-free; P2-02 owns the private `market_data` metadata schema and Alembic lineage persistence; P2-03 uses only temporary, unencrypted, synthetic-only, non-durable content-addressed capture. This does not represent real source ingestion. Source adapters, validation execution, loaders, factors, strategies, workers, broker clients, PAPER execution and LIVE execution remain unimplemented.
+The repository contains the Phase 1 Foundation, the accepted P2-01 Market Data pure contract package, the accepted P2-02 metadata persistence package, the accepted P2-03 bounded temporary synthetic raw capture package, and the accepted P2-04 source-agnostic validation/quarantine package. P2-01 remains storage-independent, migration-free and network-free; P2-02 owns the private `market_data` metadata schema and Alembic lineage persistence; P2-03 uses only temporary, unencrypted, synthetic-only, non-durable content-addressed capture; P2-04 uses synthetic fixtures, verified raw reads and append-only validation findings. This does not represent real source ingestion. Source adapters, normalized loaders, factors, strategies, workers, broker clients, PAPER execution and LIVE execution remain unimplemented.
 
 ## Primary objective
 
@@ -240,9 +243,9 @@ FOUNDATION_CI=PASS (Run 52)
 PYTEST=PASS_108_TESTS
 ```
 
-PR #21 was merged at `7191a51fd2d69af8f617bccebcb33eb106a4a9c5`. The accepted slice is migration-free and network-free; it does not include source ingestion, PIT selection, a validation/quarantine framework, or any production data adapter. `P2_FOUNDATION_READY=NOT_YET` because P2-04 remains not started; P2-03 is accepted below.
+PR #21 was merged at `7191a51fd2d69af8f617bccebcb33eb106a4a9c5`. The accepted slice is migration-free and network-free; it does not include source ingestion, PIT selection, a validation/quarantine framework, or any production data adapter. At the time of the PR #21 closeout, `P2_FOUNDATION_READY` was not established and P2-04 had not yet started. Subsequent P2-02, P2-03 and P2-04 acceptance evidence is recorded below.
 
-The P2-02 read-only implementation audit and bounded implementation were completed in PR #23, and P2-03 was implemented and accepted in PR #25. The P2-04 read-only implementation audit returned `READY`; the current branch is a bounded implementation candidate and does not itself approve or close out P2-04.
+The P2-02 read-only implementation audit and bounded implementation were completed in PR #23, and P2-03 was implemented and accepted in PR #25. The P2-04 read-only implementation audit returned `READY`; P2-04 was subsequently implemented and merged in PR #27, and its accepted closeout evidence is recorded below. The next engineering review is `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-05 implementation is not approved or started.
 
 ## P2-02 metadata persistence acceptance closeout
 
@@ -256,10 +259,10 @@ ALEMBIC_BEFORE=0002_alembic_version_rls
 ALEMBIC_AFTER=0003_market_data_metadata
 ALEMBIC_CHECK=PASS
 SUPABASE_NONPROD=PASS
-P2_FOUNDATION_READY=NOT_YET
+FOUNDATION_READY_AT_HISTORICAL_CLOSEOUT=NOT_YET
 ```
 
-PR #23 adds the private `market_data` schema and exactly seven metadata tables through Alembic revision `0003_market_data_metadata`. The accepted non-production state has seven RLS-enabled tables, no policies, no client schema usage, unchanged `public.alembic_version` hardening, and zero application/source rows. P2-03 is accepted separately below; the P2-04 read-only audit has since authorized a bounded implementation candidate. This historical closeout did not start P2-04.
+PR #23 adds the private `market_data` schema and exactly seven metadata tables through Alembic revision `0003_market_data_metadata`. The accepted non-production state has seven RLS-enabled tables, no policies, no client schema usage, unchanged `public.alembic_version` hardening, and zero application/source rows. P2-03 is accepted separately below. The P2-04 implementation and acceptance closeout were completed later in PR #27; this historical closeout did not start P2-04.
 
 ## P2-03 raw artifact capture acceptance closeout
 
@@ -283,40 +286,51 @@ P2_03_TEMPORARY_SYNTHETIC_CAPTURE=PASS
 DURABLE_RAW_STORAGE=NOT_APPROVED
 LICENSED_PROVIDER_RAW_STORAGE=NOT_APPROVED
 ENCRYPTION_AT_REST_IMPLEMENTATION=DEFERRED
-P2_04_VALIDATION_QUARANTINE=NOT_STARTED
-P2_FOUNDATION_READY=NOT_YET
+P2_04_AT_HISTORICAL_CLOSEOUT=NOT_STARTED
+FOUNDATION_READY_AT_HISTORICAL_CLOSEOUT=NOT_YET
 ```
 
 Accepted evidence includes `TemporaryLocalArtifactStore`, content-addressed object identity, physical same-byte deduplication with distinct capture events, deterministic request-set hashing, request membership and authoritative source-lineage validation, trusted current-rights evaluation, fail-closed rights checks before storage, atomic no-clobber installation, full SHA-256/length verification, object-first/database-second handling, allowed but untrusted orphan objects, prohibited dangling committed captures, idempotent exact retries, conflicting capture-ID rejection and prohibited secret-bearing request escape hatches.
 
-Review fixes are accepted as `FINDING_A_CURRENT_RIGHTS_TIME=PASS` and `FINDING_B_REQUEST_SET_SOURCE_LINEAGE=PASS`. The physical layout is `objects/sha256/{sha256[0:2]}/{sha256}-{content_length}`. The implementation remains temporary, unencrypted, synthetic-only and non-durable. Real KRX/OpenDART payloads were not used. P2-04 remains `NOT_STARTED` in the accepted Source of Truth until its implementation is separately reviewed, merged and closed out.
+Review fixes are accepted as `FINDING_A_CURRENT_RIGHTS_TIME=PASS` and `FINDING_B_REQUEST_SET_SOURCE_LINEAGE=PASS`. The physical layout is `objects/sha256/{sha256[0:2]}/{sha256}-{content_length}`. The implementation remains temporary, unencrypted, synthetic-only and non-durable. Real KRX/OpenDART payloads were not used. At the time of the PR #25 closeout, P2-04 had not started. The later PR #27 implementation and acceptance closeout are recorded below.
 
-## P2-04 validation/quarantine implementation candidate
+## P2-04 validation/quarantine acceptance closeout
 
-The bounded P2-04 candidate is source-agnostic and synthetic-only. It loads capture, ingestion-run and rights-policy lineage from PostgreSQL by `capture_id`; evaluates current rights with a trusted operation clock before retry lookup or raw read; reads bytes only through the verified P2-03 `TemporaryLocalArtifactStore.read()` path; and records one append-only finding for every configured rule, including `VALID` results.
-
-Rule identity is declared by immutable `(rule_id, rule_version)` configuration. Configured rules are uniquely sorted before deterministic fingerprinting and execution. Finding IDs use the caller-supplied UUID evaluation token only as a UUID5 namespace and include authoritative capture/artifact identity, the complete rule-set fingerprint and declared rule identity. Exact retries verify and reuse complete immutable finding sets; partial or conflicting deterministic states fail closed. All findings for a completed configured-rule execution commit in one transaction.
-
-`QUARANTINED` and `REJECTED` are logical evidence dispositions: neither moves, rewrites nor deletes raw bytes or capture lineage. Missing or corrupt raw objects produce a sanitized reserved `framework.raw_integrity/p2-04-v1` rejection after rights pass, while configured rules do not execute. Rule exceptions and malformed rule outputs become sanitized declared-rule rejections without exception text, payload excerpts or free-form details.
+P2-04 was implemented in PR #27 and accepted at the current Source of Truth. It is a source-agnostic, synthetic-only validation/quarantine framework; it does not implement KRX/OpenDART parsing, source adapters, normalization, Parquet generation or dataset publication.
 
 ```text
-P2_04_VALIDATION_QUARANTINE=PASS_CANDIDATE
-OBSERVED_SUMMARY_STRATEGY=DEFER_TYPED_SANITIZED_EVIDENCE_MODEL
-P2_01_VALIDATION_CONTRACT_CHANGE_REQUIRED=false
-P2_02_SCHEMA_CHANGED=false
-MIGRATION_CHANGED=false
-DEPENDENCY_CHANGED=false
-CONFIG_CHANGED=false
-SOURCE_SPECIFIC_RULES_USED=false
-REAL_SOURCE_PAYLOAD_USED=false
+P2_04_VALIDATION_QUARANTINE=PASS
+PR #27=MERGED
+IMPLEMENTATION_HEAD=a3a71d3bfb26b13929ce2be31f94a1e8249cd58e
+MERGE_SHA=41b93a5b24563ac7c86dddf43ccd1641b2b22733
+FOUNDATION_CI=PASS (Run 72)
+CI_HEAD=a3a71d3bfb26b13929ce2be31f94a1e8249cd58e
+PYTEST=PASS_191_TESTS
+ALEMBIC_CHECK=PASS
+ALEMBIC_NEW_OPERATIONS=NONE
+WHEEL_PACKAGE=PASS
+DEPENDENCY_AUDIT=PASS
+MIGRATION=NONE
+DEPENDENCY_CHANGE=NONE
 SUPABASE_MUTATED=false
-P2_FOUNDATION_READY=NOT_YET
+REAL_SOURCE_PAYLOAD_USED=false
+SOURCE_SPECIFIC_RULES_USED=false
+OBSERVED_SUMMARY_STRATEGY=DEFER_TYPED_SANITIZED_EVIDENCE_MODEL
+P2_FOUNDATION_READY=PASS
+FOUNDATION_READY_SCOPE=BOUNDED_MARKET_DATA_FOUNDATION_ONLY
 MARKET_DATA_GATE=NO_GO
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
 PAPER_READY=NO
 LIVE_READY=NO
 ```
 
-This candidate is not an acceptance closeout. `P2_FOUNDATION_READY` can be promoted only after P2-04 final review, merge, acceptance closeout and green Foundation CI. It does not start P2-05, source adapters, normalization, Parquet generation or dataset publication.
+The accepted implementation records explicit immutable `(rule_id, rule_version)` identity, rejects mutable version aliases, fingerprints a sorted rule set deterministically, persists one append-only finding per executed rule including `VALID`, and derives aggregate disposition with `REJECTED > QUARANTINED > VALID`. Severity and disposition remain orthogonal. The aggregate is not persisted separately.
+
+The trusted current UTC operation clock evaluates rights before retry lookup, raw read, rule execution and finding insert. Raw bytes are read only through the verified `TemporaryLocalArtifactStore.read()` path. Missing or corrupt objects create sanitized reserved `framework.raw_integrity/p2-04-v1` rejections. A raw-integrity rejection is terminal for its evaluation token; repaired bytes require a new token, while the historical rejection remains append-only. Logical quarantine and rejection preserve raw bytes and capture lineage.
+
+Finding IDs are deterministic UUID5 values. Exact retries verify and reuse immutable findings, partial or conflicting deterministic states fail closed, and all findings for one configured-rule execution commit in one transaction with rollback on failure. P2-04 persists no arbitrary observed summary/value, payload excerpt, exception text or generic JSON/details metadata. The next engineering review is `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-05 implementation is not started.
 
 ## Historical first-package test scope
 
@@ -359,4 +373,4 @@ VALIDATION_QUARANTINE_CONTRACT=PASS_CANDIDATE
 PIT_CONTRACT=PASS_CANDIDATE
 ```
 
-These are planning verdicts. Implementation and executable acceptance evidence do not yet exist.
+These were historical planning verdicts. The accepted implementation and executable acceptance evidence are recorded in the P2-01 through P2-04 closeouts above.
