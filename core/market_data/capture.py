@@ -61,6 +61,19 @@ class CaptureResult:
     capture_created: bool
 
 
+@dataclass(frozen=True, slots=True)
+class CapturePreflight:
+    """Authoritative, write-free capture context approved for one network attempt."""
+
+    run: IngestionRunIdentity
+    policy: RightsPolicy
+    request: SanitizedRequestIdentity
+    request_set: tuple[SanitizedRequestIdentity, ...]
+    request_sha256: str
+    request_set_sha256: str
+    rights_checked_at: datetime
+
+
 def request_set_sha256(requests: Sequence[SanitizedRequestIdentity]) -> str:
     """Hash a non-empty, order-independent set of sanitized requests."""
 
@@ -77,6 +90,73 @@ def _utc_now() -> datetime:
     """Return the trusted operation clock used for storage-right evaluation."""
 
     return datetime.now(UTC)
+
+
+def preflight_capture_rights(
+    *,
+    engine: Engine,
+    run_id: UUID,
+    request: SanitizedRequestIdentity,
+    request_set: Sequence[SanitizedRequestIdentity],
+    purpose: str,
+    storage: str,
+    fetched_at: datetime | None = None,
+) -> CapturePreflight:
+    """Perform a write-free current-rights check before a network attempt.
+
+    The helper reads and validates the authoritative ingestion run, policy,
+    request-set membership, request-set source lineage, and optional capture
+    chronology. It does not access the artifact store or perform database
+    writes. ``capture_raw_artifact`` repeats the current-rights check after
+    the network boundary.
+    """
+
+    if not isinstance(engine, Engine):
+        raise TypeError("engine must be a SQLAlchemy Engine")
+    if not isinstance(request, SanitizedRequestIdentity):
+        raise TypeError("request must be a SanitizedRequestIdentity")
+    if fetched_at is not None:
+        _require_aware(fetched_at, field_name="fetched_at")
+
+    requests = tuple(request_set)
+    computed_request_set_sha256 = request_set_sha256(requests)
+    current_request_sha256 = canonical_sha256(request)
+    member_hashes = {canonical_sha256(item) for item in requests}
+    if current_request_sha256 not in member_hashes:
+        raise CaptureLineageError("current request is not a member of the request set")
+
+    rights_checked_at = _utc_now()
+    _require_aware(rights_checked_at, field_name="rights_checked_at")
+    if fetched_at is not None and rights_checked_at < fetched_at:
+        raise CaptureLineageError("rights_checked_at must not precede fetched_at")
+
+    with engine.connect() as connection:
+        run, policy = _load_run_and_policy(connection, run_id)
+        _validate_capture_lineage(
+            run=run,
+            request=request,
+            request_set=requests,
+            computed_request_set_sha256=computed_request_set_sha256,
+            fetched_at=fetched_at,
+        )
+        decision = evaluate_rights(
+            policy,
+            as_of=rights_checked_at,
+            purpose=purpose,
+            storage=storage,
+        )
+        if decision is not RightsDecisionCode.ELIGIBLE:
+            raise CaptureRightsDeniedError(decision)
+
+    return CapturePreflight(
+        run=run,
+        policy=policy,
+        request=request,
+        request_set=requests,
+        request_sha256=current_request_sha256,
+        request_set_sha256=computed_request_set_sha256,
+        rights_checked_at=rights_checked_at,
+    )
 
 
 def capture_raw_artifact(
@@ -123,16 +203,13 @@ def capture_raw_artifact(
 
     with engine.begin() as connection:
         run, policy = _load_run_and_policy(connection, run_id)
-        if any(item.resource.source_key != run.policy.source_key for item in requests):
-            raise CaptureLineageError(
-                "every request in the request set must match ingestion run source"
-            )
-        if request.resource.source_key != run.policy.source_key:
-            raise CaptureLineageError("request source does not match ingestion run source")
-        if computed_request_set_sha256 != run.request_set_sha256:
-            raise CaptureLineageError("request set hash does not match ingestion run")
-        if fetched_at < run.started_at:
-            raise CaptureLineageError("fetched_at must not precede ingestion run start")
+        _validate_capture_lineage(
+            run=run,
+            request=request,
+            request_set=requests,
+            computed_request_set_sha256=computed_request_set_sha256,
+            fetched_at=fetched_at,
+        )
 
         decision = evaluate_rights(
             policy,
@@ -173,6 +250,28 @@ def capture_raw_artifact(
 def _require_aware(value: datetime, *, field_name: str) -> None:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{field_name} must be timezone-aware")
+
+
+def _validate_capture_lineage(
+    *,
+    run: IngestionRunIdentity,
+    request: SanitizedRequestIdentity,
+    request_set: Sequence[SanitizedRequestIdentity],
+    computed_request_set_sha256: str,
+    fetched_at: datetime | None,
+) -> None:
+    """Validate lineage against the authoritative persisted run and policy."""
+
+    if any(item.resource.source_key != run.policy.source_key for item in request_set):
+        raise CaptureLineageError(
+            "every request in the request set must match ingestion run source"
+        )
+    if request.resource.source_key != run.policy.source_key:
+        raise CaptureLineageError("request source does not match ingestion run source")
+    if computed_request_set_sha256 != run.request_set_sha256:
+        raise CaptureLineageError("request set hash does not match ingestion run")
+    if fetched_at is not None and fetched_at < run.started_at:
+        raise CaptureLineageError("fetched_at must not precede ingestion run start")
 
 
 def _load_run_and_policy(
@@ -289,8 +388,10 @@ __all__ = [
     "CaptureConflictError",
     "CaptureError",
     "CaptureLineageError",
+    "CapturePreflight",
     "CaptureResult",
     "CaptureRightsDeniedError",
     "capture_raw_artifact",
+    "preflight_capture_rights",
     "request_set_sha256",
 ]
