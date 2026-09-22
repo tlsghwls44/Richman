@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from types import MappingProxyType
@@ -192,7 +192,7 @@ class KrxTransportResponse:
     """Synthetic transport outcome; no provider error body is interpreted."""
 
     status_code: int
-    body: bytes
+    body: bytes = field(repr=False)
 
     def __post_init__(self) -> None:
         if isinstance(self.status_code, bool) or not isinstance(self.status_code, int):
@@ -218,7 +218,7 @@ class KrxParsedResponse:
     resource_key: str
     business_date: date
     classification: KrxResponseClassification
-    rows: tuple[Mapping[str, str], ...]
+    rows: tuple[Mapping[str, str], ...] = field(repr=False)
 
 
 @dataclass(frozen=True, slots=True)

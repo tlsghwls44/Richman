@@ -34,6 +34,7 @@ from core.market_data import (
     P2_05_SERVICE_SPEC_PIN,
     CaptureRightsDeniedError,
     KrxFetchResult,
+    KrxParsedResponse,
     KrxResponseClassification,
     KrxTransportResponse,
     TemporaryLocalArtifactStore,
@@ -510,6 +511,34 @@ def test_high_level_adapter_has_fixed_contract_and_no_raw_payload() -> None:
     assert "payload" not in result_fields
     assert "raw_body" not in result_fields
     assert "body" not in result_fields
+
+
+def test_transport_and_parsed_payloads_are_hidden_from_repr() -> None:
+    request = krx_request_identity("kospi_daily_trading", BUSINESS_DATE)
+    body_marker = "SYNTHETIC_BODY_REPR_MARKER"
+    row_marker = "SYNTHETIC_ROW_REPR_MARKER"
+    response = KrxTransportResponse(200, body_marker.encode())
+    parsed = KrxParsedResponse(
+        resource_key="kospi_daily_trading",
+        business_date=BUSINESS_DATE,
+        classification=KrxResponseClassification.VALID_SUCCESS_RESULT,
+        rows=({"ISU_CD": row_marker},),
+    )
+    result = KrxFetchResult(
+        request=request,
+        classification=parsed.classification,
+        attempts=1,
+        http_status=200,
+        parsed=parsed,
+        capture=None,
+        validation=None,
+    )
+
+    assert response.body == body_marker.encode()
+    assert row_marker == parsed.rows[0]["ISU_CD"]
+    assert body_marker not in repr(response)
+    assert row_marker not in repr(parsed)
+    assert row_marker not in repr(result)
 
 
 @pytest.mark.integration
