@@ -14,9 +14,9 @@ an HTTP 200 response that is not the pinned success envelope fails closed.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
-from datetime import date, datetime
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Protocol, cast, runtime_checkable
@@ -40,7 +40,6 @@ from core.market_data.contracts import (
 from core.market_data.validation import (
     SYNTHETIC_VALIDATION_STORAGE,
     ValidationReport,
-    ValidationRule,
     ValidationRuleResult,
     ValidationSubject,
     validate_capture,
@@ -51,9 +50,12 @@ KRX_RULE_VERSION = "p2-05-v1"
 KRX_CAPTURE_PURPOSE = "synthetic_fixture_capture"
 KRX_CAPTURE_STORAGE = SYNTHETIC_VALIDATION_STORAGE
 KRX_SUCCESS_ROW_CONTAINER = "OutBlock_1"
-KRX_REQUEST_PARAMETER = "basDd"
-KRX_OPERATION = "krx.open_api"
-KRX_MAX_ATTEMPTS = 3
+KRX_REQUEST_PARAMETER = "requested_business_date"
+KRX_OPERATION = "fetch_business_date_snapshot"
+KRX_MAX_ATTEMPTS = 2
+KRX_MAX_RESPONSE_BYTES = 1_048_576
+KRX_MAX_ROWS = 10_000
+_RETRYABLE_HTTP_STATUSES = frozenset({429, 502, 503, 504})
 
 P2_05_SERVICE_SPEC_PIN = "PASS_BOUNDED_TO_DOCUMENTED_SUCCESS_CONTRACT"
 KRX_PROVIDER_ERROR_ENVELOPE = "DEFERRED_UNDOCUMENTED"
@@ -230,7 +232,17 @@ class KrxFetchResult:
     parsed: KrxParsedResponse | None
     capture: CaptureResult | None
     validation: ValidationReport | None
-    payload: bytes | None = field(repr=False)
+
+
+def _utc_now() -> datetime:
+    """Return the private trusted UTC clock for transport completion timestamps."""
+
+    return datetime.now(UTC)
+
+
+def _require_aware(value: datetime, *, field_name: str) -> None:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError(f"{field_name} must be timezone-aware")
 
 
 def _require_resource_spec(resource_key: str) -> KrxServiceSpec:
@@ -262,7 +274,7 @@ def krx_request_identity(
         parameters=(
             RequestParameter(
                 name=KRX_REQUEST_PARAMETER,
-                value=checked_date.strftime("%Y%m%d"),
+                value=checked_date.isoformat(),
             ),
         ),
     )
@@ -279,6 +291,14 @@ def _parse_json_success_envelope(
 ) -> KrxParsedResponse:
     spec = _require_resource_spec(resource_key)
     checked_date = _require_business_date(business_date)
+
+    if len(payload) > KRX_MAX_RESPONSE_BYTES:
+        return KrxParsedResponse(
+            resource_key=resource_key,
+            business_date=checked_date,
+            classification=KrxResponseClassification.MALFORMED_RESPONSE,
+            rows=(),
+        )
 
     try:
         decoded = payload.decode("utf-8")
@@ -326,6 +346,13 @@ def _parse_json_success_envelope(
             resource_key=resource_key,
             business_date=checked_date,
             classification=KrxResponseClassification.MISSING_SUCCESS_ROW_CONTAINER,
+            rows=(),
+        )
+    if len(container) > KRX_MAX_ROWS:
+        return KrxParsedResponse(
+            resource_key=resource_key,
+            business_date=checked_date,
+            classification=KrxResponseClassification.MALFORMED_RESPONSE,
             rows=(),
         )
 
@@ -553,7 +580,6 @@ def _empty_result(
         parsed=None,
         capture=None,
         validation=None,
-        payload=None,
     )
 
 
@@ -566,85 +592,69 @@ def capture_krx_resource(
     capture_id: UUID,
     resource_key: str,
     business_date: date,
-    fetched_at: datetime,
-    purpose: str = KRX_CAPTURE_PURPOSE,
-    storage: str = KRX_CAPTURE_STORAGE,
     evaluation_token: UUID | None = None,
-    max_attempts: int = KRX_MAX_ATTEMPTS,
-    rules: Sequence[ValidationRule] | None = None,
 ) -> KrxFetchResult:
     """Fetch one synthetic fixture with rights-gated bounded retries and capture."""
 
     if not isinstance(transport, KrxTransport):
         raise TypeError("transport must implement KrxTransport.fetch")
-    if isinstance(max_attempts, bool) or not isinstance(max_attempts, int):
-        raise TypeError("max_attempts must be an integer")
-    if max_attempts < 1 or max_attempts > KRX_MAX_ATTEMPTS:
-        raise ValueError(f"max_attempts must be between 1 and {KRX_MAX_ATTEMPTS}")
     if not isinstance(run_id, UUID):
         raise TypeError("run_id must be a UUID")
     if not isinstance(capture_id, UUID):
         raise TypeError("capture_id must be a UUID")
-    if not isinstance(fetched_at, datetime):
-        raise TypeError("fetched_at must be a datetime")
 
     request = krx_request_identity(resource_key, business_date)
     request_set = (request,)
-    configured_rules = (
-        krx_validation_rules(resource_key, business_date) if rules is None else tuple(rules)
-    )
+    configured_rules = krx_validation_rules(resource_key, business_date)
     token = uuid4() if evaluation_token is None else evaluation_token
     if not isinstance(token, UUID):
         raise TypeError("evaluation_token must be a UUID")
 
-    last_classification = KrxResponseClassification.TRANSPORT_FAILURE
-    last_status: int | None = None
-    for attempt in range(1, max_attempts + 1):
+    for attempt in range(1, KRX_MAX_ATTEMPTS + 1):
         preflight_capture_rights(
             engine=engine,
             run_id=run_id,
             request=request,
             request_set=request_set,
-            purpose=purpose,
-            storage=storage,
-            fetched_at=fetched_at,
+            purpose=KRX_CAPTURE_PURPOSE,
+            storage=KRX_CAPTURE_STORAGE,
         )
         try:
             response = transport.fetch(request)
-        except Exception:
-            last_classification = KrxResponseClassification.TRANSPORT_FAILURE
-            last_status = None
-            if attempt < max_attempts:
+        except (TimeoutError, ConnectionResetError):
+            if attempt < KRX_MAX_ATTEMPTS:
                 continue
             return _empty_result(
                 request,
-                classification=last_classification,
+                classification=KrxResponseClassification.TRANSPORT_FAILURE,
+                attempts=attempt,
+            )
+        except Exception:
+            return _empty_result(
+                request,
+                classification=KrxResponseClassification.TRANSPORT_FAILURE,
                 attempts=attempt,
             )
 
         if not isinstance(response, KrxTransportResponse):
-            last_classification = KrxResponseClassification.TRANSPORT_FAILURE
-            last_status = None
-            if attempt < max_attempts:
-                continue
             return _empty_result(
                 request,
-                classification=last_classification,
+                classification=KrxResponseClassification.TRANSPORT_FAILURE,
                 attempts=attempt,
             )
 
-        last_status = response.status_code
         if response.status_code != 200:
-            last_classification = KrxResponseClassification.HTTP_NON_SUCCESS
-            if attempt < max_attempts:
+            if response.status_code in _RETRYABLE_HTTP_STATUSES and attempt < KRX_MAX_ATTEMPTS:
                 continue
             return _empty_result(
                 request,
-                classification=last_classification,
+                classification=KrxResponseClassification.HTTP_NON_SUCCESS,
                 attempts=attempt,
-                http_status=last_status,
+                http_status=response.status_code,
             )
 
+        fetched_at = _utc_now()
+        _require_aware(fetched_at, field_name="fetched_at")
         parsed = parse_krx_response(
             response.body,
             resource_key=resource_key,
@@ -659,8 +669,8 @@ def capture_krx_resource(
             request_set=request_set,
             payload=response.body,
             fetched_at=fetched_at,
-            purpose=purpose,
-            storage=storage,
+            purpose=KRX_CAPTURE_PURPOSE,
+            storage=KRX_CAPTURE_STORAGE,
             source_revision=None,
             artifact_format="json",
         )
@@ -679,14 +689,12 @@ def capture_krx_resource(
             parsed=parsed,
             capture=capture,
             validation=validation,
-            payload=response.body,
         )
 
     return _empty_result(
         request,
-        classification=last_classification,
-        attempts=max_attempts,
-        http_status=last_status,
+        classification=KrxResponseClassification.TRANSPORT_FAILURE,
+        attempts=KRX_MAX_ATTEMPTS,
     )
 
 
@@ -697,6 +705,8 @@ __all__ = [
     "KRX_CAPTURE_PURPOSE",
     "KRX_CAPTURE_STORAGE",
     "KRX_MAX_ATTEMPTS",
+    "KRX_MAX_RESPONSE_BYTES",
+    "KRX_MAX_ROWS",
     "KRX_OPERATION",
     "KRX_PROVIDER_ERROR_ENVELOPE",
     "KRX_REQUEST_PARAMETER",

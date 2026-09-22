@@ -4,6 +4,7 @@ import inspect
 import json
 import os
 from dataclasses import dataclass, field
+from dataclasses import fields as dataclass_fields
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import cast
@@ -21,6 +22,8 @@ from core.market_data import (
     KRX_CAPTURE_PURPOSE,
     KRX_CAPTURE_STORAGE,
     KRX_MAX_ATTEMPTS,
+    KRX_MAX_RESPONSE_BYTES,
+    KRX_MAX_ROWS,
     KRX_PROVIDER_ERROR_ENVELOPE,
     KRX_RESOURCE_KEYS,
     KRX_RULE_VERSION,
@@ -30,6 +33,7 @@ from core.market_data import (
     KRX_VALIDATION_RULE_IDS,
     P2_05_SERVICE_SPEC_PIN,
     CaptureRightsDeniedError,
+    KrxFetchResult,
     KrxResponseClassification,
     KrxTransportResponse,
     TemporaryLocalArtifactStore,
@@ -110,6 +114,7 @@ def database_engine(monkeypatch: pytest.MonkeyPatch) -> Engine:
 @pytest.fixture(autouse=True)
 def trusted_operation_clocks(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("core.market_data.capture._utc_now", lambda: OPERATION_AT)
+    monkeypatch.setattr("core.market_data.krx._utc_now", lambda: OPERATION_AT)
     monkeypatch.setattr("core.market_data.validation._utc_now", lambda: OPERATION_AT)
 
 
@@ -249,6 +254,15 @@ def _counts(engine: Engine, *, capture_id: UUID, payload: bytes) -> tuple[int, i
     return raw_count, capture_count, finding_count
 
 
+def _table_counts(engine: Engine) -> tuple[int, int, int]:
+    with engine.connect() as connection:
+        return (
+            connection.execute(select(func.count()).select_from(raw_artifacts)).scalar_one(),
+            connection.execute(select(func.count()).select_from(artifact_captures)).scalar_one(),
+            connection.execute(select(func.count()).select_from(validation_findings)).scalar_one(),
+        )
+
+
 def test_service_spec_pin_and_four_service_mappings() -> None:
     assert P2_05_SERVICE_SPEC_PIN == "PASS_BOUNDED_TO_DOCUMENTED_SUCCESS_CONTRACT"
     assert KRX_PROVIDER_ERROR_ENVELOPE == "DEFERRED_UNDOCUMENTED"
@@ -272,10 +286,12 @@ def test_request_identity_is_deterministic_and_singleton() -> None:
     assert first == second
     assert first.resource.source_key == KRX_SOURCE_KEY
     assert first.resource.resource_key == "kospi_daily_trading"
-    assert first.operation == "krx.open_api"
+    assert first.operation == "fetch_business_date_snapshot"
     assert first.parameters == (first.parameters[0],)
-    assert first.parameters[0].name == "basDd"
-    assert first.parameters[0].value == BUSINESS_DATE_TEXT
+    assert first.parameters[0].name == "requested_business_date"
+    assert first.parameters[0].value == BUSINESS_DATE.isoformat()
+    assert "basDd" not in repr(first)
+    assert BUSINESS_DATE_TEXT not in repr(first)
     assert request_set_sha256((first,)) == request_set_sha256((second,))
 
 
@@ -290,7 +306,6 @@ def test_unsupported_service_and_invalid_date_reject_before_transport() -> None:
             capture_id=uuid4(),
             resource_key="unsupported_service",
             business_date=BUSINESS_DATE,
-            fetched_at=FETCHED_AT,
         )
     assert transport.calls == []
 
@@ -303,7 +318,6 @@ def test_unsupported_service_and_invalid_date_reject_before_transport() -> None:
             capture_id=uuid4(),
             resource_key="kospi_daily_trading",
             business_date=cast(date, "20260920"),
-            fetched_at=FETCHED_AT,
         )
     assert transport.calls == []
 
@@ -374,6 +388,28 @@ def test_empty_documented_success_result_is_distinct() -> None:
     )
     assert result.classification is KrxResponseClassification.EMPTY_SUCCESS_RESULT
     assert result.rows == ()
+
+
+def test_response_and_row_safety_caps_fail_closed_without_truncation() -> None:
+    oversized_response = parse_krx_response(
+        b"0" * (KRX_MAX_RESPONSE_BYTES + 1),
+        resource_key="kospi_daily_trading",
+        business_date=BUSINESS_DATE,
+    )
+    assert oversized_response.classification is KrxResponseClassification.MALFORMED_RESPONSE
+    assert oversized_response.rows == ()
+
+    oversized_row_payload = _json(
+        {KRX_SUCCESS_ROW_CONTAINER: [{} for _ in range(KRX_MAX_ROWS + 1)]}
+    )
+    assert len(oversized_row_payload) <= KRX_MAX_RESPONSE_BYTES
+    oversized_rows = parse_krx_response(
+        oversized_row_payload,
+        resource_key="kospi_daily_trading",
+        business_date=BUSINESS_DATE,
+    )
+    assert oversized_rows.classification is KrxResponseClassification.MALFORMED_RESPONSE
+    assert oversized_rows.rows == ()
 
 
 @pytest.mark.parametrize(
@@ -462,6 +498,20 @@ def test_no_real_transport_or_credential_escape_hatch() -> None:
     assert "headers" not in inspect.signature(build_krx_request).parameters
 
 
+def test_high_level_adapter_has_fixed_contract_and_no_raw_payload() -> None:
+    parameters = inspect.signature(capture_krx_resource).parameters
+    assert "rules" not in parameters
+    assert "fetched_at" not in parameters
+    assert "purpose" not in parameters
+    assert "storage" not in parameters
+    assert "max_attempts" not in parameters
+
+    result_fields = {item.name for item in dataclass_fields(KrxFetchResult)}
+    assert "payload" not in result_fields
+    assert "raw_body" not in result_fields
+    assert "body" not in result_fields
+
+
 @pytest.mark.integration
 def test_expired_rights_means_zero_attempts_and_zero_writes(
     database_engine: Engine, tmp_path: Path
@@ -485,7 +535,6 @@ def test_expired_rights_means_zero_attempts_and_zero_writes(
             capture_id=capture_id,
             resource_key="kospi_daily_trading",
             business_date=BUSINESS_DATE,
-            fetched_at=FETCHED_AT,
         )
 
     assert exc_info.value.decision.value == "EXPIRED"
@@ -500,6 +549,8 @@ def test_preflight_is_write_free_and_validates_authoritative_lineage(
 ) -> None:
     request = krx_request_identity("kospi_security_master", BUSINESS_DATE)
     run_id = _insert_policy_and_run(database_engine, request=request)
+    before_counts = _table_counts(database_engine)
+    before_files = tuple(tmp_path.rglob("*"))
 
     preflight = preflight_capture_rights(
         engine=database_engine,
@@ -515,9 +566,8 @@ def test_preflight_is_write_free_and_validates_authoritative_lineage(
     assert preflight.request == request
     assert preflight.request_set == (request,)
     assert preflight.policy.policy.source_key == KRX_SOURCE_KEY
-    assert not list(tmp_path.rglob("*"))
-    with database_engine.connect() as connection:
-        assert connection.execute(select(func.count()).select_from(raw_artifacts)).scalar_one() >= 0
+    assert _table_counts(database_engine) == before_counts
+    assert tuple(tmp_path.rglob("*")) == before_files == ()
 
 
 @pytest.mark.integration
@@ -538,15 +588,59 @@ def test_timeout_retry_is_bounded_and_rights_are_rechecked_before_each_retry(
         capture_id=uuid4(),
         resource_key="kospi_daily_trading",
         business_date=BUSINESS_DATE,
-        fetched_at=FETCHED_AT,
-        max_attempts=2,
     )
 
     assert result.classification is KrxResponseClassification.TRANSPORT_FAILURE
     assert result.attempts == 2
     assert len(transport.calls) == 2
     assert all(item == request for item in transport.calls)
-    assert KRX_MAX_ATTEMPTS == 3
+    assert KRX_MAX_ATTEMPTS == 2
+
+
+@pytest.mark.integration
+def test_connection_reset_retry_is_bounded(database_engine: Engine, tmp_path: Path) -> None:
+    request = krx_request_identity("kospi_daily_trading", BUSINESS_DATE)
+    run_id = _insert_policy_and_run(database_engine, request=request)
+    transport = FakeKrxTransport(
+        [ConnectionResetError("SYNTHETIC_CONNECTION_RESET")] * KRX_MAX_ATTEMPTS
+    )
+
+    result = capture_krx_resource(
+        engine=database_engine,
+        store=TemporaryLocalArtifactStore(tmp_path),
+        transport=transport,
+        run_id=run_id,
+        capture_id=uuid4(),
+        resource_key="kospi_daily_trading",
+        business_date=BUSINESS_DATE,
+    )
+
+    assert result.classification is KrxResponseClassification.TRANSPORT_FAILURE
+    assert result.attempts == KRX_MAX_ATTEMPTS
+    assert len(transport.calls) == KRX_MAX_ATTEMPTS
+
+
+@pytest.mark.integration
+def test_unexpected_transport_exception_is_not_retried(
+    database_engine: Engine, tmp_path: Path
+) -> None:
+    request = krx_request_identity("kospi_daily_trading", BUSINESS_DATE)
+    run_id = _insert_policy_and_run(database_engine, request=request)
+    transport = FakeKrxTransport([RuntimeError("SYNTHETIC_UNEXPECTED_TRANSPORT")])
+
+    result = capture_krx_resource(
+        engine=database_engine,
+        store=TemporaryLocalArtifactStore(tmp_path),
+        transport=transport,
+        run_id=run_id,
+        capture_id=uuid4(),
+        resource_key="kospi_daily_trading",
+        business_date=BUSINESS_DATE,
+    )
+
+    assert result.classification is KrxResponseClassification.TRANSPORT_FAILURE
+    assert result.attempts == 1
+    assert len(transport.calls) == 1
 
 
 @pytest.mark.integration
@@ -574,8 +668,6 @@ def test_rights_denial_on_retry_stops_before_second_transport_call(
             capture_id=uuid4(),
             resource_key="kospi_daily_trading",
             business_date=BUSINESS_DATE,
-            fetched_at=FETCHED_AT,
-            max_attempts=2,
         )
 
     assert exc_info.value.decision.value == "EXPIRED"
@@ -585,20 +677,29 @@ def test_rights_denial_on_retry_stops_before_second_transport_call(
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
-    "response",
+    ("status_code", "expected_attempts"),
     [
-        KrxTransportResponse(503, b'{"synthetic_http":"non_success"}'),
-        KrxTransportResponse(429, b"SYNTHETIC_HTTP_NON_SUCCESS_BODY"),
+        (429, 2),
+        (502, 2),
+        (503, 2),
+        (504, 2),
+        (400, 1),
+        (401, 1),
+        (403, 1),
+        (404, 1),
+        (500, 1),
     ],
 )
-def test_http_non_success_is_transport_outcome_and_body_is_not_parsed(
+def test_http_retry_policy_is_transient_only(
     database_engine: Engine,
     tmp_path: Path,
-    response: KrxTransportResponse,
+    status_code: int,
+    expected_attempts: int,
 ) -> None:
     request = krx_request_identity("kospi_daily_trading", BUSINESS_DATE)
     run_id = _insert_policy_and_run(database_engine, request=request)
-    transport = FakeKrxTransport([response])
+    response = KrxTransportResponse(status_code, b"SYNTHETIC_HTTP_NON_SUCCESS_BODY")
+    transport = FakeKrxTransport([response] * KRX_MAX_ATTEMPTS)
 
     result = capture_krx_resource(
         engine=database_engine,
@@ -608,13 +709,12 @@ def test_http_non_success_is_transport_outcome_and_body_is_not_parsed(
         capture_id=uuid4(),
         resource_key="kospi_daily_trading",
         business_date=BUSINESS_DATE,
-        fetched_at=FETCHED_AT,
-        max_attempts=1,
     )
 
     assert result.classification is KrxResponseClassification.HTTP_NON_SUCCESS
-    assert result.http_status == response.status_code
-    assert result.payload is None
+    assert result.http_status == status_code
+    assert result.attempts == expected_attempts
+    assert len(transport.calls) == expected_attempts
     assert result.parsed is None
     assert result.capture is None
     assert "SYNTHETIC_HTTP_NON_SUCCESS_BODY" not in repr(result)
@@ -640,7 +740,6 @@ def test_valid_success_is_captured_once_validated_authoritatively_and_preserved(
         capture_id=capture_id,
         resource_key="kospi_daily_trading",
         business_date=BUSINESS_DATE,
-        fetched_at=FETCHED_AT,
         evaluation_token=uuid4(),
     )
 
@@ -648,6 +747,7 @@ def test_valid_success_is_captured_once_validated_authoritatively_and_preserved(
     assert result.attempts == 1
     assert len(transport.calls) == 1
     assert result.capture is not None
+    assert result.capture.capture.fetched_at == OPERATION_AT
     assert result.capture.capture.source_revision is None
     assert result.validation is not None
     assert result.validation.aggregate_disposition is ValidationDisposition.VALID
@@ -675,7 +775,6 @@ def test_empty_success_is_captured_and_quarantined_without_losing_raw_evidence(
         capture_id=capture_id,
         resource_key="kospi_security_master",
         business_date=BUSINESS_DATE,
-        fetched_at=FETCHED_AT,
     )
 
     assert result.classification is KrxResponseClassification.EMPTY_SUCCESS_RESULT
