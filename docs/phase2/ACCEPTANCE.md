@@ -1,10 +1,10 @@
 # Phase 2 Bounded Market Data Acceptance
 
-Status: P2_04_ACCEPTED / FOUNDATION_READY  
-Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`  
-Current SoT: `main@41b93a5b24563ac7c86dddf43ccd1641b2b22733`
+Status: P2_05_ACCEPTED / FOUNDATION_READY<br>
+Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`<br>
+Current SoT: `main@b9ff8ef0752e5039874bdfce2423d5622897662f`
 
-This document defines acceptance for the bounded Phase 2 Market Data implementation. P2-01 through P2-04 are accepted and `P2_FOUNDATION_READY=PASS` for the bounded Market Data Foundation only. The global Market Data Gate is not promoted.
+This document defines acceptance for the bounded Phase 2 Market Data implementation. P2-01 through P2-05 are accepted, and `P2_FOUNDATION_READY=PASS` remains scoped to the bounded Market Data Foundation established by P2-01 through P2-04. P2-05 acceptance does not promote the global Market Data Gate or downstream readiness.
 
 ## Entry and global safety
 
@@ -26,6 +26,7 @@ P2_01_IMPLEMENTATION=PASS
 P2_02_METADATA_PERSISTENCE=PASS
 P2_03_RAW_ARTIFACT_CAPTURE=PASS
 P2_04_VALIDATION_QUARANTINE=PASS
+P2_05_KRX_BOUNDED_ADAPTER=PASS
 P2_FOUNDATION_READY=PASS
 FOUNDATION_READY_SCOPE=BOUNDED_MARKET_DATA_FOUNDATION_ONLY
 P2_BOUNDED_INGEST_READY=NO
@@ -33,6 +34,7 @@ P2_PIT_DATASET_READY=NO
 P2_RESEARCH_DATASET_READY=NO
 PAPER_READY=NO
 LIVE_READY=NO
+P2_06_STATUS=NOT_STARTED
 ```
 
 Conditional entry permits safety/data-foundation implementation only. It does not approve market-complete datasets, empirical strategy performance, PAPER, LIVE or production use.
@@ -51,7 +53,7 @@ Required:
 - versioned validation findings and preserved quarantine evidence;
 - synthetic tests, disposable PostgreSQL integration and Foundation CI green.
 
-Current status: `PASS`. P2-01 through P2-04 are accepted. This is bounded Market Data Foundation readiness only; it does not promote `MARKET_DATA_GATE`, source/data readiness, PAPER or LIVE.
+Current status: `PASS`. P2-01 through P2-04 establish bounded Market Data Foundation readiness. P2-05 acceptance does not change that scope or promote `MARKET_DATA_GATE`, source/data readiness, PAPER or LIVE.
 
 ### P2_BOUNDED_INGEST_READY
 
@@ -63,7 +65,7 @@ Required:
 - count/schema/identity/rights validation and structured rejection;
 - no broad collection or coverage claim.
 
-Current status: `NOT_STARTED`.
+Current status: `NO`. P2-05 KRX adapter acceptance covers synthetic fixtures and a fake/injected transport only; the OpenDART bounded adapter in P2-07 remains `NOT_STARTED`, and real provider transport/storage is not approved.
 
 ### P2_PIT_DATASET_READY
 
@@ -123,7 +125,7 @@ Deferral is accepted only while unsupported dates fail closed, excluded dates an
 | P2-02 metadata persistence | `PASS` | PR #23 merged; Run 57; 111 tests; Alembic 0003 accepted on richman-dev; seven private metadata tables with RLS/grant checks |
 | P2-03 raw artifact capture | `PASS` | PR #25; Foundation CI Run 66; 141 tests; temporary synthetic content-addressed capture; rights and secret exclusion |
 | P2-04 validation/quarantine | `PASS` | PR #27 merged; Foundation CI Run 72; 191 tests; versioned findings, preserved lineage and logical quarantine |
-| P2-05 KRX bounded adapter | `NOT_STARTED` | separate API/fixture approval and market restrictions |
+| P2-05 KRX bounded adapter | `PASS` | PR #29 merged; Foundation CI Run 77; 228 tests; documented success contract; approved bounded resources; synthetic fixtures/fake transport only |
 | P2-06 KRX normalization/session manifest | `NOT_STARTED` | separate bounded normalization and session evidence |
 | P2-07 OpenDART provenance | `NOT_STARTED` | separate receipt/content lineage approval |
 | P2-08 financial PIT | `NOT_STARTED` | separate CFS/KRW/PIT acceptance |
@@ -255,4 +257,51 @@ Rights are evaluated with a trusted UTC operation clock before retry lookup, raw
 
 Quarantine and rejection are logical, evidence-preserving dispositions: raw bytes, artifact identity and capture lineage are not moved, renamed, rewritten or deleted. Findings are append-only deterministic UUID5 records with exact-retry verification, partial/conflict fail-closed behavior and one database transaction for a configured execution. P2-04 persists no arbitrary observed summary/value, payload excerpt, exception text or generic JSON/details metadata.
 
-Next engineering review: `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`. P2-05 implementation is not started; Foundation Ready does not authorize it automatically.
+At the P2-04 closeout, the next engineering review was `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-05 has since been accepted in PR #29. The current next engineering step is `P2_06_READ_ONLY_IMPLEMENTATION_AUDIT`. P2-06 implementation has not started and is not approved automatically.
+
+## P2-05 KRX bounded adapter acceptance closeout
+
+```text
+P2_05_KRX_BOUNDED_ADAPTER=PASS
+PR #29=MERGED
+IMPLEMENTATION_HEAD=af139456344722f5f6735c5206478ec3cc41dd75
+MERGE_SHA=b9ff8ef0752e5039874bdfce2423d5622897662f
+FOUNDATION_CI=PASS_RUN_77
+PYTEST=PASS_228_TESTS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+WHEEL_PACKAGE=PASS
+DEPENDENCY_AUDIT=PASS
+P2_05_SERVICE_SPEC_PIN=PASS_BOUNDED_TO_DOCUMENTED_SUCCESS_CONTRACT
+KRX_PROVIDER_ERROR_ENVELOPE=DEFERRED_UNDOCUMENTED
+KRX_SOURCE_KEY=krx_open_api
+APPROVED_KRX_RESOURCES=kospi_security_master,kosdaq_security_master,kospi_daily_trading,kosdaq_daily_trading
+REAL_KRX_HTTP_TRANSPORT_IMPLEMENTED=false
+KRX_API_CALLED=false
+REAL_KRX_PAYLOAD_USED=false
+SOURCE_SPECIFIC_LIVE_PAYLOAD_USED=false
+LICENSED_PROVIDER_RAW_STORAGE=NOT_APPROVED
+DURABLE_RAW_STORAGE=NOT_APPROVED
+ENCRYPTION_AT_REST_IMPLEMENTATION=DEFERRED
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+P2_06_STATUS=NOT_STARTED
+NEXT_WORK=P2_06_READ_ONLY_IMPLEMENTATION_AUDIT
+```
+
+Accepted boundaries and behavior:
+
+- The service specification is pinned to the documented success contract. Only `OutBlock_1` success-envelope parsing is accepted; undocumented/error envelopes are not inferred and fail closed. The provider error envelope is deferred.
+- The source key is `krx_open_api`. Approved bounded resources are `kospi_security_master`, `kosdaq_security_master`, `kospi_daily_trading` and `kosdaq_daily_trading`.
+- Request identity is deterministic and semantic. Each request covers one service and one explicit business date.
+- Current rights are checked before network activity without writes, then checked again before capture.
+- Only a fake/injected `KrxTransport` is implemented. No real KRX HTTP transport was implemented, no KRX API was called, and no real or source-specific live KRX payload was used.
+- P2-04 KRX structural validation rules are retained. Retries are limited to transient failures with a two-attempt contract. Response size is capped at 1 MiB and row count at 10,000.
+- Raw and parsed payloads are excluded from diagnostic `repr`; logical raw/capture evidence is preserved; `source_revision=None` is used when unavailable.
+- Licensed provider raw storage and durable raw storage are not approved. Encryption-at-rest implementation is deferred.
+
+This is synthetic fixture/fake-transport acceptance only and does not establish actual KRX authenticated ingestion. `P2_BOUNDED_INGEST_READY=NO` remains because the OpenDART bounded adapter in P2-07 is `NOT_STARTED`, the real provider transport/storage path is not approved, and no live provider data was used. P2-06 is `NOT_STARTED`; only its read-only implementation audit is the recommended next work. P2-06 implementation is not approved automatically.
