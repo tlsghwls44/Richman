@@ -1,8 +1,8 @@
 # Phase 2 Bounded Market Data Implementation Plan
 
-Status: P2_04_ACCEPTED / FOUNDATION_READY  
-Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`  
-Current SoT: `main@41b93a5b24563ac7c86dddf43ccd1641b2b22733`
+Status: P2_05_ACCEPTED / FOUNDATION_READY<br>
+Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`<br>
+Current SoT: `main@b9ff8ef0752e5039874bdfce2423d5622897662f`
 
 Scope: non-production bounded Market Data foundation only
 
@@ -18,17 +18,20 @@ P2_01_IMPLEMENTATION=PASS
 P2_02_METADATA_PERSISTENCE=PASS
 P2_03_RAW_ARTIFACT_CAPTURE=PASS
 P2_04_VALIDATION_QUARANTINE=PASS
+P2_05_KRX_BOUNDED_ADAPTER=PASS
 P2_FOUNDATION_READY=PASS
 P2_BOUNDED_INGEST_READY=NO
 P2_PIT_DATASET_READY=NO
 P2_RESEARCH_DATASET_READY=NO
+MARKET_DATA_GATE=NO_GO
 PAPER_READY=NO
 LIVE_READY=NO
+P2_06_STATUS=NOT_STARTED
 ```
 
 `MARKET_DATA_GATE` and `PHASE_2_ENTRY` answer different questions. The former remains the broad data, backtest, and production approval Gate. The latter permits implementation of a restricted safety and data foundation that cannot silently represent incomplete evidence as market-complete research.
 
-The repository contains the Phase 1 Foundation, the accepted P2-01 Market Data pure contract package, the accepted P2-02 metadata persistence package, the accepted P2-03 bounded temporary synthetic raw capture package, and the accepted P2-04 source-agnostic validation/quarantine package. P2-01 remains storage-independent, migration-free and network-free; P2-02 owns the private `market_data` metadata schema and Alembic lineage persistence; P2-03 uses only temporary, unencrypted, synthetic-only, non-durable content-addressed capture; P2-04 uses synthetic fixtures, verified raw reads and append-only validation findings. This does not represent real source ingestion. Source adapters, normalized loaders, factors, strategies, workers, broker clients, PAPER execution and LIVE execution remain unimplemented.
+The repository contains the Phase 1 Foundation and accepted P2-01 through P2-05 packages. P2-01 is storage-independent, migration-free and network-free; P2-02 owns private `market_data` metadata and Alembic lineage persistence; P2-03 uses temporary, unencrypted, synthetic-only, non-durable content-addressed capture; P2-04 uses synthetic fixtures, verified raw reads and append-only validation findings. P2-05 accepts a bounded KRX adapter for documented success responses using only synthetic fixtures and a fake/injected transport. It does not implement real source transport or establish bounded-ingest readiness. Licensed/durable raw storage is not approved. Normalized loaders, factors, strategies, workers, broker clients, PAPER execution and LIVE execution remain unimplemented.
 
 ## Primary objective
 
@@ -197,7 +200,7 @@ Quarantine is represented by structured validation disposition and reason codes 
 | `P2-02` | Minimal metadata persistence | one Alembic migration, disposable-DB integrity and immutability tests |
 | `P2-03` | Raw artifact identity/capture abstraction | temporary local fixture capture, dedupe, lineage and secret exclusion |
 | `P2-04` | Validation/quarantine framework | versioned findings, disposition transitions and preserved evidence |
-| `P2-05` | KRX Daily/Master bounded adapter | approved fixture parsing and bounded transport separated; no broad collection |
+| `P2-05` | KRX Daily/Master bounded adapter | accepted by PR #29 for the documented success contract and bounded resources using synthetic fixtures/fake transport; no live API or broad collection |
 | `P2-06` | KRX normalized observations and verified session manifest | raw-like nominal data, identity/status/session guardrails |
 | `P2-07` | OpenDART receipt/content provenance adapter | append-only receipt, artifact and content-version lineage |
 | `P2-08` | Financial normalized observations and PIT selection | bounded CFS/KRW mapping and conservative `available_at` |
@@ -245,7 +248,7 @@ PYTEST=PASS_108_TESTS
 
 PR #21 was merged at `7191a51fd2d69af8f617bccebcb33eb106a4a9c5`. The accepted slice is migration-free and network-free; it does not include source ingestion, PIT selection, a validation/quarantine framework, or any production data adapter. At the time of the PR #21 closeout, `P2_FOUNDATION_READY` was not established and P2-04 had not yet started. Subsequent P2-02, P2-03 and P2-04 acceptance evidence is recorded below.
 
-The P2-02 read-only implementation audit and bounded implementation were completed in PR #23, and P2-03 was implemented and accepted in PR #25. The P2-04 read-only implementation audit returned `READY`; P2-04 was subsequently implemented and merged in PR #27, and its accepted closeout evidence is recorded below. The next engineering review is `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-05 implementation is not approved or started.
+The P2-02 read-only implementation audit and bounded implementation were completed in PR #23, and P2-03 was implemented and accepted in PR #25. The P2-04 read-only implementation audit returned `READY`; P2-04 was subsequently implemented and merged in PR #27. At the P2-04 closeout, the next review was `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; PR #29 has since accepted P2-05. The next engineering review is `P2_06_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-06 implementation is not approved automatically.
 
 ## P2-02 metadata persistence acceptance closeout
 
@@ -330,7 +333,46 @@ The accepted implementation records explicit immutable `(rule_id, rule_version)`
 
 The trusted current UTC operation clock evaluates rights before retry lookup, raw read, rule execution and finding insert. Raw bytes are read only through the verified `TemporaryLocalArtifactStore.read()` path. Missing or corrupt objects create sanitized reserved `framework.raw_integrity/p2-04-v1` rejections. A raw-integrity rejection is terminal for its evaluation token; repaired bytes require a new token, while the historical rejection remains append-only. Logical quarantine and rejection preserve raw bytes and capture lineage.
 
-Finding IDs are deterministic UUID5 values. Exact retries verify and reuse immutable findings, partial or conflicting deterministic states fail closed, and all findings for one configured-rule execution commit in one transaction with rollback on failure. P2-04 persists no arbitrary observed summary/value, payload excerpt, exception text or generic JSON/details metadata. The next engineering review is `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-05 implementation is not started.
+Finding IDs are deterministic UUID5 values. Exact retries verify and reuse immutable findings, partial or conflicting deterministic states fail closed, and all findings for one configured-rule execution commit in one transaction with rollback on failure. P2-04 persists no arbitrary observed summary/value, payload excerpt, exception text or generic JSON/details metadata. At the time of the P2-04 closeout, the next engineering review was `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-05 has since been accepted in PR #29.
+
+## P2-05 KRX bounded adapter acceptance closeout
+
+```text
+P2_05_KRX_BOUNDED_ADAPTER=PASS
+PR #29=MERGED
+IMPLEMENTATION_HEAD=af139456344722f5f6735c5206478ec3cc41dd75
+MERGE_SHA=b9ff8ef0752e5039874bdfce2423d5622897662f
+FOUNDATION_CI=PASS_RUN_77
+PYTEST=PASS_228_TESTS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+WHEEL_PACKAGE=PASS
+DEPENDENCY_AUDIT=PASS
+P2_05_SERVICE_SPEC_PIN=PASS_BOUNDED_TO_DOCUMENTED_SUCCESS_CONTRACT
+KRX_PROVIDER_ERROR_ENVELOPE=DEFERRED_UNDOCUMENTED
+KRX_SOURCE_KEY=krx_open_api
+APPROVED_KRX_RESOURCES=kospi_security_master,kosdaq_security_master,kospi_daily_trading,kosdaq_daily_trading
+REAL_KRX_HTTP_TRANSPORT_IMPLEMENTED=false
+KRX_API_CALLED=false
+REAL_KRX_PAYLOAD_USED=false
+SOURCE_SPECIFIC_LIVE_PAYLOAD_USED=false
+LICENSED_PROVIDER_RAW_STORAGE=NOT_APPROVED
+DURABLE_RAW_STORAGE=NOT_APPROVED
+ENCRYPTION_AT_REST_IMPLEMENTATION=DEFERRED
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+PAPER_READY=NO
+LIVE_READY=NO
+P2_06_STATUS=NOT_STARTED
+NEXT_WORK=P2_06_READ_ONLY_IMPLEMENTATION_AUDIT
+```
+
+The accepted adapter uses deterministic semantic request identity and one service with one explicit business date. It performs a write-free current-rights preflight before network activity and a second current-rights check before capture. Only a fake/injected `KrxTransport` is implemented; no real KRX HTTP transport or API call was made. Parsing is pinned to the documented `OutBlock_1` success envelope. Undocumented or error envelopes are not guessed and fail closed; the provider error envelope remains deferred.
+
+The bounded resources are `kospi_security_master`, `kosdaq_security_master`, `kospi_daily_trading` and `kosdaq_daily_trading` under source key `krx_open_api`. The implementation preserves P2-04 KRX structural validation rules; retries transient failures only, with a two-attempt contract; caps responses at 1 MiB and rows at 10,000; and excludes raw/parsed payloads from diagnostic representations. It preserves logical raw/capture evidence and uses `source_revision=None` when unavailable. No real payload or source-specific live payload was used.
+
+P2-05 acceptance is synthetic-fixture/fake-transport acceptance only. `P2_BOUNDED_INGEST_READY=NO` remains because the OpenDART bounded adapter in P2-07 has not started, the real provider transport/storage path is not approved, and this acceptance did not use live provider data. P2-06 remains `NOT_STARTED`; its next step is a read-only implementation audit, and implementation is not approved automatically.
 
 ## Historical first-package test scope
 

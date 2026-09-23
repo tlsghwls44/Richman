@@ -1,6 +1,6 @@
 # Project Roadmap
 
-기준일: 2026-09-21 · 상태: Phase 1 수용 / Phase 2 bounded implementation 진행 (P2-04 accepted; Foundation Ready)
+기준일: 2026-09-23 · 상태: Phase 1 수용 / Phase 2 bounded implementation 진행 (P2-05 accepted; Foundation Ready)
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -70,4 +70,24 @@ Phase 0/1 이력은 유지한다. 이 재정립은 비운영 Research를 위한 
 
 Historical KRX exceptional-session completeness는 Class B guardrail이다. Verified session/open manifest 밖의 날짜는 fail closed하고, 범위 확대·contiguous full-history·PAPER/LIVE 전에 다시 연다.
 
-상세 범위와 수용 기준은 [Phase 2 Bounded Plan](../phase2/BOUNDED_IMPLEMENTATION_PLAN.md)과 [Phase 2 Acceptance](../phase2/ACCEPTANCE.md)를 따른다. P2-01 manifest/lineage contracts는 PR #21로, P2-02 metadata persistence는 PR #23으로, P2-03 bounded temporary synthetic raw artifact capture는 PR #25로, P2-04 source-agnostic validation/quarantine는 PR #27로 각각 구현·수용되었다. P2-04 evidence는 Foundation CI Run 72, 191 tests, migration-free/dependency-free 검증과 no shared Supabase mutation/no real source payload 경계를 포함한다. `P2_FOUNDATION_READY=PASS`는 bounded Market Data Foundation에만 해당하며 `MARKET_DATA_GATE=NO_GO`와 후속 readiness 수준을 승격하지 않는다. Phase 2는 P2-05 이후로 계속되며, 다음 engineering review는 `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`이다. P2-05 구현은 시작되지 않았다.
+상세 범위와 수용 기준은 [Phase 2 Bounded Plan](../phase2/BOUNDED_IMPLEMENTATION_PLAN.md)과 [Phase 2 Acceptance](../phase2/ACCEPTANCE.md)를 따른다. P2-01~P2-04의 기존 acceptance evidence는 유지한다. 2026-09-21 P2-04 closeout 시점에는 P2-05 read-only audit가 다음 단계였고 구현은 시작되지 않았다. 이후 P2-05 KRX bounded adapter는 PR #29로 수용되었으며, Foundation CI Run 77 및 228 tests를 통과했다. 이 구현은 문서화된 success contract와 synthetic fixture/fake transport에 한정되어 real KRX HTTP/API/payload를 사용하지 않았다. `P2_FOUNDATION_READY=PASS`는 bounded Market Data Foundation에만 해당하며 `P2_BOUNDED_INGEST_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_RESEARCH_DATASET_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`를 변경하지 않는다. 다음 engineering step은 `P2_06_READ_ONLY_IMPLEMENTATION_AUDIT`이며 P2-06 구현은 자동 승인되지 않았다.
+
+## P2-05 KRX bounded adapter acceptance · 2026-09-23
+
+```text
+P2_05_KRX_BOUNDED_ADAPTER=PASS
+PR #29=MERGED
+IMPLEMENTATION_HEAD=af139456344722f5f6735c5206478ec3cc41dd75
+MERGE_SHA=b9ff8ef0752e5039874bdfce2423d5622897662f
+FOUNDATION_CI=PASS_RUN_77
+PYTEST=PASS_228_TESTS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+P2_06_STATUS=NOT_STARTED
+```
+
+The accepted P2-05 scope is limited to synthetic fixtures and a fake/injected transport. No real KRX HTTP transport, KRX API call, real KRX payload, or source-specific live payload was used. Licensed and durable raw storage remain unapproved; encryption-at-rest implementation is deferred. The bounded-ingest and downstream dataset gates remain closed. The next engineering step is `P2_06_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-06 implementation is not automatically approved.
