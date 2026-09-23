@@ -1,16 +1,16 @@
 """Bounded source-agnostic validation and logical quarantine framework.
 
-P2-04 validates only synthetic bytes through the verified P2-03 artifact
-store.  It records immutable findings without moving, rewriting, or deleting
-raw evidence.  Provider parsing, normalization, and dataset publication are
-outside this module.
+P2-04 validates synthetic bytes through the verified P2-03 artifact store
+and records immutable findings without changing raw evidence. P2-06 also
+exposes a separate rights-checked read for synthetic normalization; it does
+not write validation or normalized data.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Protocol
 from uuid import UUID, uuid5
 
@@ -48,6 +48,8 @@ from core.market_data.persistence import (
 
 SYNTHETIC_VALIDATION_PURPOSE = "synthetic_fixture_validation"
 SYNTHETIC_VALIDATION_STORAGE = "temporary_local_synthetic"
+SYNTHETIC_NORMALIZATION_PURPOSE = "synthetic_fixture_normalization"
+SYNTHETIC_NORMALIZATION_STORAGE = "temporary_local_synthetic"
 
 _RAW_INTEGRITY_RULE_ID = "framework.raw_integrity"
 _RAW_INTEGRITY_RULE_VERSION = "p2-04-v1"
@@ -292,6 +294,92 @@ def validate_capture(
             rule_set_fingerprint=rule_set_fingerprint,
             evaluation_token=evaluation_token,
         )
+
+
+def read_krx_normalization_capture(
+    *,
+    engine: Engine,
+    store: TemporaryLocalArtifactStore,
+    capture_id: UUID,
+    resource_key: str,
+    business_date: date,
+) -> ValidationSubject:
+    """Reload, rights-check, and verify one authoritative KRX capture for normalization.
+
+    This read is deliberately separate from ``validate_capture``: it uses the
+    private trusted clock and fixed synthetic normalization rights, writes no
+    database state, and never accepts caller-provided bytes or lineage.
+    """
+
+    if not isinstance(engine, Engine):
+        raise TypeError("engine must be a SQLAlchemy Engine")
+    if not isinstance(store, TemporaryLocalArtifactStore):
+        raise TypeError("store must be a TemporaryLocalArtifactStore")
+    if not isinstance(capture_id, UUID):
+        raise TypeError("capture_id must be a UUID")
+
+    operation_at = _utc_now()
+    _require_aware(operation_at, field_name="operation_at")
+    with engine.connect() as connection:
+        capture, policy = _load_capture_and_policy(connection, capture_id)
+    if operation_at < capture.fetched_at:
+        raise ValidationLineageError("operation_at must not precede capture fetched_at")
+
+    decision = evaluate_rights(
+        policy,
+        as_of=operation_at,
+        purpose=SYNTHETIC_NORMALIZATION_PURPOSE,
+        storage=SYNTHETIC_NORMALIZATION_STORAGE,
+    )
+    if decision is not RightsDecisionCode.ELIGIBLE:
+        raise ValidationRightsDeniedError(decision)
+
+    _verify_krx_capture_request_binding(
+        capture=capture,
+        resource_key=resource_key,
+        business_date=business_date,
+    )
+    return ValidationSubject(capture=capture, payload=store.read(capture.artifact))
+
+
+def _require_krx_capture_request_binding(
+    *,
+    engine: Engine,
+    capture_id: UUID,
+    resource_key: str,
+    business_date: date,
+) -> ArtifactCaptureRef:
+    """Check request/resource authority before validation can write findings."""
+
+    if not isinstance(engine, Engine):
+        raise TypeError("engine must be a SQLAlchemy Engine")
+    if not isinstance(capture_id, UUID):
+        raise TypeError("capture_id must be a UUID")
+    with engine.connect() as connection:
+        capture, _policy = _load_capture_and_policy(connection, capture_id)
+    _verify_krx_capture_request_binding(
+        capture=capture,
+        resource_key=resource_key,
+        business_date=business_date,
+    )
+    return capture
+
+
+def _verify_krx_capture_request_binding(
+    *,
+    capture: ArtifactCaptureRef,
+    resource_key: str,
+    business_date: date,
+) -> None:
+    from core.market_data.krx import KRX_SOURCE_KEY, krx_request_identity
+
+    request = krx_request_identity(resource_key, business_date)
+    if (
+        capture.resource.source_key != KRX_SOURCE_KEY
+        or capture.resource.resource_key != resource_key
+        or canonical_sha256(request) != capture.request_sha256
+    ):
+        raise ValidationLineageError("authoritative KRX capture request/resource mismatch")
 
 
 def _prepare_rules(rules: Sequence[ValidationRule]) -> tuple[_PreparedRule, ...]:
@@ -757,6 +845,8 @@ def _require_aware(value: datetime, *, field_name: str) -> None:
 
 __all__ = [
     "PartialExistingEvaluationError",
+    "SYNTHETIC_NORMALIZATION_PURPOSE",
+    "SYNTHETIC_NORMALIZATION_STORAGE",
     "SYNTHETIC_VALIDATION_PURPOSE",
     "SYNTHETIC_VALIDATION_STORAGE",
     "ValidationConfigurationError",
@@ -768,6 +858,7 @@ __all__ = [
     "ValidationRule",
     "ValidationRuleResult",
     "ValidationSubject",
+    "read_krx_normalization_capture",
     "validate_capture",
     "validation_rule_set_fingerprint",
 ]
