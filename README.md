@@ -2,9 +2,85 @@
 
 Personal Autonomous Quant Trading Platform — 한국 주식 Quant Platform의 안전한 개발 기반.
 
-Current accepted state: Phase 1 Foundation and P2-01 through P2-06 bounded Market Data Foundation are accepted; P2-07 OpenDART remains NOT_STARTED. P2-06 KRX normalization/session manifest was merged in PR #31 and passed Foundation CI Run 81 with 292 tests, including PostgreSQL integration. P2-06 normalizes DB-authoritative P2-05 captures into typed Daily/Master observations and bounded session evidence using synthetic/evidence fixtures only. No real KRX HTTP/API/payload was used; licensed or durable raw storage is not approved. `P2_FOUNDATION_READY=PASS` refers only to the bounded Market Data Foundation. `P2_BOUNDED_INGEST_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_RESEARCH_DATASET_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO` remain. P2-03 raw capture remains temporary, unencrypted, synthetic-only and non-durable. See [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
+Source of Truth: `main`<br>
+Accepted implementation baseline: `main@77ef3b7c0164bb1f3b7fb6a700ab86b6b9345717`
+
+Phase 1 Foundation and P2-01 through P2-07 are accepted. P2-07 OpenDART provenance is limited to synthetic evidence fixtures and fake transport; no real API call or payload was used. Detailed acceptance evidence and limitations are in the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
 
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
+
+## Project Progress
+
+### Current Position
+
+- Current Phase: Phase 2 — Market Data
+- Current accepted package: P2-07 — OpenDART Receipt / Content Provenance
+- Next work: `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT`
+- P2-08 implementation: `NOT_STARTED`
+
+“Next” identifies the next engineering review only; P2-08 implementation has not started and is not automatically approved.
+
+### Overall Lifecycle
+
+| Phase | Workstream | Status |
+|---|---|---|
+| Phase 0 | Research / Architecture | ✅ ACCEPTED |
+| Phase 1 | Project Foundation | ✅ ACCEPTED |
+| Phase 2 | Market Data |  CURRENT / IN_PROGRESS |
+| Phase 3 | Universe | ⬜ NOT_STARTED |
+| Phase 4 | Factors | ⬜ NOT_STARTED |
+| Phase 5 | Ranking | ⬜ NOT_STARTED |
+| Phase 6 | Backtesting | ⬜ NOT_STARTED |
+| Phase 7 | Sector / Regime | ⬜ NOT_STARTED |
+| Phase 8 | Portfolio | ⬜ NOT_STARTED |
+| Phase 9 | Trading Core | ⬜ NOT_STARTED |
+| Phase 10 | KIS PAPER | ⬜ NOT_STARTED |
+| Phase 11 | Dashboard | ⬜ NOT_STARTED |
+| Phase 12 | Operations | ⬜ NOT_STARTED |
+| Phase 13 | Long PAPER Validation | ⬜ NOT_STARTED |
+| Phase 14 | Live Readiness Audit | ⬜ NOT_STARTED |
+
+### Phase 2 Package Board
+
+| Package | Workstream | Status |
+|---|---|---|
+| P2-00 | Bounded Plan | ✅ PASS |
+| P2-01 | Manifest / Lineage Contracts | ✅ PASS |
+| P2-02 | Metadata Persistence | ✅ PASS |
+| P2-03 | Raw Artifact Capture | ✅ PASS |
+| P2-04 | Validation / Quarantine | ✅ PASS |
+| P2-05 | KRX Bounded Adapter | ✅ PASS |
+| P2-06 | KRX Normalization / Session Manifest | ✅ PASS |
+| P2-07 | OpenDART Receipt / Content Provenance | ✅ PASS |
+| P2-08 | Financial PIT | 🟨  NEXT AUDIT / NOT_STARTED |
+| P2-09 | Dataset Publication / Replay | ⬜ NOT_STARTED |
+| P2-10 | Research Fixture Acceptance | ⬜ NOT_STARTED |
+
+The yellow P2-08 marker means the next read-only engineering audit only. P2-08 implementation remains `NOT_STARTED`.
+
+### Current Gates
+
+```text
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+WITHDRAWAL_CHAIN=NOT_PROVEN
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+```
+
+### Source Documents
+
+- [Project Roadmap](docs/phase0/PROJECT_ROADMAP.md)
+- [Phase 2 Bounded Implementation Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md)
+- [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md)
+
+README_PROGRESS_BOARD_POLICY=ACCEPTED_STATE_ONLY
+
+The board reflects accepted Source-of-Truth state, not an unmerged feature branch. A merged implementation PR does not promote a package to accepted when a separate closeout is required. Status-changing acceptance closeouts update this board; ordinary bugfix or review-fix commits that do not change project state need not. Detailed evidence remains in Phase docs.
 
 ## Safety
 
@@ -132,6 +208,6 @@ Vercel Preview 프로젝트 연결과 Supabase 비운영 연결은 [외부 설�
 
 ## Next Work
 
-P2-01 through P2-04 bounded Market Data Foundation, P2-05 KRX bounded adapter (PR #29) and P2-06 KRX normalization/session manifest (PR #31) are accepted. P2-06 passed Foundation CI Run 81 with 292 tests, disposable PostgreSQL integration, Alembic check, wheel build/install and dependency audit. Its semantic hash excludes capture/evaluation IDs while remaining sensitive to artifact/rule/version/normalized values, and its explicit session manifest fails closed outside bounded fixtures. This does not establish real KRX ingestion, a full historical calendar, financial PIT or dataset publication. Licensed/durable raw storage is not approved; encryption at rest is deferred. `P2_FOUNDATION_READY=PASS` remains while `P2_BOUNDED_INGEST_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_RESEARCH_DATASET_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO` and `LIVE_READY=NO`. The next engineering step is `P2_07_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-07 implementation requires separate approval. See [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
+P2-07 was merged in PR #33 and accepted at `main@77ef3b7c0164bb1f3b7fb6a700ab86b6b9345717` after Foundation CI Run 85 / 352 tests, including PostgreSQL integration. Its OpenDART receipt discovery and content provenance use synthetic fixtures/fake transport only; real transport and licensed or durable raw storage remain unapproved. The next work is `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-08 implementation remains `NOT_STARTED`. The gates shown above remain closed as recorded. See the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
 
 [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md) · [ADR Index](docs/decisions/README.md)
