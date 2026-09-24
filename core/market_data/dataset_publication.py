@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Final, Literal, Self
 from uuid import UUID
@@ -51,6 +52,7 @@ from core.market_data.opendart_financial import (
 P2_09_MANIFEST_SCHEMA_VERSION: Final = "p2-09-v1"
 P2_09_REPLAY_RECIPE_VERSION: Final = "p2-09-replay-v1"
 P2_09_MATERIALIZATION_VERSION: Final = "p2-09-materialization-v1"
+P2_09_MATERIALIZATION_DECIMAL_IDENTITY_VERSION: Final = "p2-09-decimal-identity-v1"
 
 _GIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -362,6 +364,31 @@ class DatasetMaterialization(ContractModel):
         return self
 
 
+def _decimal_materialization_identity(value: Decimal) -> dict[str, str]:
+    """Encode exact numeric Decimal semantics without consulting decimal context.
+
+    Coefficient trailing zeros are removed while adjusting the exponent, so scale
+    variants share an identity. Both signed zeros map to ``0e0`` because sign and
+    scale do not change a dataset numeric zero.
+    """
+
+    if not value.is_finite():
+        raise ValueError("materialization Decimal must be finite")
+    sign, digits, exponent = value.as_tuple()
+    if not isinstance(exponent, int):
+        raise ValueError("finite materialization Decimal exponent must be an integer")
+    if not any(digits):
+        canonical = "0e0"
+    else:
+        significant_digits = list(digits)
+        while significant_digits[-1] == 0:
+            significant_digits.pop()
+            exponent += 1
+        coefficient = "".join(str(digit) for digit in significant_digits)
+        canonical = f"{'-' if sign else ''}{coefficient}e{exponent}"
+    return {"p2_09_decimal_exact_v1": canonical}
+
+
 def _sort_projections(values: list[dict[str, object]]) -> list[dict[str, object]]:
     return sorted(values, key=canonical_json_bytes)
 
@@ -381,7 +408,7 @@ def _krx_daily_projection(
         "provider_sector_label": observation.provider_sector_label,
         "close": observation.close,
         "previous_day_difference": observation.previous_day_difference,
-        "fluctuation_rate": observation.fluctuation_rate,
+        "fluctuation_rate": _decimal_materialization_identity(observation.fluctuation_rate),
         "open": observation.open,
         "high": observation.high,
         "low": observation.low,
@@ -455,7 +482,7 @@ def _direct_fact_projection(
         "currency": fact.currency,
         "context": _financial_context_projection(fact.context),
         "fact_kind": fact.fact_kind,
-        "value": fact.value,
+        "value": _decimal_materialization_identity(fact.value),
         "available_at": available_at,
         "formula": None,
     }
@@ -476,7 +503,7 @@ def _derived_fact_projection(fact: FinancialDerivedFact) -> dict[str, object]:
         "currency": fact.currency,
         "context": _financial_context_projection(fact.context),
         "fact_kind": fact.fact_kind,
-        "value": fact.value,
+        "value": _decimal_materialization_identity(fact.value),
         "available_at": fact.available_at,
         "formula": fact.formula,
     }
@@ -544,6 +571,7 @@ def _materialization_semantic_projection(
     ]
     return {
         "materialization_version": P2_09_MATERIALIZATION_VERSION,
+        "decimal_identity_version": P2_09_MATERIALIZATION_DECIMAL_IDENTITY_VERSION,
         "krx_daily": _sort_projections(daily),
         "krx_master": _sort_projections(master),
         "financial_pit": _sort_projections(financial_pit),
@@ -561,6 +589,7 @@ __all__ = [
     "P2_09_MANIFEST_SCHEMA_VERSION",
     "P2_09_REPLAY_RECIPE_VERSION",
     "P2_09_MATERIALIZATION_VERSION",
+    "P2_09_MATERIALIZATION_DECIMAL_IDENTITY_VERSION",
     "KrxDailyReplayInput",
     "KrxMasterReplayInput",
     "FinancialPitReplayInput",

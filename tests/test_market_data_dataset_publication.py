@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from typing import get_args
 from uuid import UUID, uuid4
 
@@ -30,6 +30,7 @@ from core.market_data.contracts import (
 )
 from core.market_data.dataset_publication import (
     P2_09_MANIFEST_SCHEMA_VERSION,
+    P2_09_MATERIALIZATION_DECIMAL_IDENTITY_VERSION,
     P2_09_MATERIALIZATION_VERSION,
     P2_09_REPLAY_RECIPE_VERSION,
     DatasetKnownGapCode,
@@ -371,6 +372,7 @@ def test_p2_09_fixed_versions_and_recipe_requires_typed_supported_entries() -> N
     assert P2_09_MANIFEST_SCHEMA_VERSION == "p2-09-v1"
     assert P2_09_REPLAY_RECIPE_VERSION == "p2-09-replay-v1"
     assert P2_09_MATERIALIZATION_VERSION == "p2-09-materialization-v1"
+    assert P2_09_MATERIALIZATION_DECIMAL_IDENTITY_VERSION == "p2-09-decimal-identity-v1"
     with pytest.raises(ValidationError):
         DatasetReplayRecipe()
     with pytest.raises(ValidationError):
@@ -608,6 +610,86 @@ def test_materialization_hash_changes_for_market_value_and_financial_value() -> 
     assert dataset_materialization_sha256(financial) != dataset_materialization_sha256(
         changed_financial
     )
+
+
+def test_materialization_hash_distinguishes_high_precision_decimal_values() -> None:
+    left = DatasetMaterialization(
+        financial_pit=(
+            _financial_selection(value=Decimal("12345678901234567890123456789")),
+        )
+    )
+    right = DatasetMaterialization(
+        financial_pit=(
+            _financial_selection(value=Decimal("12345678901234567890123456788")),
+        )
+    )
+    assert dataset_materialization_sha256(left) != dataset_materialization_sha256(right)
+
+
+def test_materialization_decimal_identity_is_independent_of_decimal_context() -> None:
+    materialization = DatasetMaterialization(
+        financial_pit=(
+            _financial_selection(value=Decimal("12345678901234567890123456789")),
+        )
+    )
+    with localcontext() as context:
+        context.prec = 6
+        low_precision_hash = dataset_materialization_sha256(materialization)
+    with localcontext() as context:
+        context.prec = 80
+        high_precision_hash = dataset_materialization_sha256(materialization)
+    assert low_precision_hash == high_precision_hash
+
+
+def test_materialization_decimal_scale_variants_have_the_same_identity() -> None:
+    hashes = {
+        dataset_materialization_sha256(
+            DatasetMaterialization(financial_pit=(_financial_selection(value=value),))
+        )
+        for value in (Decimal("1"), Decimal("1.0"), Decimal("1.00"), Decimal("10e-1"))
+    }
+    assert len(hashes) == 1
+
+
+def test_materialization_decimal_large_and_small_exponents_are_exact() -> None:
+    large = DatasetMaterialization(
+        financial_pit=(_financial_selection(value=Decimal("1E+1000000")),)
+    )
+    large_scale_variant = DatasetMaterialization(
+        financial_pit=(_financial_selection(value=Decimal("10E+999999")),)
+    )
+    small = DatasetMaterialization(
+        financial_pit=(_financial_selection(value=Decimal("1E-1000000")),)
+    )
+    nearby_small = DatasetMaterialization(
+        financial_pit=(_financial_selection(value=Decimal("2E-1000000")),)
+    )
+    large_hash = dataset_materialization_sha256(large)
+    small_hash = dataset_materialization_sha256(small)
+    assert large_hash == dataset_materialization_sha256(large_scale_variant)
+    assert large_hash != small_hash
+    assert small_hash != dataset_materialization_sha256(nearby_small)
+
+
+def test_materialization_decimal_negative_and_signed_zero_policy_is_deterministic() -> None:
+    negative_hashes = {
+        dataset_materialization_sha256(
+            DatasetMaterialization(financial_pit=(_financial_selection(value=value),))
+        )
+        for value in (Decimal("-12.34"), Decimal("-12.3400"))
+    }
+    zero_hashes = {
+        dataset_materialization_sha256(
+            DatasetMaterialization(financial_pit=(_financial_selection(value=value),))
+        )
+        for value in (Decimal("0"), Decimal("-0"), Decimal("-0.000"))
+    }
+    positive_hash = dataset_materialization_sha256(
+        DatasetMaterialization(financial_pit=(_financial_selection(value=Decimal("12.34")),))
+    )
+    assert len(negative_hashes) == 1
+    assert len(zero_hashes) == 1
+    assert next(iter(negative_hashes)) != positive_hash
 
 
 def test_financial_available_at_and_direct_versus_derived_change_semantic_hash() -> None:

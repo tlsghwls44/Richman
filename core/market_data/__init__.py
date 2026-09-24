@@ -51,6 +51,7 @@ from core.market_data.contracts import (
 )
 from core.market_data.dataset_publication import (
     P2_09_MANIFEST_SCHEMA_VERSION,
+    P2_09_MATERIALIZATION_DECIMAL_IDENTITY_VERSION,
     P2_09_MATERIALIZATION_VERSION,
     P2_09_REPLAY_RECIPE_VERSION,
     DatasetKnownGapCode,
@@ -376,6 +377,7 @@ __all__ = [
     "P2_09_MANIFEST_SCHEMA_VERSION",
     "P2_09_REPLAY_RECIPE_VERSION",
     "P2_09_MATERIALIZATION_VERSION",
+    "P2_09_MATERIALIZATION_DECIMAL_IDENTITY_VERSION",
     "KrxFetchResult",
     "KrxParsedResponse",
     "KrxResourceKey",
