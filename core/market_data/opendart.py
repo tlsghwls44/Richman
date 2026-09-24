@@ -48,7 +48,7 @@ from core.market_data.contracts import (
     ValidationSeverity,
     evaluate_rights,
 )
-from core.market_data.persistence import artifact_captures
+from core.market_data.persistence import artifact_captures, validation_findings
 from core.market_data.validation import (
     SYNTHETIC_VALIDATION_STORAGE,
     ValidationLineageError,
@@ -459,8 +459,9 @@ def _discovery_query(
     ending = _require_date(end_de, field_name="end_de")
     if beginning > ending:
         raise OpenDartRequestError("bgn_de must not be later than end_de")
-    if (ending - beginning).days > 31:
-        raise OpenDartRequestError("discovery date window must not exceed 31 calendar days")
+    # Inclusive ranges contain one more calendar date than the date delta.
+    if (ending - beginning).days > 30:
+        raise OpenDartRequestError("discovery date window must not exceed 31 inclusive dates")
     if not isinstance(pblntf_detail_ty, str):
         raise OpenDartRequestError("unsupported pblntf_detail_ty")
     try:
@@ -1335,22 +1336,59 @@ def _prior_content_drift_exists(
     *,
     capture: ArtifactCaptureRef,
 ) -> bool:
+    expected_rule_ids = set(OPENDART_CONTENT_VALIDATION_RULE_IDS)
     with engine.connect() as connection:
         rows = connection.execute(
             select(
                 artifact_captures.c.content_sha256,
                 artifact_captures.c.content_length,
-            ).where(
+                validation_findings.c.capture_id,
+                validation_findings.c.rule_id,
+                validation_findings.c.disposition,
+                validation_findings.c.evaluated_at,
+            )
+            .select_from(
+                artifact_captures.join(
+                    validation_findings,
+                    (artifact_captures.c.capture_id == validation_findings.c.capture_id)
+                    & (artifact_captures.c.content_sha256 == validation_findings.c.content_sha256)
+                    & (artifact_captures.c.content_length == validation_findings.c.content_length),
+                )
+            )
+            .where(
                 artifact_captures.c.source_key == capture.resource.source_key,
                 artifact_captures.c.resource_key == capture.resource.resource_key,
                 artifact_captures.c.request_sha256 == capture.request_sha256,
                 artifact_captures.c.capture_id != capture.capture_id,
+                validation_findings.c.rule_version == OPENDART_RULE_VERSION,
+                validation_findings.c.rule_id.in_(OPENDART_CONTENT_VALIDATION_RULE_IDS),
             )
         ).all()
+
+    # All configured findings from one validation call share evaluated_at.
+    # The existing append-only schema has no separate evaluation header, so use
+    # that cohort and require every exact P2-07 content rule to be VALID.
+    findings_by_evaluation: dict[tuple[UUID, datetime], dict[str, set[str]]] = {}
+    artifact_by_capture: dict[UUID, tuple[str, int]] = {}
+    for row in rows:
+        artifact_by_capture[row.capture_id] = (row.content_sha256, row.content_length)
+        evaluation_key = (row.capture_id, row.evaluated_at)
+        rule_dispositions = findings_by_evaluation.setdefault(evaluation_key, {})
+        rule_dispositions.setdefault(row.rule_id, set()).add(row.disposition)
+
+    valid_baseline_ids = {
+        capture_id
+        for (capture_id, _evaluated_at), rule_dispositions in findings_by_evaluation.items()
+        if set(rule_dispositions) == expected_rule_ids
+        and all(
+            dispositions == {ValidationDisposition.VALID.value}
+            for dispositions in rule_dispositions.values()
+        )
+    }
     return any(
-        row.content_sha256 != capture.artifact.content_sha256
-        or row.content_length != capture.artifact.content_length
-        for row in rows
+        artifact_by_capture[capture_id]
+        != (capture.artifact.content_sha256, capture.artifact.content_length)
+        for capture_id in valid_baseline_ids
     )
 
 

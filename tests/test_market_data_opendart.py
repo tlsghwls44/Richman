@@ -64,7 +64,12 @@ from core.market_data import (
     parse_opendart_search_response,
 )
 from core.market_data.canonical import canonical_sha256, raw_artifact_identity
-from core.market_data.capture import request_set_sha256 as compute_request_set_sha256
+from core.market_data.capture import (
+    capture_raw_artifact,
+)
+from core.market_data.capture import (
+    request_set_sha256 as compute_request_set_sha256,
+)
 from core.market_data.opendart import _archive_safety_reason, _search_document
 from core.market_data.persistence import (
     artifact_captures,
@@ -433,15 +438,13 @@ def test_public_surface_is_credential_free_and_fixed_to_one_page() -> None:
     )
 
 
-@pytest.mark.parametrize("days", [31, 32])
-def test_discovery_window_is_bounded_to_31_calendar_days(days: int) -> None:
-    ending = date(2026, 9, 20)
-    beginning = ending - timedelta(days=days)
-    if days == 31:
-        assert _search_request(bgn_de=beginning, end_de=ending)
-    else:
-        with pytest.raises(OpenDartRequestError):
-            _search_request(bgn_de=beginning, end_de=ending)
+def test_discovery_window_allows_exactly_31_inclusive_calendar_dates() -> None:
+    assert _search_request(bgn_de=date(2026, 9, 1), end_de=date(2026, 10, 1))
+
+
+def test_discovery_window_rejects_32_inclusive_calendar_dates() -> None:
+    with pytest.raises(OpenDartRequestError):
+        _search_request(bgn_de=date(2026, 9, 1), end_de=date(2026, 10, 2))
 
 
 @pytest.mark.parametrize(
@@ -1224,6 +1227,212 @@ def test_content_unknown_status_and_corrupt_archive_preserve_rejected_evidence(
 
 
 @pytest.mark.integration
+def test_provider_error_capture_is_not_a_content_drift_baseline(
+    database_engine: Engine, tmp_path: Path
+) -> None:
+    store = TemporaryLocalArtifactStore(tmp_path)
+    receipt_number = _new_receipt_number()
+    discovery, _discovery_run, _discovery_capture = _discover(
+        database_engine, store, _search_payload([_receipt(rcept_no=receipt_number)])
+    )
+    provider_error = (
+        f"<result><status>020</status><message>{SYNTHETIC_PROVIDER_MESSAGE}</message></result>"
+    ).encode()
+    error_run, _request = _content_run(database_engine, rcept_no=receipt_number)
+    error, _ = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        error_run,
+        provider_error,
+        rcept_no=receipt_number,
+    )
+    assert error.classification is OpenDartResponseClassification.REQUEST_LIMIT
+    assert error.validation is not None
+    assert error.validation.aggregate_disposition is ValidationDisposition.REJECTED
+    assert error.capture is not None
+
+    valid_zip = _safe_document_zip(
+        b"<synthetic-document>provider-error-recovery</synthetic-document>"
+    )
+    valid_run, _request = _content_run(database_engine, rcept_no=receipt_number)
+    valid, _ = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        valid_run,
+        valid_zip,
+        rcept_no=receipt_number,
+    )
+    assert valid.classification is OpenDartResponseClassification.VALID_CONTENT
+    assert valid.provenance is not None
+    assert _capture_counts(database_engine, capture_id=error.capture.capture.capture_id) == (
+        1,
+        1,
+        len(OPENDART_CONTENT_VALIDATION_RULE_IDS),
+    )
+    assert store.read(error.capture.capture.artifact) == provider_error
+
+
+@pytest.mark.integration
+def test_malformed_content_capture_is_not_a_content_drift_baseline(
+    database_engine: Engine, tmp_path: Path
+) -> None:
+    store = TemporaryLocalArtifactStore(tmp_path)
+    receipt_number = _new_receipt_number()
+    discovery, _discovery_run, _discovery_capture = _discover(
+        database_engine, store, _search_payload([_receipt(rcept_no=receipt_number)])
+    )
+    malformed = b"SYNTHETIC_MALFORMED_ZIP_CONTENT"
+    malformed_run, _request = _content_run(database_engine, rcept_no=receipt_number)
+    rejected, _ = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        malformed_run,
+        malformed,
+        rcept_no=receipt_number,
+    )
+    assert rejected.classification is OpenDartResponseClassification.MALFORMED_RESPONSE
+    assert rejected.validation is not None
+    assert rejected.validation.aggregate_disposition is ValidationDisposition.REJECTED
+    assert rejected.capture is not None
+
+    valid_zip = _safe_document_zip(b"<synthetic-document>malformed-recovery</synthetic-document>")
+    valid_run, _request = _content_run(database_engine, rcept_no=receipt_number)
+    valid, _ = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        valid_run,
+        valid_zip,
+        rcept_no=receipt_number,
+    )
+    assert valid.classification is OpenDartResponseClassification.VALID_CONTENT
+    assert valid.provenance is not None
+    assert _capture_counts(database_engine, capture_id=rejected.capture.capture.capture_id) == (
+        1,
+        1,
+        len(OPENDART_CONTENT_VALIDATION_RULE_IDS),
+    )
+    assert store.read(rejected.capture.capture.artifact) == malformed
+
+
+@pytest.mark.integration
+def test_unrelated_rejected_capture_does_not_drift_from_valid_content_baseline(
+    database_engine: Engine, tmp_path: Path
+) -> None:
+    store = TemporaryLocalArtifactStore(tmp_path)
+    receipt_number = _new_receipt_number()
+    discovery, _discovery_run, _discovery_capture = _discover(
+        database_engine, store, _search_payload([_receipt(rcept_no=receipt_number)])
+    )
+    valid_zip = _safe_document_zip(b"<synthetic-document>stable</synthetic-document>")
+    first_run, _request = _content_run(database_engine, rcept_no=receipt_number)
+    first, _ = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        first_run,
+        valid_zip,
+        rcept_no=receipt_number,
+    )
+    assert first.provenance is not None
+
+    error_xml = (
+        f"<result><status>020</status><message>{SYNTHETIC_PROVIDER_MESSAGE}</message></result>"
+    ).encode()
+    error_run, _request = _content_run(database_engine, rcept_no=receipt_number)
+    error, _ = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        error_run,
+        error_xml,
+        rcept_no=receipt_number,
+    )
+    assert error.validation is not None
+    assert error.validation.aggregate_disposition is ValidationDisposition.REJECTED
+
+    repeat_run, _request = _content_run(database_engine, rcept_no=receipt_number)
+    repeat, _ = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        repeat_run,
+        valid_zip,
+        rcept_no=receipt_number,
+    )
+    assert repeat.classification is OpenDartResponseClassification.VALID_CONTENT
+    assert repeat.provenance is not None
+    assert first.capture is not None and error.capture is not None and repeat.capture is not None
+    assert store.read(first.capture.capture.artifact) == valid_zip
+    assert store.read(error.capture.capture.artifact) == error_xml
+    assert store.read(repeat.capture.capture.artifact) == valid_zip
+
+
+@pytest.mark.integration
+def test_partial_content_validation_findings_are_not_a_drift_baseline(
+    database_engine: Engine, tmp_path: Path
+) -> None:
+    store = TemporaryLocalArtifactStore(tmp_path)
+    receipt_number = _new_receipt_number()
+    discovery, _discovery_run, _discovery_capture = _discover(
+        database_engine, store, _search_payload([_receipt(rcept_no=receipt_number)])
+    )
+    valid_zip = _safe_document_zip(b"<synthetic-document>partial-evaluation</synthetic-document>")
+    request = opendart_content_request_identity(
+        rcept_no=receipt_number,
+        content_kind=OpenDartContentKind.DISCLOSURE_DOCUMENT,
+    )
+    partial_run = _run_id(database_engine, request)
+    partial_capture_id = uuid4()
+    partial_capture = capture_raw_artifact(
+        engine=database_engine,
+        store=store,
+        run_id=partial_run,
+        capture_id=partial_capture_id,
+        request=request,
+        request_set=(request,),
+        payload=valid_zip,
+        fetched_at=FETCHED_AT,
+        purpose=OPENDART_CAPTURE_PURPOSE,
+        storage=OPENDART_CAPTURE_STORAGE,
+        source_revision=None,
+        artifact_format="zip_or_xml",
+    )
+    with database_engine.begin() as connection:
+        connection.execute(
+            validation_findings.insert().values(
+                finding_id=uuid4(),
+                capture_id=partial_capture_id,
+                content_sha256=partial_capture.capture.artifact.content_sha256,
+                content_length=partial_capture.capture.artifact.content_length,
+                rule_id=OPENDART_CONTENT_VALIDATION_RULE_IDS[0],
+                rule_version=OPENDART_RULE_VERSION,
+                severity="INFO",
+                disposition=ValidationDisposition.VALID.value,
+                reason_code="VALID-SOURCE-STRUCTURE",
+                evaluated_at=OPERATION_AT,
+            )
+        )
+
+    valid_run, _request = _content_run(database_engine, rcept_no=receipt_number)
+    valid, _ = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        valid_run,
+        valid_zip,
+        rcept_no=receipt_number,
+    )
+    assert valid.classification is OpenDartResponseClassification.VALID_CONTENT
+    assert valid.provenance is not None
+    assert _capture_counts(database_engine, capture_id=partial_capture_id) == (1, 1, 1)
+    assert store.read(partial_capture.capture.artifact) == valid_zip
+
+
+@pytest.mark.integration
 def test_content_preflight_denial_has_zero_transport_and_capture_writes(
     database_engine: Engine, tmp_path: Path
 ) -> None:
@@ -1351,6 +1560,18 @@ def test_same_receipt_different_bytes_is_drift_without_overwrite(
     assert second.validation is not None
     assert second.validation.aggregate_disposition is ValidationDisposition.VALID
     assert second.provenance is None
+    assert store.read(first.capture.capture.artifact) == original
+    assert store.read(second.capture.capture.artifact) == drifted
+    assert _capture_counts(database_engine, capture_id=first.capture.capture.capture_id) == (
+        1,
+        1,
+        len(OPENDART_CONTENT_VALIDATION_RULE_IDS),
+    )
+    assert _capture_counts(database_engine, capture_id=second.capture.capture.capture_id) == (
+        1,
+        1,
+        len(OPENDART_CONTENT_VALIDATION_RULE_IDS),
+    )
     with database_engine.connect() as connection:
         rows = connection.execute(
             select(artifact_captures.c.content_sha256, artifact_captures.c.content_length).where(
