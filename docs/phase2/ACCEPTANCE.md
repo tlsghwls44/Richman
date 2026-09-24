@@ -1,10 +1,10 @@
 # Phase 2 Bounded Market Data Acceptance
 
-Status: P2_05_ACCEPTED / FOUNDATION_READY<br>
+Status: P2_06_ACCEPTED / FOUNDATION_READY<br>
 Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`<br>
-Current SoT: `main@b9ff8ef0752e5039874bdfce2423d5622897662f`
+Source of Truth: `main`<br>Accepted implementation baseline: `main@d4f91ad19de5e0fb0c27a0eda090a70987cf1dfd`
 
-This document defines acceptance for the bounded Phase 2 Market Data implementation. P2-01 through P2-05 are accepted, and `P2_FOUNDATION_READY=PASS` remains scoped to the bounded Market Data Foundation established by P2-01 through P2-04. P2-05 acceptance does not promote the global Market Data Gate or downstream readiness.
+This document defines acceptance for the bounded Phase 2 Market Data implementation. P2-01 through P2-06 are accepted. `P2_FOUNDATION_READY=PASS` remains scoped to the bounded Market Data Foundation established by P2-01 through P2-04; P2-06 acceptance does not promote the global Market Data Gate or downstream readiness.
 
 ## Entry and global safety
 
@@ -34,7 +34,9 @@ P2_PIT_DATASET_READY=NO
 P2_RESEARCH_DATASET_READY=NO
 PAPER_READY=NO
 LIVE_READY=NO
-P2_06_STATUS=NOT_STARTED
+P2_06_KRX_NORMALIZATION_SESSION=PASS
+P2_07_STATUS=NOT_STARTED
+FINANCIAL_AVAILABLE_AT_IMPLEMENTED=false
 ```
 
 Conditional entry permits safety/data-foundation implementation only. It does not approve market-complete datasets, empirical strategy performance, PAPER, LIVE or production use.
@@ -126,7 +128,7 @@ Deferral is accepted only while unsupported dates fail closed, excluded dates an
 | P2-03 raw artifact capture | `PASS` | PR #25; Foundation CI Run 66; 141 tests; temporary synthetic content-addressed capture; rights and secret exclusion |
 | P2-04 validation/quarantine | `PASS` | PR #27 merged; Foundation CI Run 72; 191 tests; versioned findings, preserved lineage and logical quarantine |
 | P2-05 KRX bounded adapter | `PASS` | PR #29 merged; Foundation CI Run 77; 228 tests; documented success contract; approved bounded resources; synthetic fixtures/fake transport only |
-| P2-06 KRX normalization/session manifest | `NOT_STARTED` | separate bounded normalization and session evidence |
+| P2-06 KRX normalization/session manifest | `PASS` | PR #31 merged; Foundation CI Run 81; 292 tests; PostgreSQL integration; bounded synthetic/evidence contract |
 | P2-07 OpenDART provenance | `NOT_STARTED` | separate receipt/content lineage approval |
 | P2-08 financial PIT | `NOT_STARTED` | separate CFS/KRW/PIT acceptance |
 | P2-09 publication/replay | `NOT_STARTED` | manifest immutability and deterministic replay |
@@ -257,7 +259,7 @@ Rights are evaluated with a trusted UTC operation clock before retry lookup, raw
 
 Quarantine and rejection are logical, evidence-preserving dispositions: raw bytes, artifact identity and capture lineage are not moved, renamed, rewritten or deleted. Findings are append-only deterministic UUID5 records with exact-retry verification, partial/conflict fail-closed behavior and one database transaction for a configured execution. P2-04 persists no arbitrary observed summary/value, payload excerpt, exception text or generic JSON/details metadata.
 
-At the P2-04 closeout, the next engineering review was `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-05 has since been accepted in PR #29. The current next engineering step is `P2_06_READ_ONLY_IMPLEMENTATION_AUDIT`. P2-06 implementation has not started and is not approved automatically.
+At the P2-04 closeout, the next engineering review was `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-05 was subsequently accepted in PR #29. At the later P2-05 closeout, P2-06 review was next. P2-06 has since been accepted in PR #31. The current next engineering step is `P2_07_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-07 implementation has not started and is not approved automatically.
 
 ## P2-05 KRX bounded adapter acceptance closeout
 
@@ -289,8 +291,8 @@ P2_RESEARCH_DATASET_READY=NO
 MARKET_DATA_GATE=NO_GO
 PAPER_READY=NO
 LIVE_READY=NO
-P2_06_STATUS=NOT_STARTED
-NEXT_WORK=P2_06_READ_ONLY_IMPLEMENTATION_AUDIT
+P2_06_STATUS_AT_P2_05_CLOSEOUT=NOT_STARTED
+NEXT_WORK_AT_P2_05_CLOSEOUT=P2_06_READ_ONLY_IMPLEMENTATION_AUDIT
 ```
 
 Accepted boundaries and behavior:
@@ -304,4 +306,64 @@ Accepted boundaries and behavior:
 - Raw and parsed payloads are excluded from diagnostic `repr`; logical raw/capture evidence is preserved; `source_revision=None` is used when unavailable.
 - Licensed provider raw storage and durable raw storage are not approved. Encryption-at-rest implementation is deferred.
 
-This is synthetic fixture/fake-transport acceptance only and does not establish actual KRX authenticated ingestion. `P2_BOUNDED_INGEST_READY=NO` remains because the OpenDART bounded adapter in P2-07 is `NOT_STARTED`, the real provider transport/storage path is not approved, and no live provider data was used. P2-06 is `NOT_STARTED`; only its read-only implementation audit is the recommended next work. P2-06 implementation is not approved automatically.
+This records the P2-05 closeout state: synthetic fixture/fake-transport acceptance only, not actual KRX authenticated ingestion. `P2_BOUNDED_INGEST_READY=NO` remains because P2-07 OpenDART and real provider transport/storage are not ready. At that closeout P2-06 was not started; it was later accepted in PR #31. The current next engineering step is `P2_07_READ_ONLY_IMPLEMENTATION_AUDIT`.
+
+
+## P2-06 KRX normalization/session manifest acceptance closeout - 2026-09-24
+
+```text
+P2_06_KRX_NORMALIZATION_SESSION=PASS
+PR #31=MERGED
+IMPLEMENTATION_HEAD=65939a51db2a99a4ec88b4aa612ae29de185eede
+MERGE_SHA=d4f91ad19de5e0fb0c27a0eda090a70987cf1dfd
+FOUNDATION_CI=PASS_RUN_81
+PYTEST=PASS_292_TESTS
+POSTGRESQL_INTEGRATION=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+WHEEL_PACKAGE=PASS
+DEPENDENCY_AUDIT=PASS
+REAL_KRX_HTTP_TRANSPORT_IMPLEMENTED=false
+KRX_API_CALLED=false
+REAL_KRX_PAYLOAD_USED=false
+LICENSED_PROVIDER_RAW_STORAGE=NOT_APPROVED
+DURABLE_RAW_STORAGE=NOT_APPROVED
+ENCRYPTION_AT_REST_IMPLEMENTATION=DEFERRED
+FINANCIAL_AVAILABLE_AT_IMPLEMENTED=false
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+P2_07_STATUS=NOT_STARTED
+NEXT_WORK=P2_07_READ_ONLY_IMPLEMENTATION_AUDIT
+```
+
+### Accepted normalization authority and validation
+
+- Normalization authority is the DB-authoritative P2-05 capture. Public normalization accepts authoritative lineage identifiers and a store; caller-supplied raw bytes, hashes, capture references or disposition do not establish authority.
+- The resource/date request identity is recomputed and bound to the authoritative capture's `request_sha256`. The exact configured P2-05 KRX rule set is used, and only aggregate `VALID` produces normalized observations. `QUARANTINED` and `REJECTED` captures produce no normalized observations.
+- Current rights are rechecked before the separate verified normalization read. Validation and normalization use distinct raw reads.
+- Daily and Master observations are strict, frozen typed models. Integer source values remain exact `int`; `FLUC_RT` is `Decimal`; no float, locale coercion or imputation is used. Prices remain raw-like nominal source values without adjustment semantics.
+- Daily `BAS_DD` becomes the observation date and Daily `ISU_CD` becomes `short_code`, preserving leading zeroes. `CMPPREVDD_PRC` remains signed.
+- A no-trade row may have zero open/high/low, volume and trading value with a positive close. It is annotated `NO_TRADE_OR_SUSPENSION_CANDIDATE` with `trade_activity=NO_TRADE` and `tradability=UNKNOWN`; this does not infer formal suspension. Traded rows have `trade_activity=TRADED`, no status annotation, and `tradability=UNKNOWN`; activity alone does not prove execution eligibility.
+- Master `ISU_CD` maps to `standard_code`; Master `ISU_SRT_CD` maps to `short_code`. `ISU_ABBRV` and `ISU_ENG_NM` are preserved as source text. `LIST_DD` must not exceed the requested business date. `PARVAL` is preserved losslessly as source text in P2-06 v1, and provider market labels remain source labels. Market is derived from the resource.
+
+### Identity, pairing and semantic hash
+
+- Daily/Master identity pairing is `Master.ISU_SRT_CD = Daily.ISU_CD`; `Master.ISU_CD = Daily.ISU_CD` is not asserted.
+- A combined bounded snapshot requires the same market, requested business date and exact short-code set. `PAIRING_MISMATCH` yields no complete combined snapshot and silently drops no row; individually normalized results may remain valid.
+- `NORMALIZATION_VERSION=p2-06-v1`. Normalized lineage retains `capture_id`, raw `content_sha256`, `content_length`, resource, requested business date, normalization version, validation evaluation token and validation rule-set fingerprint.
+- Semantic/content hashes exclude `capture_id` and `validation_evaluation_token`, while remaining sensitive to raw artifact identity/hash, resource/date, rule-set fingerprint, normalization version and normalized values. There is no normalized DB table or durable publication.
+
+### Accepted session evidence and fail-closed behavior
+
+- The session manifest is immutable and strictly typed with venue `KRX`, market `KOSPI`/`KOSDAQ`, `calendar_date`, timezone `Asia/Seoul`, `TRADING`/`CLOSED`, separate `date_verified` and `time_verified`, and explicit open/close timestamps only when verified. `CLOSED` entries cannot have verified trading times.
+- The bounded evidence fixtures are regular 09:00-15:30, 2024-11-14 CSAT 10:00-16:30, and 2025-01-02 year opening 10:00-15:30. These fixtures do not claim complete historical KRX calendar coverage.
+- A caller-created normalized model cannot verify a session. Authoritative date verification requires a DB capture, request/resource/date binding, P2-05 aggregate `VALID`, and non-empty authoritative Daily normalization. A valid Daily capture verifies the trading date only; it does not verify open time.
+- Unknown dates fail with `UNVERIFIED_TRADING_SESSION`; unknown open times fail with `UNVERIFIED_SESSION_OPEN_TIME`. Weekdays do not imply sessions, missing data does not imply a holiday, and 09:00 is not inferred for every trading day. Next-session resolution cannot cross an unknown manifest gap.
+
+### Deferred scope and readiness
+
+P2-06 uses synthetic/evidence fixtures and deterministic in-memory normalized representations only. It does not implement financial PIT, OpenDART, P2-07, adjusted-price series, corporate-action adjustment, historical-universe completion, a full historical calendar, Parquet, normalized durable storage, dataset or ResearchRun publication, Factor/Ranking/Strategy, PAPER or LIVE. P2-07 remains `NOT_STARTED`; the next engineering step is `P2_07_READ_ONLY_IMPLEMENTATION_AUDIT`, which does not automatically approve implementation. `P2_BOUNDED_INGEST_READY=NO` remains because the OpenDART bounded adapter has not started and real provider transport/storage remain unapproved. `P2_FOUNDATION_READY=PASS` does not change `P2_PIT_DATASET_READY=NO`, `P2_RESEARCH_DATASET_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO` or `LIVE_READY=NO`.
