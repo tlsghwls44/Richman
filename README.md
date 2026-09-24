@@ -26,7 +26,7 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 |---|---|---|
 | Phase 0 | Research / Architecture | ✅ ACCEPTED |
 | Phase 1 | Project Foundation | ✅ ACCEPTED |
-| Phase 2 | Market Data | CURRENT / IN_PROGRESS |
+| Phase 2 | Market Data |  CURRENT / IN_PROGRESS |
 | Phase 3 | Universe | ⬜ NOT_STARTED |
 | Phase 4 | Factors | ⬜ NOT_STARTED |
 | Phase 5 | Ranking | ⬜ NOT_STARTED |
@@ -52,7 +52,7 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 | P2-05 | KRX Bounded Adapter | ✅ PASS |
 | P2-06 | KRX Normalization / Session Manifest | ✅ PASS |
 | P2-07 | OpenDART Receipt / Content Provenance | ✅ PASS |
-| P2-08 | Financial PIT | 🟨 NEXT AUDIT / NOT_STARTED |
+| P2-08 | Financial PIT | 🟨  NEXT AUDIT / NOT_STARTED |
 | P2-09 | Dataset Publication / Replay | ⬜ NOT_STARTED |
 | P2-10 | Research Fixture Acceptance | ⬜ NOT_STARTED |
 
