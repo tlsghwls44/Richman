@@ -5,7 +5,6 @@ from __future__ import annotations
 import io
 import re
 import zipfile
-from collections import defaultdict
 from collections.abc import Mapping
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -572,14 +571,35 @@ def _parse_context(
     else:
         raise FinancialNormalizationError(FinancialReasonCode.PERIOD_INCOMPATIBLE)
 
+    segments = entity.findall(f"{{{XBRLI_NAMESPACE}}}segment")
+    scenarios = node.findall(f"{{{XBRLI_NAMESPACE}}}scenario")
+    if len(segments) > 1 or len(scenarios) > 1:
+        raise FinancialNormalizationError(FinancialReasonCode.AMBIGUOUS_CONTEXT)
+
     dimensions: list[XbrlExplicitDimension] = []
     for location, parent in (
-        ("segment", entity.find(f"{{{XBRLI_NAMESPACE}}}segment")),
-        ("scenario", node.find(f"{{{XBRLI_NAMESPACE}}}scenario")),
+        ("segment", segments[0] if segments else None),
+        ("scenario", scenarios[0] if scenarios else None),
     ):
         if parent is None:
             continue
-        for dimension_node in parent.iter(f"{{{XBRLDI_NAMESPACE}}}explicitMember"):
+        if parent.attrib or (parent.text is not None and parent.text.strip()):
+            raise FinancialNormalizationError(FinancialReasonCode.AMBIGUOUS_CONTEXT)
+        dimension_nodes = list(parent)
+        if any(
+            dimension_node.tag == f"{{{XBRLDI_NAMESPACE}}}typedMember"
+            for dimension_node in dimension_nodes
+        ):
+            raise FinancialNormalizationError(FinancialReasonCode.UNSUPPORTED_FS_SCOPE)
+        for dimension_node in dimension_nodes:
+            if dimension_node.tag != f"{{{XBRLDI_NAMESPACE}}}explicitMember":
+                raise FinancialNormalizationError(FinancialReasonCode.AMBIGUOUS_CONTEXT)
+            if (
+                set(dimension_node.attrib) != {"dimension"}
+                or list(dimension_node)
+                or (dimension_node.tail is not None and dimension_node.tail.strip())
+            ):
+                raise FinancialNormalizationError(FinancialReasonCode.AMBIGUOUS_CONTEXT)
             namespace_map = namespaces_by_element.get(id(dimension_node))
             if namespace_map is None:
                 raise FinancialNormalizationError(FinancialReasonCode.INVALID_XBRL_XML)
@@ -596,9 +616,6 @@ def _parse_context(
                     location=cast(Literal["segment", "scenario"], location),
                 )
             )
-        if any(parent.iter(f"{{{XBRLDI_NAMESPACE}}}typedMember")):
-            raise FinancialNormalizationError(FinancialReasonCode.UNSUPPORTED_FS_SCOPE)
-
     return SourceXbrlContext(
         context_id=context_id,
         entity_identifier=entity_identifier,
@@ -868,32 +885,6 @@ def _is_cfs_context(context: SourceXbrlContext) -> bool:
     )
 
 
-def _period_content(context: SourceXbrlContext) -> tuple[object, ...]:
-    dimensions = tuple(
-        sorted(
-            (
-                item.dimension_expanded_qname,
-                item.member_expanded_qname,
-                item.location,
-            )
-            for item in context.explicit_dimensions
-        )
-    )
-    semantic_prefix: tuple[object, ...] = (
-        context.entity_identifier,
-        context.entity_scheme,
-        dimensions,
-    )
-    if context.period_kind is XbrlPeriodKind.INSTANT:
-        instant = context.instant_date
-        assert instant is not None
-        return (*semantic_prefix, "INSTANT", instant.month, instant.day)
-    start = context.start_date
-    end = context.end_date
-    assert start is not None and end is not None
-    return (*semantic_prefix, "DURATION", start.month, start.day, end.month, end.day)
-
-
 def _period_end(context: SourceXbrlContext) -> date:
     end = (
         context.instant_date if context.period_kind is XbrlPeriodKind.INSTANT else context.end_date
@@ -903,22 +894,14 @@ def _period_end(context: SourceXbrlContext) -> date:
 
 
 def _comparative_ordinals(occurrences: tuple[_MappedOccurrence, ...]) -> frozenset[int]:
-    groups: dict[CanonicalFinancialConcept, list[_MappedOccurrence]] = defaultdict(list)
-    for occurrence in occurrences:
-        groups[occurrence.concept].append(occurrence)
-    comparative: set[int] = set()
-    for facts in groups.values():
-        for candidate in facts:
-            candidate_end = _period_end(candidate.context)
-            if any(
-                _period_content(other.context) == _period_content(candidate.context)
-                and other.fact.canonical_unit_identity == candidate.fact.canonical_unit_identity
-                and other.fact.currency == candidate.fact.currency
-                and _period_end(other.context) > candidate_end
-                for other in facts
-            ):
-                comparative.add(candidate.fact.source_occurrence_ordinal)
-    return frozenset(comparative)
+    if not occurrences:
+        return frozenset()
+    current_period_end = max(_period_end(item.context) for item in occurrences)
+    return frozenset(
+        item.fact.source_occurrence_ordinal
+        for item in occurrences
+        if _period_end(item.context) < current_period_end
+    )
 
 
 def _report_type(reprt_code: str) -> FinancialReportType:
@@ -1081,6 +1064,7 @@ def _normalize_authority(
     contexts = {item.context_id: item for item in instance.contexts}
     units = {item.unit_ref: item for item in instance.units}
     occurrences: list[_MappedOccurrence] = []
+    reporting_entities: set[tuple[str, str]] = set()
     exclusions: list[ExcludedFinancialFact] = []
     saw_mapped_fact = False
     saw_supported_cfs = False
@@ -1112,10 +1096,14 @@ def _normalize_authority(
         )
         if context.period_kind is not required_period:
             raise FinancialNormalizationError(FinancialReasonCode.PERIOD_INCOMPATIBLE)
+        reporting_entities.add((context.entity_scheme, context.entity_identifier))
         unit = units.get(fact.unit_ref) if fact.unit_ref is not None else None
         occurrences.append(
             _MappedOccurrence(fact=fact, concept=concept, context=context, unit=unit)
         )
+
+    if len(reporting_entities) > 1:
+        raise FinancialNormalizationError(FinancialReasonCode.AMBIGUOUS_CONTEXT)
 
     comparative_ordinals = _comparative_ordinals(tuple(occurrences))
     normalized: list[DirectFinancialFact] = []

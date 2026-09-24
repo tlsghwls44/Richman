@@ -73,6 +73,10 @@ def _context_xml(
     member_qname: str = "ifrs-full:ConsolidatedMember",
     dimension_qname: str = "ifrs-full:ConsolidatedAndSeparateFinancialStatementsAxis",
     dimension_location: str = "segment",
+    entity_identifier: str = ENTITY_IDENTIFIER,
+    entity_scheme: str = ENTITY_SCHEME,
+    extra_segment_content: str = "",
+    extra_scenario_content: str = "",
 ) -> str:
     if period_kind == "instant":
         period = f"<xbrli:instant>{instant}</xbrli:instant>"
@@ -82,14 +86,17 @@ def _context_xml(
         "<xbrldi:explicitMember "
         f'dimension="{dimension_qname}">{member_qname}</xbrldi:explicitMember>'
     )
-    segment = f"<xbrli:segment>{explicit_member}</xbrli:segment>"
-    scenario = f"<xbrli:scenario>{explicit_member}</xbrli:scenario>"
+    segment = f"<xbrli:segment>{explicit_member}{extra_segment_content}</xbrli:segment>"
+    scenario_member = explicit_member if dimension_location == "scenario" else ""
+    scenario = f"<xbrli:scenario>{scenario_member}{extra_scenario_content}</xbrli:scenario>"
     entity_dimensions = segment if dimension_location == "segment" else ""
-    scenario_dimension = scenario if dimension_location == "scenario" else ""
+    scenario_dimension = (
+        scenario if dimension_location == "scenario" or extra_scenario_content else ""
+    )
     return (
         f'<xbrli:context id="{context_id}">'
         "<xbrli:entity>"
-        f'<xbrli:identifier scheme="{ENTITY_SCHEME}">{ENTITY_IDENTIFIER}</xbrli:identifier>'
+        f'<xbrli:identifier scheme="{entity_scheme}">{entity_identifier}</xbrli:identifier>'
         f"{entity_dimensions}</xbrli:entity>"
         f"{scenario_dimension}"
         f"<xbrli:period>{period}</xbrli:period>"
@@ -438,6 +445,41 @@ def test_context_preserves_segment_or_scenario_location() -> None:
     assert parsed.contexts[0].explicit_dimensions[0].location == "scenario"
 
 
+@pytest.mark.parametrize(
+    ("extra_segment_content", "extra_scenario_content"),
+    [
+        ("<xbrli:measure>segment-extra</xbrli:measure>", ""),
+        ("", "<xbrli:measure>scenario-extra</xbrli:measure>"),
+    ],
+    ids=["segment", "scenario"],
+)
+def test_unmodelled_context_semantics_fail_closed(
+    monkeypatch,
+    extra_segment_content,
+    extra_scenario_content,
+) -> None:
+    context = _context_xml(
+        "flow",
+        extra_segment_content=extra_segment_content,
+        extra_scenario_content=extra_scenario_content,
+    )
+    payload = _zip_xbrl([_fact("Revenue", "flow", "1")], contexts=[context])
+    with pytest.raises(FinancialNormalizationError) as exc_info:
+        _normalize_with_authority(monkeypatch, _authority(payload))
+    assert exc_info.value.reason_code is FinancialReasonCode.AMBIGUOUS_CONTEXT
+
+
+def test_typed_member_remains_unsupported() -> None:
+    context = (
+        _context_xml("flow")
+        .replace("<xbrldi:explicitMember ", "<xbrldi:typedMember ", 1)
+        .replace("</xbrldi:explicitMember>", "</xbrldi:typedMember>", 1)
+    )
+    with pytest.raises(FinancialNormalizationError) as exc_info:
+        extract_xbrl_instance(_zip_xbrl([_fact("Revenue", "flow", "1")], contexts=[context]))
+    assert exc_info.value.reason_code is FinancialReasonCode.UNSUPPORTED_FS_SCOPE
+
+
 def test_no_schema_or_taxonomy_network_resolution_is_attempted() -> None:
     parsed = extract_xbrl_instance(
         _zip_xbrl(schema_ref="https://taxonomy.example.invalid/should-not-be-fetched.xsd")
@@ -464,6 +506,14 @@ def test_direct_normalization_maps_seven_bounded_concepts_and_market(monkeypatch
     assert "pit_eligible" not in type(result).model_fields
     assert "derived_from" not in type(result).model_fields
     assert result.facts[0].source_lineage.content_capture_id == result.content_capture_id
+
+
+def test_supported_target_facts_preserve_one_reporting_entity(monkeypatch) -> None:
+    result = _normalize_with_authority(monkeypatch, _authority(_zip_xbrl()))
+    identities = {
+        (fact.context.entity_scheme, fact.context.entity_identifier) for fact in result.facts
+    }
+    assert identities == {(ENTITY_SCHEME, ENTITY_IDENTIFIER)}
 
 
 @pytest.mark.parametrize(
@@ -614,10 +664,12 @@ def test_balance_requires_instant_and_flow_requires_duration(monkeypatch) -> Non
 def test_non_december_period_is_preserved_exactly(monkeypatch) -> None:
     contexts = [
         _context_xml("fiscal", start="2024-10-01", end="2025-09-30"),
+        _context_xml("prior-fiscal", start="2023-10-01", end="2024-09-30"),
         _context_xml("balance", period_kind="instant", instant="2025-09-30"),
     ]
     facts = [
         _fact("Revenue", "fiscal", "1"),
+        _fact("Revenue", "prior-fiscal", "0.5"),
         _fact("Assets", "balance", "2"),
     ]
     result = _normalize_with_authority(
@@ -629,6 +681,9 @@ def test_non_december_period_is_preserved_exactly(monkeypatch) -> None:
     )
     assert flow.context.start_date == date(2024, 10, 1)
     assert flow.context.end_date == date(2025, 9, 30)
+    assert [item.reason_code for item in result.excluded_facts] == [
+        FinancialReasonCode.COMPARATIVE_FACT_EXCLUDED
+    ]
 
 
 @pytest.mark.parametrize(
@@ -682,6 +737,77 @@ def test_comparatives_are_excluded_and_not_backdated(monkeypatch) -> None:
     assert len(result.facts) == 1
     assert result.facts[0].value == Decimal("20")
     assert result.excluded_facts[0].reason_code is FinancialReasonCode.COMPARATIVE_FACT_EXCLUDED
+
+
+def test_prior_only_concept_is_comparative_to_current_asset_period(monkeypatch) -> None:
+    contexts = [
+        _context_xml("prior-revenue", start="2024-01-01", end="2024-12-31"),
+        _context_xml("current-assets", period_kind="instant", instant="2025-09-30"),
+    ]
+    payload = _zip_xbrl(
+        [
+            _fact("Revenue", "prior-revenue", "10"),
+            _fact("Assets", "current-assets", "20"),
+        ],
+        contexts=contexts,
+    )
+    result = _normalize_with_authority(monkeypatch, _authority(payload))
+    assert [fact.canonical_concept for fact in result.facts] == [CanonicalFinancialConcept.ASSETS]
+    assert len(result.excluded_facts) == 1
+    assert result.excluded_facts[0].canonical_concept is CanonicalFinancialConcept.REVENUE
+    assert result.excluded_facts[0].reason_code is FinancialReasonCode.COMPARATIVE_FACT_EXCLUDED
+
+
+def test_h1_ytd_and_direct_q2_with_same_end_are_both_retained(monkeypatch) -> None:
+    contexts = [
+        _context_xml("h1-ytd", start="2025-01-01", end="2025-06-30"),
+        _context_xml("q2-direct", start="2025-04-01", end="2025-06-30"),
+    ]
+    payload = _zip_xbrl(
+        [
+            _fact("Revenue", "h1-ytd", "100"),
+            _fact("Revenue", "q2-direct", "60"),
+        ],
+        contexts=contexts,
+    )
+    result = _normalize_with_authority(monkeypatch, _authority(payload))
+    assert {fact.context.start_date for fact in result.facts} == {
+        date(2025, 1, 1),
+        date(2025, 4, 1),
+    }
+    assert {fact.value for fact in result.facts} == {Decimal("100"), Decimal("60")}
+    assert result.excluded_facts == ()
+
+
+@pytest.mark.parametrize(
+    ("entity_identifier", "entity_scheme"),
+    [
+        ("SYNTHETIC-ENTITY-2", ENTITY_SCHEME),
+        (ENTITY_IDENTIFIER, "https://example.invalid/alternate-entity"),
+    ],
+    ids=["identifier", "scheme"],
+)
+def test_multiple_reporting_entities_fail_closed(
+    monkeypatch,
+    entity_identifier,
+    entity_scheme,
+) -> None:
+    contexts = [
+        _context_xml("flow"),
+        _context_xml(
+            "instant",
+            period_kind="instant",
+            entity_identifier=entity_identifier,
+            entity_scheme=entity_scheme,
+        ),
+    ]
+    payload = _zip_xbrl(
+        [_fact("Revenue", "flow", "10"), _fact("Assets", "instant", "20")],
+        contexts=contexts,
+    )
+    with pytest.raises(FinancialNormalizationError) as exc_info:
+        _normalize_with_authority(monkeypatch, _authority(payload))
+    assert exc_info.value.reason_code is FinancialReasonCode.AMBIGUOUS_CONTEXT
 
 
 @pytest.mark.parametrize("duplicate_context_ids", [False, True])
