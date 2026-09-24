@@ -57,11 +57,13 @@ from core.market_data import (
     OpenDartTransportResponse,
     TemporaryLocalArtifactStore,
     ValidationDisposition,
+    ValidationRightsDeniedError,
     discover_opendart_receipts,
     fetch_opendart_receipt_content,
     opendart_content_request_identity,
     opendart_discovery_request_identity,
     parse_opendart_search_response,
+    read_opendart_financial_authority,
 )
 from core.market_data.canonical import canonical_sha256, raw_artifact_identity
 from core.market_data.capture import (
@@ -1535,6 +1537,245 @@ def test_same_receipt_same_bytes_deduplicates_raw_but_keeps_capture_events(
         ).scalar_one()
     assert captures == 2
     assert raw_count == 1
+
+
+def _read_financial_authority(
+    engine: Engine,
+    store: TemporaryLocalArtifactStore,
+    discovery: OpenDartDiscoveryOutcome,
+    content: object,
+    *,
+    rcept_no: str,
+    reprt_code: str,
+):
+    content_outcome = cast(object, content)
+    return read_opendart_financial_authority(
+        engine=engine,
+        store=store,
+        discovery_capture_id=cast(UUID, discovery.capture.capture.capture_id),
+        discovery_corp_code=QUERY_CORP_CODE,
+        discovery_bgn_de=QUERY_BEGIN,
+        discovery_end_de=QUERY_END,
+        discovery_pblntf_detail_ty=QUERY_DETAIL,
+        discovery_evaluation_token=discovery.evaluation_token,
+        rcept_no=rcept_no,
+        reprt_code=reprt_code,
+        content_capture_id=cast(UUID, content_outcome.capture.capture.capture_id),
+        content_evaluation_token=content_outcome.evaluation_token,
+    )
+
+
+@pytest.mark.integration
+def test_financial_authority_replays_valid_xbrl_lineage_and_keeps_runs_separate(
+    database_engine: Engine, tmp_path: Path
+) -> None:
+    store = TemporaryLocalArtifactStore(tmp_path)
+    receipt_number = _new_receipt_number()
+    discovery, discovery_run, _discovery_capture = _discover(
+        database_engine,
+        store,
+        _search_payload([_receipt(rcept_no=receipt_number)]),
+    )
+    content_run, _request = _content_run(
+        database_engine,
+        rcept_no=receipt_number,
+        content_kind=OpenDartContentKind.FINANCIAL_XBRL,
+        reprt_code="11011",
+    )
+    content, _transport = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        content_run,
+        _safe_document_zip(b"SYNTHETIC_FINANCIAL_XBRL_CONTAINER"),
+        rcept_no=receipt_number,
+        content_kind=OpenDartContentKind.FINANCIAL_XBRL,
+        reprt_code="11011",
+    )
+    assert content.provenance is not None
+
+    authority = _read_financial_authority(
+        database_engine,
+        store,
+        discovery,
+        content,
+        rcept_no=receipt_number,
+        reprt_code="11011",
+    )
+    assert authority.receipt.rcept_no == receipt_number
+    assert authority.reprt_code == "11011"
+    assert authority.content_subject.payload == _safe_document_zip(
+        b"SYNTHETIC_FINANCIAL_XBRL_CONTAINER"
+    )
+    assert authority.discovery_validation.aggregate_disposition is ValidationDisposition.VALID
+    assert authority.content_validation.aggregate_disposition is ValidationDisposition.VALID
+    assert authority.discovery_capture.run.run_id == discovery_run
+    assert authority.content_subject.capture.run.run_id == content_run
+    assert authority.discovery_capture.run.run_id != authority.content_subject.capture.run.run_id
+    assert "SYNTHETIC_FINANCIAL_XBRL_CONTAINER" not in repr(authority)
+
+
+@pytest.mark.integration
+def test_financial_authority_requires_valid_p2_07_xbrl_capture_and_rejects_document_kind(
+    database_engine: Engine, tmp_path: Path
+) -> None:
+    store = TemporaryLocalArtifactStore(tmp_path)
+    receipt_number = _new_receipt_number()
+    discovery, _run, _capture = _discover(
+        database_engine,
+        store,
+        _search_payload([_receipt(rcept_no=receipt_number)]),
+    )
+    invalid_run, _request = _content_run(
+        database_engine,
+        rcept_no=receipt_number,
+        content_kind=OpenDartContentKind.FINANCIAL_XBRL,
+        reprt_code="11011",
+    )
+    invalid, _transport = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        invalid_run,
+        b"NOT_A_ZIP",
+        rcept_no=receipt_number,
+        content_kind=OpenDartContentKind.FINANCIAL_XBRL,
+        reprt_code="11011",
+    )
+    assert invalid.provenance is None
+    with pytest.raises(OpenDartLineageError):
+        _read_financial_authority(
+            database_engine,
+            store,
+            discovery,
+            invalid,
+            rcept_no=receipt_number,
+            reprt_code="11011",
+        )
+
+    document_run, _request = _content_run(database_engine, rcept_no=receipt_number)
+    document, _transport = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        document_run,
+        _safe_document_zip(),
+        rcept_no=receipt_number,
+    )
+    assert document.provenance is not None
+    with pytest.raises(OpenDartLineageError):
+        _read_financial_authority(
+            database_engine,
+            store,
+            discovery,
+            document,
+            rcept_no=receipt_number,
+            reprt_code="11011",
+        )
+
+
+@pytest.mark.integration
+def test_financial_authority_rejects_receipt_content_drift(
+    database_engine: Engine, tmp_path: Path
+) -> None:
+    store = TemporaryLocalArtifactStore(tmp_path)
+    receipt_number = _new_receipt_number()
+    discovery, _run, _capture = _discover(
+        database_engine,
+        store,
+        _search_payload([_receipt(rcept_no=receipt_number)]),
+    )
+    first_run, _request = _content_run(
+        database_engine,
+        rcept_no=receipt_number,
+        content_kind=OpenDartContentKind.FINANCIAL_XBRL,
+        reprt_code="11011",
+    )
+    first, _transport = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        first_run,
+        _safe_document_zip(b"SYNTHETIC_FINANCIAL_VERSION_A"),
+        rcept_no=receipt_number,
+        content_kind=OpenDartContentKind.FINANCIAL_XBRL,
+        reprt_code="11011",
+    )
+    second, _transport = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        first_run,
+        _safe_document_zip(b"SYNTHETIC_FINANCIAL_VERSION_B"),
+        rcept_no=receipt_number,
+        content_kind=OpenDartContentKind.FINANCIAL_XBRL,
+        reprt_code="11011",
+    )
+    assert second.classification is OpenDartResponseClassification.RECEIPT_CONTENT_DRIFT
+    assert first.provenance is not None
+    with pytest.raises(OpenDartLineageError, match="receipt financial content drift"):
+        _read_financial_authority(
+            database_engine,
+            store,
+            discovery,
+            first,
+            rcept_no=receipt_number,
+            reprt_code="11011",
+        )
+
+
+@pytest.mark.integration
+def test_financial_authority_current_rights_denial_returns_no_authority(
+    database_engine: Engine, tmp_path: Path
+) -> None:
+    store = TemporaryLocalArtifactStore(tmp_path)
+    receipt_number = _new_receipt_number()
+    discovery, _run, _capture = _discover(
+        database_engine,
+        store,
+        _search_payload([_receipt(rcept_no=receipt_number)]),
+    )
+    content_run, _request = _content_run(
+        database_engine,
+        rcept_no=receipt_number,
+        content_kind=OpenDartContentKind.FINANCIAL_XBRL,
+        reprt_code="11011",
+    )
+    content, _transport = _fetch_content(
+        database_engine,
+        store,
+        discovery,
+        content_run,
+        _safe_document_zip(b"SYNTHETIC_FINANCIAL_RIGHTS"),
+        rcept_no=receipt_number,
+        content_kind=OpenDartContentKind.FINANCIAL_XBRL,
+        reprt_code="11011",
+    )
+    policy_version = content.capture.capture.run.policy.policy_version
+    with database_engine.begin() as connection:
+        connection.execute(
+            data_source_policy_versions.update()
+            .where(data_source_policy_versions.c.policy_version == policy_version)
+            .values(permitted_purposes=["synthetic_fixture_validation", OPENDART_CAPTURE_PURPOSE])
+        )
+
+    with pytest.raises(ValidationRightsDeniedError):
+        _read_financial_authority(
+            database_engine,
+            store,
+            discovery,
+            content,
+            rcept_no=receipt_number,
+            reprt_code="11011",
+        )
+
+
+def test_financial_authority_api_does_not_accept_bytes_or_caller_provenance() -> None:
+    parameters = inspect.signature(read_opendart_financial_authority).parameters
+    assert "payload" not in parameters
+    assert "provenance" not in parameters
+    assert "content_provenance" not in parameters
+    assert "receipt" not in parameters
 
 
 @pytest.mark.integration
