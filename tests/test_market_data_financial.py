@@ -247,6 +247,7 @@ def _authority(
     corp_cls: str | None = "Y",
     reprt_code: str = "11011",
     rcept_no: str = RECEIPT_NO,
+    rcept_dt: str = "20260924",
     content_kind: OpenDartContentKind = OpenDartContentKind.FINANCIAL_XBRL,
     discovery_capture_id=None,
     content_capture_id=None,
@@ -261,7 +262,7 @@ def _authority(
         corp_cls=corp_cls,
         report_nm="Synthetic annual report",
         rcept_no=rcept_no,
-        rcept_dt="20260924",
+        rcept_dt=rcept_dt,
     )
     search_request = opendart_discovery_request_identity(
         corp_code=ISSUER,
@@ -873,6 +874,15 @@ def test_financial_semantic_hash_excludes_receipt_number(monkeypatch) -> None:
         monkeypatch,
         _authority(_zip_xbrl(), rcept_no="20260924000043"),
     )
+    assert first.source_bound_normalization_sha256 != second.source_bound_normalization_sha256
+    assert first.financial_semantic_sha256 == second.financial_semantic_sha256
+
+
+def test_source_filing_date_is_authoritative_and_not_financial_semantic(monkeypatch) -> None:
+    first = _normalize_with_authority(monkeypatch, _authority(_zip_xbrl(), rcept_dt="20260924"))
+    second = _normalize_with_authority(monkeypatch, _authority(_zip_xbrl(), rcept_dt="20260923"))
+    assert first.source_filing_date == date(2026, 9, 24)
+    assert second.source_filing_date == date(2026, 9, 23)
     assert first.source_bound_normalization_sha256 != second.source_bound_normalization_sha256
     assert first.financial_semantic_sha256 == second.financial_semantic_sha256
 

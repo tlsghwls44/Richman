@@ -346,6 +346,7 @@ class FinancialNormalizationResult(ContractModel):
     corp_cls: str | None
     market: FinancialMarket
     rcept_no: str
+    source_filing_date: date
     content_capture_id: UUID
     reprt_code: str
     report_type: FinancialReportType
@@ -375,6 +376,7 @@ class FinancialNormalizationResult(ContractModel):
                 "xbrl_instance_member": self.source_lineage.xbrl_instance_member,
             },
             "rcept_no": self.rcept_no,
+            "source_filing_date": self.source_filing_date,
             "normalization_version": self.normalization_version,
             "mapping_version": self.mapping_version,
             "facts": [_source_bound_fact_content(fact) for fact in self.facts],
@@ -1191,6 +1193,7 @@ def _normalize_authority(
         corp_cls=receipt.corp_cls,
         market=market,
         rcept_no=receipt.rcept_no,
+        source_filing_date=receipt.rcept_dt,
         content_capture_id=authority.content_subject.capture.capture_id,
         reprt_code=authority.reprt_code,
         report_type=report_type,
