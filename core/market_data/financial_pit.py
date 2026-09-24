@@ -385,6 +385,28 @@ def _cutoff_is_after_filing_date(cutoff: datetime, filing_date: date) -> bool:
     return cutoff.astimezone(_SEOUL).date() > filing_date
 
 
+def _reporting_period_end(normalization: FinancialNormalizationResult) -> date:
+    """Return the one period end proven by every direct fact in a normalization."""
+
+    if not normalization.facts:
+        raise FinancialPitError(FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED)
+
+    period_ends: set[date] = set()
+    for fact in normalization.facts:
+        context = fact.context
+        if context.period_kind is XbrlPeriodKind.DURATION:
+            period_end = context.end_date
+        else:
+            period_end = context.instant_date
+        if period_end is None:
+            raise FinancialPitError(FinancialPitReasonCode.FISCAL_PERIOD_INCOMPATIBLE)
+        period_ends.add(period_end)
+
+    if len(period_ends) != 1:
+        raise FinancialPitError(FinancialPitReasonCode.FISCAL_PERIOD_INCOMPATIBLE)
+    return next(iter(period_ends))
+
+
 @dataclass(frozen=True)
 class _ReceiptVersion:
     """Receipt-level authority rebuilt from one authoritative normalization."""
@@ -393,6 +415,7 @@ class _ReceiptVersion:
     corp_code: str
     reprt_code: str
     report_type: FinancialReportType
+    reporting_period_end: date
     source_filing_date: date
     market: FinancialMarket
     available_at: datetime | None
@@ -400,8 +423,13 @@ class _ReceiptVersion:
     withdrawal_resolution: WithdrawalResolution
 
     @property
-    def filing_family(self) -> tuple[str, str, FinancialReportType]:
-        return (self.corp_code, self.reprt_code, self.report_type)
+    def filing_family(self) -> tuple[str, str, FinancialReportType, date]:
+        return (
+            self.corp_code,
+            self.reprt_code,
+            self.report_type,
+            self.reporting_period_end,
+        )
 
 
 @dataclass(frozen=True)
@@ -436,6 +464,7 @@ def _resolve_receipt_versions(
     for normalization in normalizations:
         if normalization.rcept_no in receipts:
             raise FinancialPitError(FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED)
+        reporting_period_end = _reporting_period_end(normalization)
         available_at, availability_reason = _resolve_available_at_with_manifest(
             normalization, manifest
         )
@@ -444,6 +473,7 @@ def _resolve_receipt_versions(
             corp_code=normalization.corp_code,
             reprt_code=normalization.reprt_code,
             report_type=normalization.report_type,
+            reporting_period_end=reporting_period_end,
             source_filing_date=normalization.source_filing_date,
             market=normalization.market,
             available_at=available_at,
@@ -453,14 +483,14 @@ def _resolve_receipt_versions(
             ),
         )
 
-    families: dict[tuple[str, str, FinancialReportType], set[str]] = defaultdict(set)
+    families: dict[tuple[str, str, FinancialReportType, date], set[str]] = defaultdict(set)
     for receipt in receipts.values():
         families[receipt.filing_family].add(receipt.rcept_no)
 
     edges_by_family: dict[
-        tuple[str, str, FinancialReportType], list[SyntheticFinancialVersionEvidence]
+        tuple[str, str, FinancialReportType, date], list[SyntheticFinancialVersionEvidence]
     ] = defaultdict(list)
-    invalid_families: set[tuple[str, str, FinancialReportType]] = set()
+    invalid_families: set[tuple[str, str, FinancialReportType, date]] = set()
     for edge in version_evidence:
         predecessor = receipts.get(edge.predecessor_rcept_no)
         successor = receipts.get(edge.successor_rcept_no)

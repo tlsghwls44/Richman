@@ -72,14 +72,17 @@ def _fact(
     dimensions: tuple = (),
     market: FinancialMarket = FinancialMarket.KOSPI,
     corp_code: str = "00001234",
+    period_kind: XbrlPeriodKind = XbrlPeriodKind.DURATION,
+    instant_date: date | None = None,
 ) -> DirectFinancialFact:
     decimal_value = value if isinstance(value, Decimal) else Decimal(value)
     context = FinancialContextSemantics(
         entity_identifier=entity,
         entity_scheme="https://example.invalid/entity",
-        period_kind=XbrlPeriodKind.DURATION,
-        start_date=start,
-        end_date=end,
+        period_kind=period_kind,
+        start_date=start if period_kind is XbrlPeriodKind.DURATION else None,
+        end_date=end if period_kind is XbrlPeriodKind.DURATION else None,
+        instant_date=(instant_date or end) if period_kind is XbrlPeriodKind.INSTANT else None,
         explicit_dimensions=dimensions,
     )
     return DirectFinancialFact(
@@ -126,20 +129,28 @@ def _normalization(
     market: FinancialMarket = FinancialMarket.KOSPI,
     corp_code: str = "00001234",
     reprt_code: str | None = None,
+    period_kind: XbrlPeriodKind = XbrlPeriodKind.DURATION,
+    instant_date: date | None = None,
 ) -> FinancialNormalizationResult:
     lineage = _source_lineage(receipt + filing_date.isoformat())
-    direct_facts = facts or (
-        _fact(
-            lineage=lineage,
-            receipt=receipt,
-            report_type=report_type,
-            value=value,
-            concept=concept,
-            start=start,
-            end=end,
-            market=market,
-            corp_code=corp_code,
-        ),
+    direct_facts = (
+        (
+            _fact(
+                lineage=lineage,
+                receipt=receipt,
+                report_type=report_type,
+                value=value,
+                concept=concept,
+                start=start,
+                end=end,
+                market=market,
+                corp_code=corp_code,
+                period_kind=period_kind,
+                instant_date=instant_date,
+            ),
+        )
+        if facts is None
+        else facts
     )
     if reprt_code is not None:
         direct_facts = tuple(
@@ -152,7 +163,17 @@ def _normalization(
         rcept_no=receipt,
         source_filing_date=filing_date,
         content_capture_id=lineage.content_capture_id,
-        reprt_code=direct_facts[0].reprt_code,
+        reprt_code=(
+            direct_facts[0].reprt_code
+            if direct_facts
+            else reprt_code
+            or {
+                FinancialReportType.Q1: "11013",
+                FinancialReportType.H1: "11012",
+                FinancialReportType.Q3: "11014",
+                FinancialReportType.ANNUAL: "11011",
+            }[report_type]
+        ),
         report_type=report_type,
         source_lineage=lineage,
         facts=direct_facts,
@@ -514,6 +535,149 @@ def test_correction_selection_requires_explicit_complete_linear_synthetic_relati
     assert t1[0].selected is not None and t1[0].selected.fact.rcept_no == RECEIPT_O
     assert t2[0].selected is not None and t2[0].selected.fact.rcept_no == RECEIPT_O
     assert t3[0].selected is not None and t3[0].selected.fact.rcept_no == RECEIPT_C
+
+
+def test_independent_annual_reporting_periods_resolve_without_correction_edge() -> None:
+    fy2023 = _normalization(
+        receipt=RECEIPT_O,
+        filing_date=date(2024, 11, 12),
+        start=date(2023, 1, 1),
+        end=date(2023, 12, 31),
+    )
+    fy2024 = _normalization(
+        receipt=RECEIPT_C,
+        filing_date=date(2024, 11, 13),
+        start=date(2024, 1, 1),
+        end=date(2024, 12, 31),
+    )
+
+    selections = _selections((fy2023, fy2024), datetime(2024, 11, 14, 10, tzinfo=SEOUL))
+
+    assert len(selections) == 2
+    assert {
+        selection.selected.fact.rcept_no
+        for selection in selections
+        if selection.selected is not None
+    } == {RECEIPT_O, RECEIPT_C}
+    assert all(selection.reason_code is None for selection in selections)
+
+
+def test_correction_edge_across_reporting_periods_fails_closed() -> None:
+    fy2023 = _normalization(
+        receipt=RECEIPT_O,
+        filing_date=date(2024, 11, 12),
+        start=date(2023, 1, 1),
+        end=date(2023, 12, 31),
+    )
+    fy2024 = _normalization(
+        receipt=RECEIPT_C,
+        filing_date=date(2024, 11, 13),
+        start=date(2024, 1, 1),
+        end=date(2024, 12, 31),
+    )
+
+    selections = _selections(
+        (fy2023, fy2024),
+        datetime(2024, 11, 14, 10, tzinfo=SEOUL),
+        (_edge(RECEIPT_O, RECEIPT_C),),
+    )
+
+    assert all(selection.selected is None for selection in selections)
+    assert all(
+        selection.reason_code is pit.FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED
+        for selection in selections
+    )
+
+
+def test_non_december_period_end_is_part_of_family_identity() -> None:
+    fy2024 = _normalization(
+        receipt=RECEIPT_O,
+        filing_date=date(2024, 11, 12),
+        start=date(2023, 4, 1),
+        end=date(2024, 3, 31),
+    )
+    fy2025 = _normalization(
+        receipt=RECEIPT_C,
+        filing_date=date(2024, 11, 13),
+        start=date(2024, 4, 1),
+        end=date(2025, 3, 31),
+    )
+    cutoff = datetime(2024, 11, 14, 10, tzinfo=SEOUL)
+
+    independent = _selections((fy2024, fy2025), cutoff)
+    assert len(independent) == 2
+    assert all(selection.selected is not None for selection in independent)
+
+    same_period_correction = _normalization(
+        receipt=RECEIPT_C,
+        filing_date=date(2024, 11, 13),
+        start=date(2023, 4, 1),
+        end=date(2024, 3, 31),
+        value="101",
+    )
+    corrected = _selections(
+        (fy2024, same_period_correction),
+        cutoff,
+        (_edge(RECEIPT_O, RECEIPT_C),),
+    )
+    assert len(corrected) == 1
+    assert corrected[0].selected is not None
+    assert corrected[0].selected.fact.rcept_no == RECEIPT_C
+
+
+def test_reporting_period_end_uses_instant_date_for_instant_facts() -> None:
+    normalization = _normalization(
+        period_kind=XbrlPeriodKind.INSTANT,
+        instant_date=date(2025, 3, 31),
+    )
+
+    assert pit._reporting_period_end(normalization) == date(2025, 3, 31)
+
+
+def test_inconsistent_direct_fact_period_ends_fail_closed() -> None:
+    lineage = _source_lineage("inconsistent-period-ends")
+    normalization = _normalization(
+        facts=(
+            _fact(
+                lineage=lineage,
+                receipt=RECEIPT_O,
+                report_type=FinancialReportType.ANNUAL,
+                value="100",
+                end=date(2023, 12, 31),
+            ),
+            _fact(
+                lineage=lineage,
+                receipt=RECEIPT_O,
+                report_type=FinancialReportType.ANNUAL,
+                value="500",
+                concept=CanonicalFinancialConcept.ASSETS,
+                end=date(2024, 12, 31),
+            ),
+        )
+    )
+
+    with pytest.raises(pit.FinancialPitError) as exc_info:
+        _selections((normalization,), datetime(2024, 11, 14, 10, tzinfo=SEOUL))
+
+    assert exc_info.value.reason_code is pit.FinancialPitReasonCode.FISCAL_PERIOD_INCOMPATIBLE
+
+
+def test_zero_direct_fact_receipt_cannot_be_a_correction_endpoint() -> None:
+    original = _normalization(receipt=RECEIPT_O, filing_date=date(2024, 11, 12))
+    empty = _normalization(
+        receipt=RECEIPT_C,
+        filing_date=date(2024, 11, 13),
+        facts=(),
+    )
+
+    with pytest.raises(pit.FinancialPitError) as exc_info:
+        _selections(
+            (original, empty),
+            datetime(2024, 11, 14, 10, tzinfo=SEOUL),
+            (_edge(RECEIPT_O, RECEIPT_C),),
+        )
+
+    assert exc_info.value.reason_code is pit.FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED
 
 
 def test_cutoff_relevant_unresolved_successor_withdrawal_blocks_predecessor_fallback() -> None:
