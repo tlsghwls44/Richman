@@ -4,12 +4,16 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
+from unittest.mock import Mock
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import create_engine
 
+import core.market_data.krx_session as session_module
 from core.market_data import (
     NORMALIZATION_VERSION,
     SYNTHETIC_KRX_SESSION_MANIFEST,
@@ -23,6 +27,7 @@ from core.market_data import (
     KrxSessionStatus,
     KrxTradability,
     KrxTradeActivity,
+    TemporaryLocalArtifactStore,
     build_synthetic_krx_session_manifest,
     next_verified_session_after,
     session_entry_from_daily_capture,
@@ -112,7 +117,7 @@ def _daily_result() -> KrxDailyNormalizationResult:
                 listed_shares=100,
                 trade_activity=KrxTradeActivity.TRADED,
                 status_annotation=None,
-                tradability=KrxTradability.TRADABLE,
+                tradability=KrxTradability.UNKNOWN,
             ),
         ),
     )
@@ -279,23 +284,31 @@ def test_unverified_entry_cannot_resolve_and_manifest_is_frozen() -> None:
         unverified.session_status = KrxSessionStatus.CLOSED
 
 
-def test_valid_daily_capture_can_verify_date_without_inventing_session_hours() -> None:
-    entry = session_entry_from_daily_capture(_daily_result())
+def test_caller_constructed_daily_result_cannot_verify_session_date() -> None:
+    with pytest.raises(TypeError):
+        session_entry_from_daily_capture(_daily_result())
+    with pytest.raises(TypeError):
+        session_entry_from_daily_capture(daily=_daily_result())
 
-    assert entry.session_status is KrxSessionStatus.TRADING
-    assert entry.date_verified is True
+
+@pytest.mark.parametrize("date_verified", [True, False])
+def test_closed_session_never_has_verified_times(date_verified: bool) -> None:
+    entry = _entry(
+        date(2025, 3, 6),
+        status=KrxSessionStatus.CLOSED,
+        date_verified=date_verified,
+        time_verified=False,
+    )
+    assert entry.date_verified is date_verified
     assert entry.time_verified is False
     assert entry.regular_open_at is None
     assert entry.regular_close_at is None
-    assert len(entry.evidence_references) == 3
-    with pytest.raises(KrxSessionResolutionError, match="UNVERIFIED_SESSION_OPEN_TIME"):
-        next_verified_session_after(
-            _manifest(
-                _entry(date(2025, 3, 5)),
-                entry,
-            ),
-            market=KrxMarket.KOSPI,
-            after_date=date(2025, 3, 5),
+    with pytest.raises(ValidationError):
+        _entry(
+            date(2025, 3, 6),
+            status=KrxSessionStatus.CLOSED,
+            date_verified=date_verified,
+            time_verified=True,
         )
 
 
@@ -307,3 +320,52 @@ def test_available_at_is_absent_from_session_contracts() -> None:
     )
     assert "available_at" not in KrxSessionEntry.model_fields
     assert not hasattr(entry, "available_at")
+
+
+def test_session_factory_delegates_lineage_inputs_to_normalization(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    daily = _daily_result()
+    normalizer = Mock(return_value=daily)
+    monkeypatch.setattr(session_module, "normalize_daily_capture", normalizer)
+    engine = create_engine("sqlite://")
+    inputs = dict(
+        engine=engine,
+        store=TemporaryLocalArtifactStore(tmp_path),
+        capture_id=daily.lineage.capture_id,
+        resource_key=daily.lineage.resource,
+        business_date=daily.lineage.requested_business_date,
+        validation_evaluation_token=daily.lineage.validation_evaluation_token,
+    )
+    try:
+        entry = session_entry_from_daily_capture(**inputs)
+        normalizer.assert_called_once_with(**inputs)
+        assert entry.date_verified is True
+        assert entry.time_verified is False
+        assert entry.regular_open_at is None
+        assert entry.regular_close_at is None
+        with pytest.raises(KrxSessionResolutionError, match="UNVERIFIED_SESSION_OPEN_TIME"):
+            next_verified_session_after(
+                _manifest(entry),
+                market=KrxMarket.KOSPI,
+                after_date=date(2025, 3, 5),
+            )
+    finally:
+        engine.dispose()
+
+
+def test_session_verification_rejects_master_resource_before_read(tmp_path: Path) -> None:
+    engine = create_engine("sqlite://")
+    try:
+        with pytest.raises(ValueError, match="resource_key"):
+            session_entry_from_daily_capture(
+                engine=engine,
+                store=TemporaryLocalArtifactStore(tmp_path),
+                capture_id=uuid4(),
+                resource_key="kospi_security_master",
+                business_date=date(2025, 3, 6),
+                validation_evaluation_token=uuid4(),
+            )
+    finally:
+        engine.dispose()

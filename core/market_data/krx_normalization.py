@@ -53,7 +53,6 @@ class KrxTradeActivity(StrEnum):
 
 
 class KrxTradability(StrEnum):
-    TRADABLE = "TRADABLE"
     UNKNOWN = "UNKNOWN"
 
 
@@ -172,7 +171,7 @@ class KrxDailyObservation(ContractModel):
         if (
             self.trade_activity is not KrxTradeActivity.TRADED
             or self.status_annotation is not None
-            or self.tradability is not KrxTradability.TRADABLE
+            or self.tradability is not KrxTradability.UNKNOWN
         ):
             raise ValueError("traded rows require observed-trading annotations")
         return self
@@ -184,6 +183,8 @@ class KrxMasterObservation(ContractModel):
     standard_code: str
     short_code: str
     source_name: str
+    source_abbreviation: str
+    source_english_name: str
     listing_date: date
     provider_market_label: str
     source_security_group_label: str
@@ -193,6 +194,8 @@ class KrxMasterObservation(ContractModel):
     listed_shares: int
 
     @field_validator(
+        "source_abbreviation",
+        "source_english_name",
         "standard_code",
         "short_code",
         "source_name",
@@ -258,13 +261,13 @@ def _semantic_content(
 ) -> dict[str, object]:
     return {
         "normalization_kind": normalization_kind,
-        "lineage": lineage.model_dump(exclude={"validation_evaluation_token"}),
+        "lineage": lineage.model_dump(exclude={"capture_id", "validation_evaluation_token"}),
         "observations": observations,
     }
 
 
 class KrxDailyNormalizationResult(ContractModel):
-    """Bounded daily result with token-independent semantic canonical content."""
+    """Bounded daily result with provenance-ID-independent semantic canonical content."""
 
     market: KrxMarket
     lineage: KrxNormalizationLineage
@@ -604,7 +607,7 @@ def _normalize_daily_row(row: Mapping[str, str], *, business_date: date) -> KrxD
             listed_shares=_source_integer(row, "LIST_SHRS", unsigned=True),
             trade_activity=(KrxTradeActivity.NO_TRADE if no_trade else KrxTradeActivity.TRADED),
             status_annotation=("NO_TRADE_OR_SUSPENSION_CANDIDATE" if no_trade else None),
-            tradability=(KrxTradability.UNKNOWN if no_trade else KrxTradability.TRADABLE),
+            tradability=KrxTradability.UNKNOWN,
         )
     except ValidationError as exc:
         raise KrxNormalizationError("daily source row violates normalized invariants") from exc
@@ -619,6 +622,8 @@ def _normalize_master_row(row: Mapping[str, str], *, business_date: date) -> Krx
             standard_code=_source_text(row, "ISU_CD"),
             short_code=_source_text(row, "ISU_SRT_CD"),
             source_name=_source_text(row, "ISU_NM"),
+            source_abbreviation=_source_text(row, "ISU_ABBRV"),
+            source_english_name=_source_text(row, "ISU_ENG_NM"),
             listing_date=listing_date,
             provider_market_label=_source_text(row, "MKT_TP_NM"),
             source_security_group_label=_source_text(row, "SECUGRP_NM"),

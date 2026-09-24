@@ -37,6 +37,7 @@ from core.market_data import (
     KrxNormalizationLineage,
     KrxNormalizationValidationError,
     KrxPairingMismatchError,
+    KrxSessionStatus,
     KrxTradability,
     KrxTradeActivity,
     TemporaryLocalArtifactStore,
@@ -49,6 +50,7 @@ from core.market_data import (
     pair_daily_master,
     raw_artifact_identity,
     request_set_sha256,
+    session_entry_from_daily_capture,
 )
 from core.market_data.persistence import (
     data_source_policy_versions,
@@ -295,7 +297,11 @@ def _finding_count(engine: Engine, capture_id: UUID) -> int:
 
 
 def test_public_normalizers_accept_authoritative_ids_not_caller_payloads() -> None:
-    for normalizer in (normalize_daily_capture, normalize_master_capture):
+    for normalizer in (
+        normalize_daily_capture,
+        normalize_master_capture,
+        session_entry_from_daily_capture,
+    ):
         parameters = set(inspect.signature(normalizer).parameters)
         assert parameters == {
             "engine",
@@ -323,6 +329,9 @@ def test_daily_mapping_preserves_codes_provider_labels_signed_values_and_decimal
     assert observation.fluctuation_rate == Decimal("-1.92")
     assert isinstance(observation.fluctuation_rate, Decimal)
     assert not isinstance(observation.fluctuation_rate, float)
+    assert observation.trade_activity is KrxTradeActivity.TRADED
+    assert observation.status_annotation is None
+    assert observation.tradability is KrxTradability.UNKNOWN
     assert observation.close == 101
     assert not {"adjusted_close", "adjustment_factor"}.intersection(
         KrxDailyObservation.model_fields
@@ -396,9 +405,13 @@ def test_master_codes_labels_and_par_value_text_remain_separate_and_lossless() -
             ISU_CD="STANDARD-CODE-000042",
             ISU_SRT_CD="000042",
             PARVAL="KRW 5,000 (source form)",
+            ISU_ABBRV="  Synthetic Abbr.  ",
+            ISU_ENG_NM="  Synthetic English Name  ",
         )
     )
 
+    assert observation.source_abbreviation == "  Synthetic Abbr.  "
+    assert observation.source_english_name == "  Synthetic English Name  "
     assert observation.standard_code == "STANDARD-CODE-000042"
     assert observation.short_code == "000042"
     assert observation.standard_code != observation.short_code
@@ -418,24 +431,44 @@ def test_master_future_listing_and_negative_listed_shares_fail_closed() -> None:
         _direct_master(_master_row(LIST_SHRS="-1"))
 
 
-def test_semantic_hash_is_deterministic_and_evaluation_token_independent() -> None:
-    capture_id = uuid4()
-    first = KrxDailyNormalizationResult(
-        market=KrxMarket.KOSPI,
-        lineage=_lineage(capture_id=capture_id, token=UUID(int=1)),
-        observations=(_direct_daily(),),
+@pytest.mark.parametrize("kind", ["daily", "master"])
+@pytest.mark.parametrize("changed_ids", ["capture", "evaluation", "both"])
+def test_semantic_hash_is_provenance_id_independent(kind: str, changed_ids: str) -> None:
+    first = _daily_result() if kind == "daily" else _master_result()
+    lineage = first.lineage.model_dump()
+    if changed_ids in {"capture", "both"}:
+        lineage["capture_id"] = uuid4()
+    if changed_ids in {"evaluation", "both"}:
+        lineage["validation_evaluation_token"] = uuid4()
+    second = type(first)(
+        market=first.market,
+        lineage=KrxNormalizationLineage(**lineage),
+        observations=first.observations,
     )
-    second = KrxDailyNormalizationResult(
-        market=KrxMarket.KOSPI,
-        lineage=_lineage(capture_id=capture_id, token=UUID(int=2)),
-        observations=(_direct_daily(),),
-    )
-
-    assert first.lineage.validation_evaluation_token != second.lineage.validation_evaluation_token
+    assert first.lineage != second.lineage
     assert first.semantic_content == second.semantic_content
     assert first.canonical_bytes == second.canonical_bytes
     assert first.content_sha256 == second.content_sha256
-    assert first.content_sha256 == normalization_module.canonical_sha256(first.semantic_content)
+
+
+@pytest.mark.parametrize("kind", ["daily", "master"])
+@pytest.mark.parametrize("field", ["content_sha256", "validation_rule_set_fingerprint"])
+def test_semantic_hash_is_artifact_and_rule_sensitive(kind: str, field: str) -> None:
+    first = _daily_result() if kind == "daily" else _master_result()
+    lineage = {**first.lineage.model_dump(), field: "c" * 64}
+    second = type(first)(
+        market=first.market,
+        lineage=KrxNormalizationLineage(**lineage),
+        observations=first.observations,
+    )
+    assert first.content_sha256 != second.content_sha256
+
+
+@pytest.mark.parametrize("field", ["ISU_ABBRV", "ISU_ENG_NM"])
+@pytest.mark.parametrize("value", ["", "   "])
+def test_master_names_require_nonblank_source_text(field: str, value: str) -> None:
+    with pytest.raises(KrxNormalizationError):
+        _direct_master(_master_row(**{field: value}))
 
 
 def test_rule_fingerprint_and_normalization_version_are_semantic_hash_inputs() -> None:
@@ -484,7 +517,9 @@ def test_frozen_models_reject_float_rates_and_no_available_at_field() -> None:
         _direct_daily().__setattr__("close", 101)
 
 
+@pytest.mark.parametrize("factory", [normalize_daily_capture, session_entry_from_daily_capture])
 def test_authoritative_request_date_and_resource_binding_precede_validation_writes(
+    factory,
     database_engine: Engine,
     tmp_path: Path,
 ) -> None:
@@ -496,7 +531,7 @@ def test_authoritative_request_date_and_resource_binding_precede_validation_writ
     )
 
     with pytest.raises(validation_module.ValidationLineageError, match="request/resource mismatch"):
-        normalize_daily_capture(
+        factory(
             engine=database_engine,
             store=store,
             capture_id=capture_id,
@@ -508,7 +543,7 @@ def test_authoritative_request_date_and_resource_binding_precede_validation_writ
     assert _finding_count(database_engine, capture_id) == 0
 
     with pytest.raises(validation_module.ValidationLineageError, match="request/resource mismatch"):
-        normalize_daily_capture(
+        factory(
             engine=database_engine,
             store=store,
             capture_id=capture_id,
@@ -557,7 +592,9 @@ def test_valid_capture_normalizes_authoritative_bytes_and_rechecks_rights(
         (b"{}", ValidationDisposition.REJECTED),
     ],
 )
+@pytest.mark.parametrize("factory", [normalize_daily_capture, session_entry_from_daily_capture])
 def test_only_valid_nonempty_capture_can_produce_normalized_output(
+    factory,
     database_engine: Engine,
     tmp_path: Path,
     payload: bytes,
@@ -567,7 +604,7 @@ def test_only_valid_nonempty_capture_can_produce_normalized_output(
     capture_id = _create_capture(database_engine, store, payload=payload)
 
     with pytest.raises(KrxNormalizationValidationError) as error:
-        normalize_daily_capture(
+        factory(
             engine=database_engine,
             store=store,
             capture_id=capture_id,
@@ -705,3 +742,44 @@ def test_store_identity_helper_fixture_is_derived_from_payload() -> None:
     identity = raw_artifact_identity(payload)
     assert identity.content_length == len(payload)
     assert len(identity.content_sha256) == 64
+
+
+def test_session_verification_requires_existing_authoritative_capture(
+    database_engine: Engine,
+    tmp_path: Path,
+) -> None:
+    store = CountingStore(tmp_path)
+    with pytest.raises(validation_module.ValidationLineageError):
+        session_entry_from_daily_capture(
+            engine=database_engine,
+            store=store,
+            capture_id=uuid4(),
+            resource_key="kospi_daily_trading",
+            business_date=BUSINESS_DATE,
+            validation_evaluation_token=uuid4(),
+        )
+    assert store.read_count == 0
+
+
+def test_authoritative_daily_capture_verifies_date_only(
+    database_engine: Engine,
+    tmp_path: Path,
+) -> None:
+    store = CountingStore(tmp_path)
+    capture_id = _create_capture(database_engine, store, payload=_json_rows([_daily_row()]))
+    entry = session_entry_from_daily_capture(
+        engine=database_engine,
+        store=store,
+        capture_id=capture_id,
+        resource_key="kospi_daily_trading",
+        business_date=BUSINESS_DATE,
+        validation_evaluation_token=uuid4(),
+    )
+    assert entry.calendar_date == BUSINESS_DATE
+    assert entry.session_status is KrxSessionStatus.TRADING
+    assert entry.date_verified is True
+    assert entry.time_verified is False
+    assert entry.regular_open_at is None
+    assert entry.regular_close_at is None
+    assert f"capture:{capture_id}" in entry.evidence_references
+    assert store.read_count == 2

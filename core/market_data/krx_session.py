@@ -5,15 +5,18 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Literal, Self
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from pydantic import field_validator, model_validator
+from sqlalchemy.engine import Engine
 
+from core.market_data.artifact_store import TemporaryLocalArtifactStore
 from core.market_data.canonical import canonical_json_bytes, canonical_sha256
 from core.market_data.contracts import ContractModel
 from core.market_data.krx_normalization import (
-    KrxDailyNormalizationResult,
     KrxMarket,
+    normalize_daily_capture,
 )
 
 KRX_SESSION_TIMEZONE: Literal["Asia/Seoul"] = "Asia/Seoul"
@@ -77,6 +80,8 @@ class KrxSessionEntry(ContractModel):
         if self.time_verified and not self.date_verified:
             raise ValueError("session time cannot be verified before its date")
         if self.session_status is KrxSessionStatus.CLOSED:
+            if self.time_verified:
+                raise ValueError("closed dates must not have verified session times")
             if self.regular_open_at is not None or self.regular_close_at is not None:
                 raise ValueError("closed dates must not have regular open/close times")
             return self
@@ -247,11 +252,25 @@ def verified_session_for_date(
 
 
 def session_entry_from_daily_capture(
-    daily: KrxDailyNormalizationResult,
+    *,
+    engine: Engine,
+    store: TemporaryLocalArtifactStore,
+    capture_id: UUID,
+    resource_key: str,
+    business_date: date,
+    validation_evaluation_token: UUID,
 ) -> KrxSessionEntry:
-    """Create a date-only verification entry from a non-empty valid Daily result."""
+    """Verify a date through authoritative capture binding and VALID-only normalization."""
 
-    if not isinstance(daily, KrxDailyNormalizationResult) or not daily.observations:
+    daily = normalize_daily_capture(
+        engine=engine,
+        store=store,
+        capture_id=capture_id,
+        resource_key=resource_key,
+        business_date=business_date,
+        validation_evaluation_token=validation_evaluation_token,
+    )
+    if not daily.observations:
         raise KrxSessionResolutionError("UNVERIFIED_TRADING_SESSION")
     calendar_date = daily.lineage.requested_business_date
     if any(row.session_date != calendar_date for row in daily.observations):
