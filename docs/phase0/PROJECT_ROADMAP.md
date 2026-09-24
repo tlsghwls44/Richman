@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-24 | Status: Phase 1 accepted / Phase 2 bounded implementation in progress (P2-07 accepted; Foundation Ready)
+As of 2026-09-24 | Status: Phase 1 accepted / Phase 2 bounded implementation in progress (P2-08 accepted; Foundation Ready)
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -145,3 +145,40 @@ Source of Truth: `main`<br>
 Accepted implementation baseline: `main@77ef3b7c0164bb1f3b7fb6a700ab86b6b9345717`
 
 PR #33 accepted synthetic/evidence-fixture-only OpenDART provenance using fake transport. It passed Foundation CI Run 85 / 352 tests, including PostgreSQL integration; no real OpenDART API call or payload was used. OpenDART wire-spec and withdrawal evidence debts remain open. The bounded discovery contract does not support pagination or fetch-all history, and `P2_BOUNDED_INGEST_READY=NO` remains while real KRX/OpenDART transport and licensed/durable storage are unapproved. Financial PIT implementation remains deferred. The next work is `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-08 remains `NOT_STARTED` and its implementation is not automatically approved. See the [P2-07 acceptance closeout](../phase2/ACCEPTANCE.md#p2-07-opendart-provenance-closeout).
+
+## P2-08 Financial PIT acceptance closeout - 2026-09-24
+
+```text
+P2_08_FINANCIAL_PIT=PASS
+P2_08_STATUS=PASS
+PR #35=MERGED
+IMPLEMENTATION_HEAD=34dd9d7dcf23f4143929d2bb37ca49bf5e1ba681
+MERGE_SHA=62172332897e9331f82adee25f7752bb9fb2cf9c
+FOUNDATION_CI=PASS_RUN_90
+CI_HEAD=34dd9d7dcf23f4143929d2bb37ca49bf5e1ba681
+PYTEST=PASS_460_TESTS
+POSTGRESQL_INTEGRATION=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+WHEEL_SDIST_BUILD=PASS
+BUILT_WHEEL_SMOKE=PASS
+DEPENDENCY_AUDIT=PASS
+MIGRATION_CHANGED=false
+DEPENDENCY_CHANGED=false
+CONFIG_CHANGED=false
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+P2_09_STATUS=NOT_STARTED
+P2_10_STATUS=NOT_STARTED
+NEXT_WORK=P2_09_READ_ONLY_IMPLEMENTATION_AUDIT
+NEXT_ENVIRONMENT=WORK
+```
+
+Accepted implementation baseline: `main@62172332897e9331f82adee25f7752bb9fb2cf9c`. P2-08 is bounded to synthetic/evidence fixtures and in-memory Financial PIT normalization and selection over authoritative P2-07 captures. It does not establish broad or full historical financial coverage. Real provider transport, durable normalized financial publication and correction/withdrawal authority remain unimplemented or unresolved. P2-09 has not started; the next work is its read-only implementation audit only. See the [P2-08 acceptance closeout](../phase2/ACCEPTANCE.md#p2-08-financial-pit-acceptance-closeout).

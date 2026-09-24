@@ -3,9 +3,9 @@
 Personal Autonomous Quant Trading Platform — 한국 주식 Quant Platform의 안전한 개발 기반.
 
 Source of Truth: `main`<br>
-Accepted implementation baseline: `main@77ef3b7c0164bb1f3b7fb6a700ab86b6b9345717`
+Accepted implementation baseline: `main@62172332897e9331f82adee25f7752bb9fb2cf9c`
 
-Phase 1 Foundation and P2-01 through P2-07 are accepted. P2-07 OpenDART provenance is limited to synthetic evidence fixtures and fake transport; no real API call or payload was used. Detailed acceptance evidence and limitations are in the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
+Phase 1 Foundation and P2-01 through P2-08 are accepted. P2-08 Financial PIT is limited to bounded synthetic/evidence fixtures over authoritative P2-07 captures; no real OpenDART/KRX API call or real provider payload was used. P2-09 dataset publication/replay is not started. Detailed evidence and limitations are in the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
 
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
@@ -14,11 +14,11 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 ### Current Position
 
 - Current Phase: Phase 2 — Market Data
-- Current accepted package: P2-07 — OpenDART Receipt / Content Provenance
-- Next work: `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT`
-- P2-08 implementation: `NOT_STARTED`
+- Current accepted package: P2-08 — Financial PIT
+- Next work: `P2_09_READ_ONLY_IMPLEMENTATION_AUDIT`
+- P2-09 implementation: `NOT_STARTED`
 
-“Next” identifies the next engineering review only; P2-08 implementation has not started and is not automatically approved.
+Next identifies the next engineering review only; P2-09 implementation has not started and is not automatically approved.
 
 ### Overall Lifecycle
 
@@ -52,16 +52,18 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 | P2-05 | KRX Bounded Adapter | ✅ PASS |
 | P2-06 | KRX Normalization / Session Manifest | ✅ PASS |
 | P2-07 | OpenDART Receipt / Content Provenance | ✅ PASS |
-| P2-08 | Financial PIT | 🟨  NEXT AUDIT / NOT_STARTED |
-| P2-09 | Dataset Publication / Replay | ⬜ NOT_STARTED |
+| P2-08 | Financial PIT | ✅ PASS |
+| P2-09 | Dataset Publication / Replay | 🟨 NEXT AUDIT / NOT_STARTED |
 | P2-10 | Research Fixture Acceptance | ⬜ NOT_STARTED |
 
-The yellow P2-08 marker means the next read-only engineering audit only. P2-08 implementation remains `NOT_STARTED`.
+The yellow P2-09 marker identifies the next read-only implementation audit only. P2-09 implementation remains `NOT_STARTED` and is not approved by this closeout.
 
 ### Current Gates
 
 ```text
 P2_FOUNDATION_READY=PASS
+P2_08_FINANCIAL_PIT=PASS
+P2_08_STATUS=PASS
 P2_BOUNDED_INGEST_READY=NO
 P2_PIT_DATASET_READY=NO
 P2_RESEARCH_DATASET_READY=NO
@@ -208,6 +210,6 @@ Vercel Preview 프로젝트 연결과 Supabase 비운영 연결은 [외부 설�
 
 ## Next Work
 
-P2-07 was merged in PR #33 and accepted at `main@77ef3b7c0164bb1f3b7fb6a700ab86b6b9345717` after Foundation CI Run 85 / 352 tests, including PostgreSQL integration. Its OpenDART receipt discovery and content provenance use synthetic fixtures/fake transport only; real transport and licensed or durable raw storage remain unapproved. The next work is `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-08 implementation remains `NOT_STARTED`. The gates shown above remain closed as recorded. See the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
+P2-08 was merged in PR #35 and accepted at `main@62172332897e9331f82adee25f7752bb9fb2cf9c` after Foundation CI Run 90 / 460 tests, including PostgreSQL integration. It provides bounded in-memory Financial PIT normalization and selection over authoritative P2-07 captures using synthetic/evidence fixtures only; no real provider transport or payload was used. Durable normalized financial publication, P2-09 dataset publication/replay and withdrawal authority remain unimplemented or unresolved. Next work is `P2_09_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-09 implementation remains `NOT_STARTED` and is not automatically approved. The gates shown above remain as recorded. See the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
 
 [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md) · [ADR Index](docs/decisions/README.md)

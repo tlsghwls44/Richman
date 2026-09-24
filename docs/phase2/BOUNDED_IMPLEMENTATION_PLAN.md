@@ -1,9 +1,9 @@
 # Phase 2 Bounded Market Data Implementation Plan
 
-Status: P2_07_ACCEPTED / FOUNDATION_READY<br>
+Status: P2_08_ACCEPTED / FOUNDATION_READY<br>
 Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`<br>
 Source of Truth: `main`<br>
-Accepted implementation baseline: `main@77ef3b7c0164bb1f3b7fb6a700ab86b6b9345717`
+Accepted implementation baseline: `main@62172332897e9331f82adee25f7752bb9fb2cf9c`
 
 Scope: non-production bounded Market Data foundation only
 
@@ -13,6 +13,9 @@ Scope: non-production bounded Market Data foundation only
 PHASE_2_ENTRY=CONDITIONAL_READY
 PHASE_2_BLOCKERS=NONE_FOR_BOUNDED_IMPLEMENTATION;BROAD_MARKET_BACKTEST_AND_PRODUCTION_DATA_APPROVAL_REMAIN_BLOCKED
 MARKET_DATA_GATE=NO_GO
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
 PHASE_2_IMPLEMENTATION=STARTED_BOUNDED
 P2_00_PLAN=PASS
 P2_01_IMPLEMENTATION=PASS
@@ -29,15 +32,18 @@ PAPER_READY=NO
 LIVE_READY=NO
 P2_06_KRX_NORMALIZATION_SESSION=PASS
 P2_07_OPENDART_PROVENANCE=PASS
-P2_08_STATUS=NOT_STARTED
-FINANCIAL_AVAILABLE_AT_IMPLEMENTED=false
-FINANCIAL_PERIOD_INTERPRETATION_IMPLEMENTED=false
-FINANCIAL_SEMANTIC_PROCESSING_IMPLEMENTED=false
+P2_08_FINANCIAL_PIT=PASS
+P2_08_STATUS=PASS
+P2_09_STATUS=NOT_STARTED
+P2_10_STATUS=NOT_STARTED
+FINANCIAL_AVAILABLE_AT_IMPLEMENTED=true
+FINANCIAL_PERIOD_INTERPRETATION_IMPLEMENTED=true
+FINANCIAL_SEMANTIC_PROCESSING_IMPLEMENTED=true
 ```
 
 `MARKET_DATA_GATE` and `PHASE_2_ENTRY` answer different questions. The former remains the broad data, backtest, and production approval Gate. The latter permits implementation of a restricted safety and data foundation that cannot silently represent incomplete evidence as market-complete research.
 
-The repository contains the Phase 1 Foundation and accepted P2-01 through P2-07 packages. P2-01 is storage-independent, migration-free and network-free; P2-02 owns private `market_data` metadata and Alembic lineage persistence; P2-03 uses temporary, unencrypted, synthetic-only, non-durable content-addressed capture; P2-04 uses synthetic fixtures, verified raw reads and append-only validation findings; P2-05 is bounded to documented KRX success responses and synthetic fixtures/fake transport; P2-06 adds DB-authoritative typed KRX normalization and bounded session evidence; P2-07 adds synthetic/fake-transport OpenDART receipt/content provenance. P2-07 was accepted in PR #33 at Foundation CI Run 85 / 352 tests, including PostgreSQL integration. Real KRX/OpenDART transport and licensed/durable raw storage remain unapproved. P2-08 financial PIT, normalized durable publication, factors, strategies, workers, broker clients, PAPER and LIVE remain unimplemented. See [Phase 2 Acceptance](ACCEPTANCE.md) for the accepted P2-07 contract and limitations.
+The repository contains the Phase 1 Foundation and accepted P2-01 through P2-08 packages. P2-01 is storage-independent, migration-free and network-free; P2-02 owns private `market_data` metadata and Alembic lineage persistence; P2-03 uses temporary, unencrypted, synthetic-only, non-durable content-addressed capture; P2-04 uses synthetic fixtures, verified raw reads and append-only validation findings; P2-05 is bounded to documented KRX success responses and synthetic fixtures/fake transport; P2-06 adds DB-authoritative typed KRX normalization and bounded session evidence; P2-07 adds synthetic/fake-transport OpenDART receipt/content provenance. P2-08 provides bounded in-memory Financial PIT normalization and selection over authoritative P2-07 captures using synthetic/evidence fixtures only. PR #35 was accepted at Foundation CI Run 90 / 460 tests, including PostgreSQL integration. Real KRX/OpenDART transport and licensed/durable raw storage remain unapproved. Durable normalized financial publication, P2-09 dataset publication/replay, factors, strategies, workers, broker clients, PAPER and LIVE remain unimplemented. P2-09 remains `NOT_STARTED`; see [Phase 2 Acceptance](ACCEPTANCE.md) for the accepted P2-08 contract and limitations.
 
 ## Primary objective
 

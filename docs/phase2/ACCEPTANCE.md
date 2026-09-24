@@ -1,11 +1,11 @@
 # Phase 2 Bounded Market Data Acceptance
 
-Status: P2_07_ACCEPTED / FOUNDATION_READY<br>
+Status: P2_08_ACCEPTED / FOUNDATION_READY<br>
 Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`<br>
 Source of Truth: `main`<br>
-Accepted implementation baseline: `main@77ef3b7c0164bb1f3b7fb6a700ab86b6b9345717`
+Accepted implementation baseline: `main@62172332897e9331f82adee25f7752bb9fb2cf9c`
 
-This document defines acceptance for the bounded Phase 2 Market Data implementation. P2-01 through P2-07 are accepted; P2-08 is `NOT_STARTED`. `P2_FOUNDATION_READY=PASS` remains scoped to the bounded Market Data Foundation established by P2-01 through P2-04. The P2-07 synthetic provenance acceptance does not promote real-provider ingestion, the global Market Data Gate or downstream readiness. Detailed P2-07 evidence is recorded in the closeout below.
+This document defines acceptance for the bounded Phase 2 Market Data implementation. P2-01 through P2-08 are accepted; P2-09 remains `NOT_STARTED`. `P2_FOUNDATION_READY=PASS` remains scoped to the bounded Market Data Foundation established by P2-01 through P2-04. P2-08 accepts only bounded synthetic/evidence-fixture Financial PIT behavior and does not imply broad/full historical financial coverage. Detailed P2-08 evidence and limitations are recorded in the closeout below.
 
 ## Entry and global safety
 
@@ -29,6 +29,7 @@ P2_03_RAW_ARTIFACT_CAPTURE=PASS
 P2_04_VALIDATION_QUARANTINE=PASS
 P2_05_KRX_BOUNDED_ADAPTER=PASS
 P2_07_OPENDART_PROVENANCE=PASS
+P2_08_FINANCIAL_PIT=PASS
 P2_FOUNDATION_READY=PASS
 FOUNDATION_READY_SCOPE=BOUNDED_MARKET_DATA_FOUNDATION_ONLY
 P2_BOUNDED_INGEST_READY=NO
@@ -37,12 +38,12 @@ P2_RESEARCH_DATASET_READY=NO
 PAPER_READY=NO
 LIVE_READY=NO
 P2_06_KRX_NORMALIZATION_SESSION=PASS
-P2_08_STATUS=NOT_STARTED
+P2_08_STATUS=PASS
 P2_09_STATUS=NOT_STARTED
 P2_10_STATUS=NOT_STARTED
-FINANCIAL_PERIOD_INTERPRETATION_IMPLEMENTED=false
-FINANCIAL_SEMANTIC_PROCESSING_IMPLEMENTED=false
-FINANCIAL_AVAILABLE_AT_IMPLEMENTED=false
+FINANCIAL_PERIOD_INTERPRETATION_IMPLEMENTED=true
+FINANCIAL_SEMANTIC_PROCESSING_IMPLEMENTED=true
+FINANCIAL_AVAILABLE_AT_IMPLEMENTED=true
 ```
 
 Conditional entry permits safety/data-foundation implementation only. It does not approve market-complete datasets, empirical strategy performance, PAPER, LIVE or production use.
@@ -136,7 +137,7 @@ Deferral is accepted only while unsupported dates fail closed, excluded dates an
 | P2-05 KRX bounded adapter | `PASS` | PR #29 merged; Foundation CI Run 77; 228 tests; documented success contract; approved bounded resources; synthetic fixtures/fake transport only |
 | P2-06 KRX normalization/session manifest | `PASS` | PR #31 merged; Foundation CI Run 81; 292 tests; PostgreSQL integration; bounded synthetic/evidence contract |
 | P2-07 OpenDART provenance | `PASS` | PR #33 merged; Run 85 / 352 tests; PostgreSQL integration; bounded synthetic provenance contract; see closeout below |
-| P2-08 financial PIT | `NOT_STARTED` | separate CFS/KRW/PIT acceptance |
+| P2-08 financial PIT | `PASS` | PR #35 merged; Foundation CI Run 90 / 460 tests; PostgreSQL integration; no new Alembic upgrade operations; synthetic/evidence-fixture boundary; see closeout below |
 | P2-09 publication/replay | `NOT_STARTED` | manifest immutability and deterministic replay |
 | P2-10 research fixture acceptance | `NOT_STARTED` | bounded grade and known-gap reporting |
 
@@ -499,8 +500,103 @@ P2-07 does not implement financial fact normalization, period interpretation, CF
 
 `P2_BOUNDED_INGEST_READY=NO` remains because real KRX and OpenDART provider transport/storage remain unapproved; the accepted adapters are bounded synthetic/fake-transport contracts. `P2_FOUNDATION_READY=PASS` does not promote `P2_PIT_DATASET_READY=NO`, `P2_RESEARCH_DATASET_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO` or `LIVE_READY=NO`. Withdrawal-chain evidence debt remains open.
 
+## P2-08 Financial PIT acceptance closeout
+
+Closeout date: 2026-09-24
+
+```text
+P2_08_FINANCIAL_PIT=PASS
+P2_08_STATUS=PASS
+PR #35=MERGED
+IMPLEMENTATION_HEAD=34dd9d7dcf23f4143929d2bb37ca49bf5e1ba681
+MERGE_SHA=62172332897e9331f82adee25f7752bb9fb2cf9c
+FOUNDATION_CI=PASS_RUN_90
+CI_HEAD=34dd9d7dcf23f4143929d2bb37ca49bf5e1ba681
+PYTEST=PASS_460_TESTS
+POSTGRESQL_INTEGRATION=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+WHEEL_SDIST_BUILD=PASS
+BUILT_WHEEL_SMOKE=PASS
+DEPENDENCY_AUDIT=PASS
+MIGRATION_CHANGED=false
+DEPENDENCY_CHANGED=false
+CONFIG_CHANGED=false
+FINANCIAL_PERIOD_INTERPRETATION_IMPLEMENTED=true
+FINANCIAL_SEMANTIC_PROCESSING_IMPLEMENTED=true
+FINANCIAL_AVAILABLE_AT_IMPLEMENTED=true
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+P2_09_STATUS=NOT_STARTED
+P2_10_STATUS=NOT_STARTED
+NEXT_WORK=P2_09_READ_ONLY_IMPLEMENTATION_AUDIT
+NEXT_ENVIRONMENT=WORK
+```
+
+These `true` implementation flags refer only to the bounded accepted P2-08 contract below. They do not assert broad production readiness or full historical financial coverage.
+
+### Accepted P2-08A normalization contract
+
+- Financial PIT normalization replays authoritative P2-07 `FINANCIAL_XBRL` captures and rechecks current rights before reading raw content.
+- ZIP/XML/XBRL parsing is secure and bounded. DTD/entity input fails closed; remote taxonomy/schema resolution is disabled.
+- Scope is CFS and KRW only, with exact `Decimal` semantics and seven bounded canonical concepts. Mapping is taxonomy-aware and exact. Source QName, context and unit are preserved.
+- Comparative facts are excluded. Duplicate semantic facts fail closed, and one reporting entity is required.
+- The normalization hash is source-bound; the financial semantic hash is deterministic over financial meaning.
+
+### Accepted P2-08B availability, correction and period contract
+
+- Authoritative `rcept_dt` becomes `source_filing_date` at DATE precision. No synthetic filing time is created.
+- `available_at` is the first independently verified KRX session strictly after the filing date. The bounded P2-06 session manifest is pinned by exact version and hash and includes normal, CSAT and year-opening session evidence. Unknown sessions or opens fail closed; a caller-supplied arbitrary manifest cannot grant eligibility.
+- Correction versions resolve at receipt level; selection never uses latest-by-date. An unsafe successor blocks predecessor fallback, predecessor-only facts fail after supersession, and successor-added facts become usable only after activation. Receipt families include `reporting_period_end`; cross-report and cross-period correction edges fail closed.
+- T1/T2/T3 point-in-time behavior is supported. Q2 is H1 YTD minus Q1 YTD, and Q3 is Q3 YTD minus H1 YTD, each with direct-comparator parity. Mixed-vintage reconstruction fails closed. Direct facts remain independently usable if derived reconstruction fails.
+
+Fixed versions:
+
+```text
+P2_08_NORMALIZATION_VERSION=p2-08-v1
+P2_08_MAPPING_VERSION=p2-08-mapping-v1
+P2_08_AVAILABILITY_RULE_VERSION=p2-08-availability-v1
+P2_08_RECONSTRUCTION_RULE_VERSION=p2-08-reconstruction-v1
+P2_08_SESSION_MANIFEST_VERSION=p2-06-session-fixtures-v1
+P2_08_SESSION_MANIFEST_SHA256=548e1fb2184b183c14d4a55ab21a5be9b6da237a5c751558191edd6209657e80
+```
+
+### Synthetic/evidence-fixture limits and deferred scope
+
+```text
+REAL_OPENDART_HTTP_TRANSPORT_IMPLEMENTED=false
+REAL_KRX_HTTP_TRANSPORT_IMPLEMENTED=false
+OPENDART_API_CALLED=false
+KRX_API_CALLED=false
+REAL_PROVIDER_PAYLOAD_USED=false
+DURABLE_FINANCIAL_STORAGE_IMPLEMENTED=false
+FINANCIAL_OBSERVATION_TABLE_IMPLEMENTED=false
+Q4_RECONSTRUCTION=false
+DISCRETE_CASH_FLOW_RECONSTRUCTION=false
+OFS_SUPPORTED=false
+NON_KRW_SUPPORTED=false
+FULL_HISTORICAL_KRX_CALENDAR_SUPPORTED=false
+INTRADAY_OPENDART_PUBLICATION_TIME_SUPPORTED=false
+REAL_CORRECTION_CHAIN_AUTHORITY_IMPLEMENTED=false
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+```
+
+The accepted behavior is synthetic/evidence-fixture-only. It does not implement durable normalized financial publication, a financial observation table, real provider ingestion or real correction/withdrawal-chain authority. Acceptance does not imply broad/full historical financial coverage.
+
+`P2_PIT_DATASET_READY=NO` remains because P2-09 immutable dataset publication/replay is not implemented; durable normalized financial publication is not implemented; the withdrawal chain remains unresolved; real-provider and session coverage remain bounded; and financial scope is intentionally restricted. No Gate is promoted by this closeout.
+
+The next work is `P2_09_READ_ONLY_IMPLEMENTATION_AUDIT` in the `WORK` environment. This identifies a read-only audit only; P2-09 implementation remains `NOT_STARTED` and is not approved by this closeout.
+
 ## README progress board maintenance
 
 `README_PROGRESS_BOARD_POLICY=ACCEPTED_STATE_ONLY`. The README board reflects accepted Source-of-Truth state. A merged implementation PR alone does not promote a package to accepted when a closeout is required; status-changing acceptance closeouts update the board, while ordinary bugfix/review-fix commits that do not change project state need not. Detailed evidence stays in Phase docs. The board links the Phase 0 roadmap and Phase 2 plan and acceptance records.
 
-The next work is `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT` in the `WORK` environment. “Next” means the next read-only review only: P2-08 remains `NOT_STARTED` and its implementation is not automatically approved.
+The next work is `P2_09_READ_ONLY_IMPLEMENTATION_AUDIT` in the `WORK` environment. `Next` means the next read-only review only: P2-09 remains `NOT_STARTED` and its implementation is not automatically approved.
