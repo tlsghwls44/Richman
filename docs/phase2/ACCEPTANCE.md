@@ -1,10 +1,11 @@
 # Phase 2 Bounded Market Data Acceptance
 
-Status: P2_06_ACCEPTED / FOUNDATION_READY<br>
+Status: P2_07_ACCEPTED / FOUNDATION_READY<br>
 Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`<br>
-Source of Truth: `main`<br>Accepted implementation baseline: `main@d4f91ad19de5e0fb0c27a0eda090a70987cf1dfd`
+Source of Truth: `main`<br>
+Accepted implementation baseline: `main@77ef3b7c0164bb1f3b7fb6a700ab86b6b9345717`
 
-This document defines acceptance for the bounded Phase 2 Market Data implementation. P2-01 through P2-06 are accepted. `P2_FOUNDATION_READY=PASS` remains scoped to the bounded Market Data Foundation established by P2-01 through P2-04; P2-06 acceptance does not promote the global Market Data Gate or downstream readiness.
+This document defines acceptance for the bounded Phase 2 Market Data implementation. P2-01 through P2-07 are accepted; P2-08 is `NOT_STARTED`. `P2_FOUNDATION_READY=PASS` remains scoped to the bounded Market Data Foundation established by P2-01 through P2-04. The P2-07 synthetic provenance acceptance does not promote real-provider ingestion, the global Market Data Gate or downstream readiness. Detailed P2-07 evidence is recorded in the closeout below.
 
 ## Entry and global safety
 
@@ -27,6 +28,7 @@ P2_02_METADATA_PERSISTENCE=PASS
 P2_03_RAW_ARTIFACT_CAPTURE=PASS
 P2_04_VALIDATION_QUARANTINE=PASS
 P2_05_KRX_BOUNDED_ADAPTER=PASS
+P2_07_OPENDART_PROVENANCE=PASS
 P2_FOUNDATION_READY=PASS
 FOUNDATION_READY_SCOPE=BOUNDED_MARKET_DATA_FOUNDATION_ONLY
 P2_BOUNDED_INGEST_READY=NO
@@ -35,7 +37,11 @@ P2_RESEARCH_DATASET_READY=NO
 PAPER_READY=NO
 LIVE_READY=NO
 P2_06_KRX_NORMALIZATION_SESSION=PASS
-P2_07_STATUS=NOT_STARTED
+P2_08_STATUS=NOT_STARTED
+P2_09_STATUS=NOT_STARTED
+P2_10_STATUS=NOT_STARTED
+FINANCIAL_PERIOD_INTERPRETATION_IMPLEMENTED=false
+FINANCIAL_SEMANTIC_PROCESSING_IMPLEMENTED=false
 FINANCIAL_AVAILABLE_AT_IMPLEMENTED=false
 ```
 
@@ -67,7 +73,7 @@ Required:
 - count/schema/identity/rights validation and structured rejection;
 - no broad collection or coverage claim.
 
-Current status: `NO`. P2-05 KRX adapter acceptance covers synthetic fixtures and a fake/injected transport only; the OpenDART bounded adapter in P2-07 remains `NOT_STARTED`, and real provider transport/storage is not approved.
+Current status: `NO`. P2-05 KRX and P2-07 OpenDART adapter acceptance covers synthetic fixtures and fake/injected transports only. Real KRX and OpenDART provider transport and licensed/durable storage remain unapproved, so bounded real-provider ingestion is not ready.
 
 ### P2_PIT_DATASET_READY
 
@@ -129,7 +135,7 @@ Deferral is accepted only while unsupported dates fail closed, excluded dates an
 | P2-04 validation/quarantine | `PASS` | PR #27 merged; Foundation CI Run 72; 191 tests; versioned findings, preserved lineage and logical quarantine |
 | P2-05 KRX bounded adapter | `PASS` | PR #29 merged; Foundation CI Run 77; 228 tests; documented success contract; approved bounded resources; synthetic fixtures/fake transport only |
 | P2-06 KRX normalization/session manifest | `PASS` | PR #31 merged; Foundation CI Run 81; 292 tests; PostgreSQL integration; bounded synthetic/evidence contract |
-| P2-07 OpenDART provenance | `NOT_STARTED` | separate receipt/content lineage approval |
+| P2-07 OpenDART provenance | `PASS` | PR #33 merged; Run 85 / 352 tests; PostgreSQL integration; bounded synthetic provenance contract; see closeout below |
 | P2-08 financial PIT | `NOT_STARTED` | separate CFS/KRW/PIT acceptance |
 | P2-09 publication/replay | `NOT_STARTED` | manifest immutability and deterministic replay |
 | P2-10 research fixture acceptance | `NOT_STARTED` | bounded grade and known-gap reporting |
@@ -259,7 +265,7 @@ Rights are evaluated with a trusted UTC operation clock before retry lookup, raw
 
 Quarantine and rejection are logical, evidence-preserving dispositions: raw bytes, artifact identity and capture lineage are not moved, renamed, rewritten or deleted. Findings are append-only deterministic UUID5 records with exact-retry verification, partial/conflict fail-closed behavior and one database transaction for a configured execution. P2-04 persists no arbitrary observed summary/value, payload excerpt, exception text or generic JSON/details metadata.
 
-At the P2-04 closeout, the next engineering review was `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-05 was subsequently accepted in PR #29. At the later P2-05 closeout, P2-06 review was next. P2-06 has since been accepted in PR #31. The current next engineering step is `P2_07_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-07 implementation has not started and is not approved automatically.
+At the P2-04 closeout, the next engineering review was `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-05 and P2-06 were subsequently accepted in PRs #29 and #31. P2-07 was later accepted in PR #33. The current next engineering review is `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT`; that review does not automatically approve implementation.
 
 ## P2-05 KRX bounded adapter acceptance closeout
 
@@ -306,7 +312,7 @@ Accepted boundaries and behavior:
 - Raw and parsed payloads are excluded from diagnostic `repr`; logical raw/capture evidence is preserved; `source_revision=None` is used when unavailable.
 - Licensed provider raw storage and durable raw storage are not approved. Encryption-at-rest implementation is deferred.
 
-This records the P2-05 closeout state: synthetic fixture/fake-transport acceptance only, not actual KRX authenticated ingestion. `P2_BOUNDED_INGEST_READY=NO` remains because P2-07 OpenDART and real provider transport/storage are not ready. At that closeout P2-06 was not started; it was later accepted in PR #31. The current next engineering step is `P2_07_READ_ONLY_IMPLEMENTATION_AUDIT`.
+This records the P2-05 closeout state: synthetic fixture/fake-transport acceptance only, not actual KRX authenticated ingestion. `P2_BOUNDED_INGEST_READY=NO` remains because real provider transport/storage are not approved. At that closeout P2-06 was not started; it was later accepted in PR #31. P2-07's read-only implementation audit became next at the later P2-06 closeout; PR #33 subsequently accepted P2-07. The current next engineering review is `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT`.
 
 
 ## P2-06 KRX normalization/session manifest acceptance closeout - 2026-09-24
@@ -366,4 +372,135 @@ NEXT_WORK=P2_07_READ_ONLY_IMPLEMENTATION_AUDIT
 
 ### Deferred scope and readiness
 
-P2-06 uses synthetic/evidence fixtures and deterministic in-memory normalized representations only. It does not implement financial PIT, OpenDART, P2-07, adjusted-price series, corporate-action adjustment, historical-universe completion, a full historical calendar, Parquet, normalized durable storage, dataset or ResearchRun publication, Factor/Ranking/Strategy, PAPER or LIVE. P2-07 remains `NOT_STARTED`; the next engineering step is `P2_07_READ_ONLY_IMPLEMENTATION_AUDIT`, which does not automatically approve implementation. `P2_BOUNDED_INGEST_READY=NO` remains because the OpenDART bounded adapter has not started and real provider transport/storage remain unapproved. `P2_FOUNDATION_READY=PASS` does not change `P2_PIT_DATASET_READY=NO`, `P2_RESEARCH_DATASET_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO` or `LIVE_READY=NO`.
+P2-06 uses synthetic/evidence fixtures and deterministic in-memory normalized representations only. It does not implement financial PIT, OpenDART, adjusted-price series, corporate-action adjustment, historical-universe completion, a full historical calendar, Parquet, normalized durable storage, dataset or ResearchRun publication, Factor/Ranking/Strategy, PAPER or LIVE. At the P2-06 historical closeout, P2-07 remained `NOT_STARTED` and `P2_07_READ_ONLY_IMPLEMENTATION_AUDIT` was next; P2-07 was subsequently accepted in PR #33 below. The current next engineering review is `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT`; it does not automatically approve P2-08 implementation. `P2_BOUNDED_INGEST_READY=NO` remains because real KRX/OpenDART provider transport and licensed/durable storage remain unapproved. `P2_FOUNDATION_READY=PASS` does not change `P2_PIT_DATASET_READY=NO`, `P2_RESEARCH_DATASET_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO` or `LIVE_READY=NO`.
+
+## P2-07 OpenDART provenance closeout
+
+Closeout date: 2026-09-24
+
+```text
+P2_07_OPENDART_PROVENANCE=PASS
+PR #33=MERGED
+IMPLEMENTATION_HEAD=2f0921fc27a2c689e75510ddc4c6d9e474e91adb
+MERGE_SHA=77ef3b7c0164bb1f3b7fb6a700ab86b6b9345717
+FOUNDATION_CI=PASS_RUN_85
+PYTEST=PASS_352_TESTS
+POSTGRESQL_INTEGRATION=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+WHEEL_PACKAGE=PASS
+DEPENDENCY_AUDIT=PASS
+DATABASE_CHANGED=false
+SUPABASE_MUTATED=false
+CLOSEOUT_DATABASE_WRITE=false
+MIGRATION_CHANGED=false
+CONFIG_CHANGED=false
+DEPENDENCY_CHANGED=false
+PYPROJECT_CHANGED=false
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+P2_08_STATUS=NOT_STARTED
+README_PROGRESS_BOARD=ADDED
+README_PROGRESS_BOARD_POLICY=ACCEPTED_STATE_ONLY
+RECOMMENDED_NEXT_WORK=P2_08_READ_ONLY_IMPLEMENTATION_AUDIT
+NEXT_ENVIRONMENT=WORK
+P2_08_IMPLEMENTATION_APPROVED=false
+```
+
+### Accepted source and transport boundary
+
+```text
+OPENDART_SOURCE_KEY=opendart_open_api
+OPENDART_RESOURCES=disclosure_receipt_search,original_disclosure_document,receipt_financial_xbrl
+REAL_OPENDART_HTTP_TRANSPORT_IMPLEMENTED=false
+OPENDART_API_CALLED=false
+REAL_OPENDART_PAYLOAD_USED=false
+```
+
+P2-07 is synthetic/evidence-fixture-only. No API key/configuration or live HTTP client exists. The accepted source contract records bounded receipt discovery and receipt-linked content lineage; it does not establish live OpenDART ingestion.
+
+### Bounded receipt discovery
+
+- One request selects one `corp_code` of exactly eight digits and one disclosure detail type, limited to `A001`, `A002` or `A003`.
+- The inclusive date interval is at most 31 calendar dates. `last_reprt_at=N`, `page_no=1` and `page_count=100` are fixed. There is one transport attempt, no automatic pagination and no fetch-all history.
+- A page/count mismatch or a multi-page result is `DISCOVERY_TRUNCATED`; it yields no usable complete discovery result.
+- Provider result `013` is bounded `NO_DATA` for that exact request only. It does not establish that a company has no disclosures globally.
+
+### Receipt identity and correction limits
+
+```text
+OPENDART_RCEPT_NO_INTERNAL_CONTRACT=14_DIGIT_DISCOVERED_RECEIPT
+OPENDART_RCEPT_NO_WIRE_SPEC_DEBT=OPEN
+RM_SOURCE_ONLY=true
+CORRECTION_PARENT_INFERENCE=false
+NUMERIC_RESTATEMENT_INFERENCE=false
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+```
+
+`rcept_no` and `rcept_dt` are retained independently. `rcept_dt` is never inferred from the `rcept_no` prefix, and no filing timestamp is fabricated. `rm` is retained only as source evidence; it does not establish a correction parent, withdrawal target or financial restatement.
+
+### Discovery authority for content fetch
+
+Discovery and content use separate immutable ingestion runs (`DISCOVERY_RUN_SEPARATE_FROM_CONTENT_RUN=true`). A content fetch cannot trust a caller-created receipt object. Before the synthetic content transport runs, the implementation reloads the authoritative discovery capture, verifies the exact discovery request hash, replays the exact P2-07 discovery validation, checks current rights, verified-reads the raw discovery bytes, and re-derives the selected `rcept_no` from that capture.
+
+Accepted content kinds are `DISCLOSURE_DOCUMENT` and `FINANCIAL_XBRL`. `DISCLOSURE_DOCUMENT` uses `original_disclosure_document` and prohibits `reprt_code`. `FINANCIAL_XBRL` uses `receipt_financial_xbrl` and requires an explicit `reprt_code`; report names are not used to infer it. Bounded content provenance retains discovery and content capture identities, `rcept_no`, content kind, applicable `reprt_code`, request hash, raw artifact SHA-256, content length, `fetched_at`, source policy/version and validation identity/fingerprint.
+
+### Content safety and ZIP inspection
+
+The following are Richman application safety caps, not provider guarantees:
+
+| Limit | Cap |
+|---|---:|
+| Search response | 256 KiB |
+| Search receipts | 100 |
+| Content response | 8 MiB |
+| ZIP members | 32 |
+| Individual uncompressed member | 8 MiB |
+| Total uncompressed content | 32 MiB |
+
+ZIP inspection is memory-only and rejects corrupt or empty archives; unsafe, absolute or traversal paths; backslash/drive/UNC ambiguity; duplicate normalized member names; symlinks; encrypted members; nested archives; CRC/read failures; and member or total decompression limit violations. It never extracts to arbitrary filesystem paths and does not parse financial facts.
+
+### Content drift and provenance
+
+```text
+CONTENT_DRIFT_BASELINE=VALID_P2_07_CONTENT_ONLY
+```
+
+Only a prior capture with the complete exact P2-07 v1 content rule set and every configured content validation finding `VALID` can be a drift baseline. Provider errors, malformed/rejected content and partial validation sets cannot be baselines. The comparison outcomes are:
+
+| Prior | Current | Outcome |
+|---|---|---|
+| VALID A | VALID A | `VALID_CONTENT` |
+| VALID A | VALID B | `RECEIPT_CONTENT_DRIFT` |
+| ERROR | VALID A | `VALID_CONTENT` |
+| MALFORMED | VALID A | `VALID_CONTENT` |
+
+`RECEIPT_CONTENT_DRIFT` preserves both captures and does not overwrite or delete evidence. It produces no usable content provenance and does not imply financial restatement. A raw hash change is a raw byte-artifact version change, not a financial semantic version or restatement. Use the terms **receipt filing version** and **raw byte-artifact version**.
+
+### Persistence and financial boundary
+
+P2-07 reuses `data_source_policy_versions`, `ingestion_runs`, `raw_artifacts`, `artifact_captures` and `validation_findings`. It adds no receipt, content or correction-chain table and no migration. Typed receipt/content provenance is bounded, reconstructable in-memory provenance, not a durable receipt catalog. The existing temporary store remains temporary, unencrypted, synthetic-only and non-durable. Licensed OpenDART raw storage is not approved and durable OpenDART raw storage is not implemented.
+
+```text
+LICENSED_OPENDART_RAW_STORAGE_APPROVED=false
+DURABLE_OPENDART_RAW_STORAGE_IMPLEMENTED=false
+FINANCIAL_PERIOD_INTERPRETATION_IMPLEMENTED=false
+FINANCIAL_SEMANTIC_PROCESSING_IMPLEMENTED=false
+FINANCIAL_AVAILABLE_AT_IMPLEMENTED=false
+```
+
+P2-07 does not implement financial fact normalization, period interpretation, CFS/OFS selection, financial arithmetic, restatement compatibility, taxonomy or canonical-concept mapping, financial PIT selection, financial `available_at`, dataset publication, ResearchRun publication or P2-08.
+
+`P2_BOUNDED_INGEST_READY=NO` remains because real KRX and OpenDART provider transport/storage remain unapproved; the accepted adapters are bounded synthetic/fake-transport contracts. `P2_FOUNDATION_READY=PASS` does not promote `P2_PIT_DATASET_READY=NO`, `P2_RESEARCH_DATASET_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO` or `LIVE_READY=NO`. Withdrawal-chain evidence debt remains open.
+
+## README progress board maintenance
+
+`README_PROGRESS_BOARD_POLICY=ACCEPTED_STATE_ONLY`. The README board reflects accepted Source-of-Truth state. A merged implementation PR alone does not promote a package to accepted when a closeout is required; status-changing acceptance closeouts update the board, while ordinary bugfix/review-fix commits that do not change project state need not. Detailed evidence stays in Phase docs. The board links the Phase 0 roadmap and Phase 2 plan and acceptance records.
+
+The next work is `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT` in the `WORK` environment. “Next” means the next read-only review only: P2-08 remains `NOT_STARTED` and its implementation is not automatically approved.

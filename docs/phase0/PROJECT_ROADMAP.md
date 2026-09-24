@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-24 | Status: Phase 1 accepted / Phase 2 bounded implementation in progress (P2-06 accepted; Foundation Ready)
+As of 2026-09-24 | Status: Phase 1 accepted / Phase 2 bounded implementation in progress (P2-07 accepted; Foundation Ready)
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -70,7 +70,7 @@ Phase 0/1 이력은 유지한다. 이 재정립은 비운영 Research를 위한 
 
 Historical KRX exceptional-session completeness는 Class B guardrail이다. Verified session/open manifest 밖의 날짜는 fail closed하고, 범위 확대·contiguous full-history·PAPER/LIVE 전에 다시 연다.
 
-See the [Phase 2 Bounded Plan](../phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](../phase2/ACCEPTANCE.md) for scope and acceptance evidence. P2-01 through P2-04 evidence remains in force. P2-05 was accepted in PR #29 after Foundation CI Run 77 / 228 tests, bounded to the documented success contract and synthetic fixtures/fake transport. The P2-04 and P2-05 closeouts recorded their then-current audit steps as historical state. P2-06 KRX normalization/session manifest was accepted in PR #31 on 2026-09-24 and passed Foundation CI Run 81 / 292 tests, including PostgreSQL integration. P2-06 is limited to synthetic/evidence fixtures, DB-authoritative P2-05 capture normalization and bounded session evidence; it did not use real KRX HTTP/API/payload. `P2_FOUNDATION_READY=PASS` remains scoped to the bounded Market Data Foundation and does not promote downstream readiness, Market Data Gate, PAPER or LIVE. The next engineering step is `P2_07_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-07 has not started and requires separate approval.
+See the [Phase 2 Bounded Plan](../phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](../phase2/ACCEPTANCE.md) for scope and acceptance evidence. P2-01 through P2-04 evidence remains in force. P2-05 was accepted in PR #29 after Foundation CI Run 77 / 228 tests, bounded to the documented success contract and synthetic fixtures/fake transport. The P2-04 and P2-05 closeouts record their then-current audit steps as historical state. P2-06 KRX normalization/session manifest was accepted in PR #31 on 2026-09-24 and passed Foundation CI Run 81 / 292 tests, including PostgreSQL integration. P2-06 is limited to synthetic/evidence fixtures, DB-authoritative P2-05 capture normalization and bounded session evidence; it did not use real KRX HTTP/API/payload. `P2_FOUNDATION_READY=PASS` remains scoped to the bounded Market Data Foundation and does not promote downstream readiness, Market Data Gate, PAPER or LIVE. At this 2026-09-20 rebaseline, P2-07 had not started and required separate approval; it was subsequently accepted as recorded below.
 
 ## P2-05 KRX bounded adapter acceptance · 2026-09-23
 
@@ -113,4 +113,35 @@ P2_07_STATUS=NOT_STARTED
 NEXT_WORK=P2_07_READ_ONLY_IMPLEMENTATION_AUDIT
 ```
 
-P2-06 accepts bounded Daily/Master normalization and a date-only session verification boundary over authoritative P2-05 captures. It does not implement real KRX transport, licensed/durable provider storage, financial `available_at`, full historical session/calendar coverage or durable dataset publication. P2-07/OpenDART is not started; the next step is a read-only implementation audit, not automatic implementation approval. See the Phase 2 acceptance record for the complete contract and deferred scope.
+P2-06 accepts bounded Daily/Master normalization and a date-only session verification boundary over authoritative P2-05 captures. It does not implement real KRX transport, licensed/durable provider storage, financial `available_at`, full historical session/calendar coverage or durable dataset publication. At the P2-06 closeout, P2-07/OpenDART remained `NOT_STARTED` and its read-only implementation audit was next; PR #33 subsequently accepted P2-07 below. See the Phase 2 acceptance record for the complete P2-06 contract and deferred scope.
+
+## P2-07 OpenDART receipt/content provenance acceptance closeout — 2026-09-24
+
+```text
+P2_07_OPENDART_PROVENANCE=PASS
+PR #33=MERGED
+IMPLEMENTATION_HEAD=2f0921fc27a2c689e75510ddc4c6d9e474e91adb
+MERGE_SHA=77ef3b7c0164bb1f3b7fb6a700ab86b6b9345717
+FOUNDATION_CI=PASS_RUN_85
+PYTEST=PASS_352_TESTS
+POSTGRESQL_INTEGRATION=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+P2_08_STATUS=NOT_STARTED
+NEXT_WORK=P2_08_READ_ONLY_IMPLEMENTATION_AUDIT
+NEXT_ENVIRONMENT=WORK
+```
+
+Source of Truth: `main`<br>
+Accepted implementation baseline: `main@77ef3b7c0164bb1f3b7fb6a700ab86b6b9345717`
+
+PR #33 accepted synthetic/evidence-fixture-only OpenDART provenance using fake transport. It passed Foundation CI Run 85 / 352 tests, including PostgreSQL integration; no real OpenDART API call or payload was used. OpenDART wire-spec and withdrawal evidence debts remain open. The bounded discovery contract does not support pagination or fetch-all history, and `P2_BOUNDED_INGEST_READY=NO` remains while real KRX/OpenDART transport and licensed/durable storage are unapproved. Financial PIT implementation remains deferred. The next work is `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-08 remains `NOT_STARTED` and its implementation is not automatically approved. See the [P2-07 acceptance closeout](../phase2/ACCEPTANCE.md#p2-07-opendart-provenance-closeout).
