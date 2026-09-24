@@ -71,6 +71,7 @@ def _fact(
     entity: str = "SYNTHETIC-ENTITY-1",
     dimensions: tuple = (),
     market: FinancialMarket = FinancialMarket.KOSPI,
+    corp_code: str = "00001234",
 ) -> DirectFinancialFact:
     decimal_value = value if isinstance(value, Decimal) else Decimal(value)
     context = FinancialContextSemantics(
@@ -82,7 +83,7 @@ def _fact(
         explicit_dimensions=dimensions,
     )
     return DirectFinancialFact(
-        corp_code="00001234",
+        corp_code=corp_code,
         corp_cls="Y",
         market=market,
         rcept_no=receipt,
@@ -123,6 +124,8 @@ def _normalization(
     start: date = date(2024, 1, 1),
     end: date = date(2024, 12, 31),
     market: FinancialMarket = FinancialMarket.KOSPI,
+    corp_code: str = "00001234",
+    reprt_code: str | None = None,
 ) -> FinancialNormalizationResult:
     lineage = _source_lineage(receipt + filing_date.isoformat())
     direct_facts = facts or (
@@ -135,10 +138,15 @@ def _normalization(
             start=start,
             end=end,
             market=market,
+            corp_code=corp_code,
         ),
     )
+    if reprt_code is not None:
+        direct_facts = tuple(
+            fact.model_copy(update={"reprt_code": reprt_code}) for fact in direct_facts
+        )
     return FinancialNormalizationResult(
-        corp_code="00001234",
+        corp_code=corp_code,
         corp_cls="Y",
         market=market,
         rcept_no=receipt,
@@ -169,7 +177,10 @@ def _candidate(
 
 
 def _all_candidates(
-    normalizations: tuple[FinancialNormalizationResult, ...], cutoff: datetime
+    normalizations: tuple[FinancialNormalizationResult, ...],
+    cutoff: datetime,
+    receipt_states: dict[str, pit._ReceiptCutoffState],
+    manifest: KrxSessionManifest,
 ) -> tuple[pit.FinancialPITCandidate, ...]:
     candidates = []
     for normalization in normalizations:
@@ -179,8 +190,8 @@ def _all_candidates(
                     normalization,
                     fact,
                     cutoff=cutoff,
-                    withdrawal=pit.WithdrawalResolution.CLEAR,
-                    manifest=SYNTHETIC_KRX_SESSION_MANIFEST,
+                    withdrawal=receipt_states[normalization.rcept_no].receipt.withdrawal_resolution,
+                    manifest=manifest,
                 )
             )
     return tuple(candidates)
@@ -190,13 +201,34 @@ def _selections(
     normalizations: tuple[FinancialNormalizationResult, ...],
     cutoff: datetime,
     edges: tuple[pit.SyntheticFinancialVersionEvidence, ...] = (),
+    withdrawal_states: dict[str, pit.SyntheticWithdrawalState] | None = None,
+    manifest: KrxSessionManifest = SYNTHETIC_KRX_SESSION_MANIFEST,
 ) -> tuple[pit.FinancialPITSelection, ...]:
+    requested_withdrawals = withdrawal_states or {
+        normalization.rcept_no: pit.SyntheticWithdrawalState.CLEAR
+        for normalization in normalizations
+    }
+    resolved_withdrawals = {
+        receipt_id: (
+            pit.WithdrawalResolution.CLEAR
+            if state is pit.SyntheticWithdrawalState.CLEAR
+            else pit.WithdrawalResolution.UNRESOLVED
+        )
+        for receipt_id, state in requested_withdrawals.items()
+    }
+    receipt_states = pit._resolve_receipt_versions(
+        normalizations,
+        cutoff=cutoff,
+        version_evidence=edges,
+        withdrawal_states=resolved_withdrawals,
+        manifest=manifest,
+    )
     grouped: dict[str, list[pit.FinancialPITCandidate]] = {}
-    for candidate in _all_candidates(normalizations, cutoff):
+    for candidate in _all_candidates(normalizations, cutoff, receipt_states, manifest):
         key = pit._semantic_observation_key(candidate.fact)
         grouped.setdefault(key, []).append(candidate)
     return tuple(
-        pit._select_semantic_group(tuple(group), version_evidence=edges)
+        pit._select_semantic_group(tuple(group), receipt_states=receipt_states)
         for _, group in sorted(grouped.items())
     )
 
@@ -215,6 +247,41 @@ def _withdrawal(receipt: str) -> pit.SyntheticFinancialWithdrawalEvidence:
         rcept_no=receipt,
         state=pit.SyntheticWithdrawalState.CLEAR,
         evidence_kind="SYNTHETIC_FIXTURE",
+    )
+
+
+def _selection_for(
+    selections: tuple[pit.FinancialPITSelection, ...],
+    concept: CanonicalFinancialConcept,
+) -> pit.FinancialPITSelection:
+    return next(
+        selection
+        for selection in selections
+        if selection.candidates[0].fact.canonical_concept is concept
+    )
+
+
+def _extended_session_manifest() -> KrxSessionManifest:
+    extra_entries = tuple(
+        KrxSessionEntry(
+            venue="KRX",
+            market=market,
+            calendar_date=date(2024, 11, 15),
+            timezone="Asia/Seoul",
+            session_status=KrxSessionStatus.TRADING,
+            date_verified=True,
+            time_verified=True,
+            regular_open_at=datetime(2024, 11, 15, 9, tzinfo=SEOUL),
+            regular_close_at=datetime(2024, 11, 15, 15, 30, tzinfo=SEOUL),
+            evidence_references=("synthetic-test:verified-session",),
+            rule_version="internal-test-only",
+            exception_kind=None,
+        )
+        for market in (KrxMarket.KOSPI, KrxMarket.KOSDAQ)
+    )
+    return KrxSessionManifest(
+        manifest_version="internal-test-only",
+        entries=(*SYNTHETIC_KRX_SESSION_MANIFEST.entries, *extra_entries),
     )
 
 
@@ -447,6 +514,231 @@ def test_correction_selection_requires_explicit_complete_linear_synthetic_relati
     assert t1[0].selected is not None and t1[0].selected.fact.rcept_no == RECEIPT_O
     assert t2[0].selected is not None and t2[0].selected.fact.rcept_no == RECEIPT_O
     assert t3[0].selected is not None and t3[0].selected.fact.rcept_no == RECEIPT_C
+
+
+def test_cutoff_relevant_unresolved_successor_withdrawal_blocks_predecessor_fallback() -> None:
+    original = _normalization(receipt=RECEIPT_O, filing_date=date(2024, 11, 12))
+    correction = _normalization(receipt=RECEIPT_C, filing_date=date(2024, 11, 13))
+    selections = _selections(
+        (original, correction),
+        datetime(2024, 11, 14, 10, tzinfo=SEOUL),
+        (_edge(RECEIPT_O, RECEIPT_C),),
+        withdrawal_states={
+            RECEIPT_O: pit.SyntheticWithdrawalState.CLEAR,
+            RECEIPT_C: pit.SyntheticWithdrawalState.UNRESOLVED,
+        },
+    )
+    assert selections[0].selected is None
+    assert selections[0].reason_code is pit.FinancialPitReasonCode.WITHDRAWAL_STATE_UNRESOLVED
+
+
+def test_cutoff_relevant_unknown_successor_session_blocks_predecessor_fallback() -> None:
+    original = _normalization(receipt=RECEIPT_O, filing_date=date(2024, 11, 12))
+    correction = _normalization(receipt=RECEIPT_C, filing_date=date(2024, 11, 14))
+    selections = _selections(
+        (original, correction),
+        datetime(2024, 11, 15, 9, tzinfo=SEOUL),
+        (_edge(RECEIPT_O, RECEIPT_C),),
+    )
+    assert selections[0].selected is None
+    assert selections[0].reason_code is pit.FinancialPitReasonCode.UNVERIFIED_TRADING_SESSION
+
+
+def test_cutoff_relevant_successor_without_verified_open_blocks_predecessor_fallback() -> None:
+    verified_date = next(
+        entry
+        for entry in SYNTHETIC_KRX_SESSION_MANIFEST.entries
+        if entry.market is KrxMarket.KOSPI and entry.calendar_date == date(2024, 11, 13)
+    )
+    unverified_open = KrxSessionEntry(
+        venue="KRX",
+        market=KrxMarket.KOSPI,
+        calendar_date=date(2024, 11, 14),
+        timezone="Asia/Seoul",
+        session_status=KrxSessionStatus.TRADING,
+        date_verified=True,
+        time_verified=False,
+        regular_open_at=None,
+        regular_close_at=None,
+        evidence_references=("synthetic-test:date-only",),
+        rule_version="internal-test-only",
+        exception_kind=None,
+    )
+    manifest = KrxSessionManifest(
+        manifest_version="internal-test-only",
+        entries=(verified_date, unverified_open),
+    )
+    original = _normalization(receipt=RECEIPT_O, filing_date=date(2024, 11, 12))
+    correction = _normalization(receipt=RECEIPT_C, filing_date=date(2024, 11, 13))
+    selections = _selections(
+        (original, correction),
+        datetime(2024, 11, 15, 9, tzinfo=SEOUL),
+        (_edge(RECEIPT_O, RECEIPT_C),),
+        manifest=manifest,
+    )
+    assert selections[0].selected is None
+    assert selections[0].reason_code is pit.FinancialPitReasonCode.UNVERIFIED_SESSION_OPEN_TIME
+
+
+def test_one_eligible_receipt_cannot_bypass_unlinked_unsafe_family_receipt() -> None:
+    original = _normalization(receipt=RECEIPT_O, filing_date=date(2024, 11, 12))
+    correction = _normalization(receipt=RECEIPT_C, filing_date=date(2024, 11, 13))
+    selections = _selections(
+        (original, correction),
+        datetime(2024, 11, 14, 10, tzinfo=SEOUL),
+        withdrawal_states={
+            RECEIPT_O: pit.SyntheticWithdrawalState.UNRESOLVED,
+            RECEIPT_C: pit.SyntheticWithdrawalState.CLEAR,
+        },
+    )
+    assert selections[0].selected is None
+    assert selections[0].reason_code is pit.FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED
+
+
+def test_predecessor_only_fact_is_eligible_before_successor_then_fails_closed() -> None:
+    original_lineage = _source_lineage("multi-fact-original")
+    original = _normalization(
+        receipt=RECEIPT_O,
+        filing_date=date(2024, 11, 12),
+        facts=(
+            _fact(
+                lineage=original_lineage,
+                receipt=RECEIPT_O,
+                report_type=FinancialReportType.ANNUAL,
+                value="100",
+            ),
+            _fact(
+                lineage=original_lineage,
+                receipt=RECEIPT_O,
+                report_type=FinancialReportType.ANNUAL,
+                value="500",
+                concept=CanonicalFinancialConcept.ASSETS,
+            ),
+        ),
+    )
+    correction_lineage = _source_lineage("assets-only-correction")
+    correction = _normalization(
+        receipt=RECEIPT_C,
+        filing_date=date(2024, 11, 13),
+        facts=(
+            _fact(
+                lineage=correction_lineage,
+                receipt=RECEIPT_C,
+                report_type=FinancialReportType.ANNUAL,
+                value="510",
+                concept=CanonicalFinancialConcept.ASSETS,
+            ),
+        ),
+    )
+    edges = (_edge(RECEIPT_O, RECEIPT_C),)
+    before = _selections(
+        (original, correction), datetime(2024, 11, 14, 9, 59, 59, tzinfo=SEOUL), edges
+    )
+    after = _selections((original, correction), datetime(2024, 11, 14, 10, tzinfo=SEOUL), edges)
+    before_revenue = _selection_for(before, CanonicalFinancialConcept.REVENUE)
+    after_revenue = _selection_for(after, CanonicalFinancialConcept.REVENUE)
+    assert before_revenue.selected is not None
+    assert before_revenue.selected.fact.rcept_no == RECEIPT_O
+    assert after_revenue.selected is None
+    assert after_revenue.reason_code is pit.FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED
+
+
+def test_successor_added_fact_is_unavailable_before_activation_then_eligible() -> None:
+    original_lineage = _source_lineage("assets-original")
+    original = _normalization(
+        receipt=RECEIPT_O,
+        filing_date=date(2024, 11, 12),
+        facts=(
+            _fact(
+                lineage=original_lineage,
+                receipt=RECEIPT_O,
+                report_type=FinancialReportType.ANNUAL,
+                value="500",
+                concept=CanonicalFinancialConcept.ASSETS,
+            ),
+        ),
+    )
+    correction_lineage = _source_lineage("assets-revenue-correction")
+    correction = _normalization(
+        receipt=RECEIPT_C,
+        filing_date=date(2024, 11, 13),
+        facts=(
+            _fact(
+                lineage=correction_lineage,
+                receipt=RECEIPT_C,
+                report_type=FinancialReportType.ANNUAL,
+                value="510",
+                concept=CanonicalFinancialConcept.ASSETS,
+            ),
+            _fact(
+                lineage=correction_lineage,
+                receipt=RECEIPT_C,
+                report_type=FinancialReportType.ANNUAL,
+                value="120",
+            ),
+        ),
+    )
+    edges = (_edge(RECEIPT_O, RECEIPT_C),)
+    before = _selection_for(
+        _selections((original, correction), datetime(2024, 11, 14, 9, 59, 59, tzinfo=SEOUL), edges),
+        CanonicalFinancialConcept.REVENUE,
+    )
+    after = _selection_for(
+        _selections((original, correction), datetime(2024, 11, 14, 10, tzinfo=SEOUL), edges),
+        CanonicalFinancialConcept.REVENUE,
+    )
+    assert before.selected is None
+    assert before.reason_code is pit.FinancialPitReasonCode.NOT_AVAILABLE_AT_CUTOFF
+    assert after.selected is not None and after.selected.fact.rcept_no == RECEIPT_C
+
+
+@pytest.mark.parametrize(
+    "successor_changes",
+    [
+        {"corp_code": "00004321"},
+        {"reprt_code": "99999"},
+        {"report_type": FinancialReportType.Q1},
+        {"market": FinancialMarket.KOSDAQ},
+    ],
+    ids=["different-company", "different-report-code", "different-report-type", "different-market"],
+)
+def test_correction_edge_across_filing_family_is_rejected(successor_changes) -> None:
+    original = _normalization(receipt=RECEIPT_O, filing_date=date(2024, 11, 12))
+    correction = _normalization(
+        receipt=RECEIPT_C,
+        filing_date=date(2024, 11, 13),
+        **successor_changes,
+    )
+    selections = _selections(
+        (original, correction),
+        datetime(2024, 11, 14, 10, tzinfo=SEOUL),
+        (_edge(RECEIPT_O, RECEIPT_C),),
+    )
+    assert selections[0].selected is None
+    assert selections[0].reason_code is pit.FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED
+
+
+def test_three_receipt_chain_advances_only_when_each_successor_is_available() -> None:
+    third_receipt = "20241114000001"
+    original = _normalization(receipt=RECEIPT_O, filing_date=date(2024, 11, 12), value="100")
+    correction_1 = _normalization(receipt=RECEIPT_C, filing_date=date(2024, 11, 13), value="101")
+    correction_2 = _normalization(
+        receipt=third_receipt, filing_date=date(2024, 11, 14), value="102"
+    )
+    edges = (_edge(RECEIPT_O, RECEIPT_C), _edge(RECEIPT_C, third_receipt))
+    manifest = _extended_session_manifest()
+
+    def selected_receipt(cutoff: datetime) -> str | None:
+        result = _selections(
+            (original, correction_1, correction_2), cutoff, edges, manifest=manifest
+        )[0]
+        return result.selected.fact.rcept_no if result.selected is not None else None
+
+    assert selected_receipt(datetime(2024, 11, 13, 9, 0, 1, tzinfo=SEOUL)) == RECEIPT_O
+    assert selected_receipt(datetime(2024, 11, 14, 9, 59, 59, tzinfo=SEOUL)) == RECEIPT_O
+    assert selected_receipt(datetime(2024, 11, 14, 10, tzinfo=SEOUL)) == RECEIPT_C
+    assert selected_receipt(datetime(2024, 11, 15, 8, 59, 59, tzinfo=SEOUL)) == RECEIPT_C
+    assert selected_receipt(datetime(2024, 11, 15, 9, tzinfo=SEOUL)) == third_receipt
 
 
 def test_no_latest_by_date_unresolved_chain_cycle_and_branch_fail_closed() -> None:

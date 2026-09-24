@@ -8,11 +8,13 @@ from __future__ import annotations
 
 from calendar import monthrange
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from typing import Final, Literal, Self
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pydantic import Field, model_validator
 from sqlalchemy.engine import Engine
@@ -48,6 +50,7 @@ P2_08_SESSION_MANIFEST_SHA256: Final = (
 )
 SYNTHETIC_VERSION_EVIDENCE_VERSION: Final = "synthetic-financial-version-v1"
 SYNTHETIC_WITHDRAWAL_EVIDENCE_VERSION: Final = "synthetic-financial-withdrawal-v1"
+_SEOUL = ZoneInfo("Asia/Seoul")
 
 
 class FinancialPitReasonCode(StrEnum):
@@ -377,6 +380,236 @@ def _resolve_available_at_with_manifest(
     return entry.regular_open_at, None
 
 
+def _cutoff_is_after_filing_date(cutoff: datetime, filing_date: date) -> bool:
+    _require_aware(cutoff)
+    return cutoff.astimezone(_SEOUL).date() > filing_date
+
+
+@dataclass(frozen=True)
+class _ReceiptVersion:
+    """Receipt-level authority rebuilt from one authoritative normalization."""
+
+    rcept_no: str
+    corp_code: str
+    reprt_code: str
+    report_type: FinancialReportType
+    source_filing_date: date
+    market: FinancialMarket
+    available_at: datetime | None
+    availability_reason: FinancialPitReasonCode | None
+    withdrawal_resolution: WithdrawalResolution
+
+    @property
+    def filing_family(self) -> tuple[str, str, FinancialReportType]:
+        return (self.corp_code, self.reprt_code, self.report_type)
+
+
+@dataclass(frozen=True)
+class _ReceiptCutoffState:
+    receipt: _ReceiptVersion
+    cutoff_relevant: bool
+    active: bool = False
+    superseded: bool = False
+    block_reason: FinancialPitReasonCode | None = None
+
+
+def _receipt_block_reason(receipt: _ReceiptVersion) -> FinancialPitReasonCode | None:
+    if receipt.availability_reason is not None:
+        return receipt.availability_reason
+    if receipt.withdrawal_resolution is WithdrawalResolution.UNRESOLVED:
+        return FinancialPitReasonCode.WITHDRAWAL_STATE_UNRESOLVED
+    return None
+
+
+def _resolve_receipt_versions(
+    normalizations: tuple[FinancialNormalizationResult, ...],
+    *,
+    cutoff: datetime,
+    version_evidence: tuple[SyntheticFinancialVersionEvidence, ...],
+    withdrawal_states: dict[str, WithdrawalResolution],
+    manifest: KrxSessionManifest,
+) -> dict[str, _ReceiptCutoffState]:
+    """Resolve explicit correction authority across complete receipt states first."""
+
+    _require_aware(cutoff)
+    receipts: dict[str, _ReceiptVersion] = {}
+    for normalization in normalizations:
+        if normalization.rcept_no in receipts:
+            raise FinancialPitError(FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED)
+        available_at, availability_reason = _resolve_available_at_with_manifest(
+            normalization, manifest
+        )
+        receipts[normalization.rcept_no] = _ReceiptVersion(
+            rcept_no=normalization.rcept_no,
+            corp_code=normalization.corp_code,
+            reprt_code=normalization.reprt_code,
+            report_type=normalization.report_type,
+            source_filing_date=normalization.source_filing_date,
+            market=normalization.market,
+            available_at=available_at,
+            availability_reason=availability_reason,
+            withdrawal_resolution=withdrawal_states.get(
+                normalization.rcept_no, WithdrawalResolution.UNRESOLVED
+            ),
+        )
+
+    families: dict[tuple[str, str, FinancialReportType], set[str]] = defaultdict(set)
+    for receipt in receipts.values():
+        families[receipt.filing_family].add(receipt.rcept_no)
+
+    edges_by_family: dict[
+        tuple[str, str, FinancialReportType], list[SyntheticFinancialVersionEvidence]
+    ] = defaultdict(list)
+    invalid_families: set[tuple[str, str, FinancialReportType]] = set()
+    for edge in version_evidence:
+        predecessor = receipts.get(edge.predecessor_rcept_no)
+        successor = receipts.get(edge.successor_rcept_no)
+        if predecessor is None or successor is None:
+            raise FinancialPitError(FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED)
+        if (
+            predecessor.filing_family != successor.filing_family
+            or predecessor.market is not successor.market
+        ):
+            invalid_families.add(predecessor.filing_family)
+            invalid_families.add(successor.filing_family)
+            continue
+        edges_by_family[predecessor.filing_family].append(edge)
+
+    result: dict[str, _ReceiptCutoffState] = {}
+    for receipt in receipts.values():
+        cutoff_relevant = (
+            receipt.available_at.astimezone(UTC) <= cutoff.astimezone(UTC)
+            if receipt.available_at is not None
+            else _cutoff_is_after_filing_date(cutoff, receipt.source_filing_date)
+        )
+        result[receipt.rcept_no] = _ReceiptCutoffState(
+            receipt=receipt,
+            cutoff_relevant=cutoff_relevant,
+        )
+
+    for family, family_receipt_ids in families.items():
+        ids = tuple(sorted(family_receipt_ids))
+        family_states = [result[rcept_no] for rcept_no in ids]
+        markets = {state.receipt.market for state in family_states}
+        if family in invalid_families or len(markets) != 1:
+            for state in family_states:
+                result[state.receipt.rcept_no] = _ReceiptCutoffState(
+                    receipt=state.receipt,
+                    cutoff_relevant=state.cutoff_relevant,
+                    block_reason=FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED,
+                )
+            continue
+
+        edges = edges_by_family.get(family, [])
+        outgoing: dict[str, list[str]] = defaultdict(list)
+        incoming: dict[str, list[str]] = defaultdict(list)
+        for edge in edges:
+            outgoing[edge.predecessor_rcept_no].append(edge.successor_rcept_no)
+            incoming[edge.successor_rcept_no].append(edge.predecessor_rcept_no)
+
+        malformed = any(len(items) > 1 for items in outgoing.values()) or any(
+            len(items) > 1 for items in incoming.values()
+        )
+        for receipt_id in ids:
+            current = receipt_id
+            path: set[str] = set()
+            while current in outgoing and outgoing[current]:
+                if current in path:
+                    malformed = True
+                    break
+                path.add(current)
+                current = outgoing[current][0]
+            if current in path:
+                malformed = True
+        if malformed:
+            for state in family_states:
+                result[state.receipt.rcept_no] = _ReceiptCutoffState(
+                    receipt=state.receipt,
+                    cutoff_relevant=state.cutoff_relevant,
+                    block_reason=FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED,
+                )
+            continue
+
+        relevant_ids = tuple(receipt_id for receipt_id in ids if result[receipt_id].cutoff_relevant)
+        if not relevant_ids:
+            continue
+        if len(relevant_ids) == 1:
+            state = result[relevant_ids[0]]
+            reason = _receipt_block_reason(state.receipt)
+            result[relevant_ids[0]] = _ReceiptCutoffState(
+                receipt=state.receipt,
+                cutoff_relevant=True,
+                active=reason is None,
+                block_reason=reason,
+            )
+            continue
+
+        relevant_set = set(relevant_ids)
+        relevant_edges = tuple(
+            edge
+            for edge in edges
+            if edge.predecessor_rcept_no in relevant_set and edge.successor_rcept_no in relevant_set
+        )
+        relevant_outgoing: dict[str, list[str]] = defaultdict(list)
+        relevant_incoming: dict[str, list[str]] = defaultdict(list)
+        for edge in relevant_edges:
+            relevant_outgoing[edge.predecessor_rcept_no].append(edge.successor_rcept_no)
+            relevant_incoming[edge.successor_rcept_no].append(edge.predecessor_rcept_no)
+        roots = tuple(item for item in relevant_ids if not relevant_incoming.get(item))
+        terminals = tuple(item for item in relevant_ids if not relevant_outgoing.get(item))
+        chain: list[str] = []
+        current = roots[0] if len(roots) == 1 else ""
+        while current and current not in chain:
+            chain.append(current)
+            successors = relevant_outgoing.get(current, [])
+            current = successors[0] if successors else ""
+        if (
+            len(relevant_edges) != len(relevant_ids) - 1
+            or len(roots) != 1
+            or len(terminals) != 1
+            or len(chain) != len(relevant_ids)
+            or chain[-1] != terminals[0]
+        ):
+            for receipt_id in relevant_ids:
+                state = result[receipt_id]
+                result[receipt_id] = _ReceiptCutoffState(
+                    receipt=state.receipt,
+                    cutoff_relevant=True,
+                    block_reason=FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED,
+                )
+            continue
+
+        unsafe_reason = next(
+            (
+                reason
+                for receipt_id in chain
+                if (reason := _receipt_block_reason(result[receipt_id].receipt)) is not None
+            ),
+            None,
+        )
+        if unsafe_reason is not None:
+            for receipt_id in relevant_ids:
+                state = result[receipt_id]
+                result[receipt_id] = _ReceiptCutoffState(
+                    receipt=state.receipt,
+                    cutoff_relevant=True,
+                    block_reason=unsafe_reason,
+                )
+            continue
+
+        active_receipt = chain[-1]
+        superseded_ids = set(chain[:-1])
+        for receipt_id in relevant_ids:
+            state = result[receipt_id]
+            result[receipt_id] = _ReceiptCutoffState(
+                receipt=state.receipt,
+                cutoff_relevant=True,
+                active=receipt_id == active_receipt,
+                superseded=receipt_id in superseded_ids,
+            )
+    return result
+
+
 def _semantic_observation_key(fact: DirectFinancialFact) -> str:
     return canonical_sha256(
         {
@@ -415,11 +648,15 @@ def _build_candidate(
     )
     reason = availability_failure
     eligible = False
-    if reason is None and available_at is not None:
-        if withdrawal is WithdrawalResolution.UNRESOLVED:
-            reason = FinancialPitReasonCode.WITHDRAWAL_STATE_UNRESOLVED
-        elif available_at.astimezone(UTC) > cutoff.astimezone(UTC):
+    if reason is not None and not _cutoff_is_after_filing_date(
+        cutoff, normalization.source_filing_date
+    ):
+        reason = FinancialPitReasonCode.NOT_AVAILABLE_AT_CUTOFF
+    elif reason is None and available_at is not None:
+        if available_at.astimezone(UTC) > cutoff.astimezone(UTC):
             reason = FinancialPitReasonCode.NOT_AVAILABLE_AT_CUTOFF
+        elif withdrawal is WithdrawalResolution.UNRESOLVED:
+            reason = FinancialPitReasonCode.WITHDRAWAL_STATE_UNRESOLVED
         else:
             eligible = True
     return FinancialPITCandidate(
@@ -440,11 +677,55 @@ def _build_candidate(
 def _select_semantic_group(
     candidates: tuple[FinancialPITCandidate, ...],
     *,
-    version_evidence: tuple[SyntheticFinancialVersionEvidence, ...],
+    receipt_states: dict[str, _ReceiptCutoffState],
 ) -> FinancialPITSelection:
     if not candidates:
         raise ValueError("semantic candidate group must not be empty")
     key = _semantic_observation_key(candidates[0].fact)
+
+    blocked_reasons: list[FinancialPitReasonCode] = []
+    for candidate in candidates:
+        receipt_state = receipt_states.get(candidate.fact.rcept_no)
+        if receipt_state is not None and receipt_state.block_reason is not None:
+            blocked_reasons.append(receipt_state.block_reason)
+    if blocked_reasons:
+        reason = next(
+            (
+                item
+                for item in blocked_reasons
+                if item is FinancialPitReasonCode.WITHDRAWAL_STATE_UNRESOLVED
+            ),
+            blocked_reasons[0],
+        )
+        return _unresolved_selection(key, candidates, reason=reason)
+
+    active = tuple(
+        item
+        for item in candidates
+        if item.fact.rcept_no in receipt_states and receipt_states[item.fact.rcept_no].active
+    )
+    if len(active) == 1:
+        if active[0].eligibility is PITEligibility.ELIGIBLE:
+            return FinancialPITSelection(
+                semantic_observation_key=key,
+                selected=active[0],
+                candidates=candidates,
+                eligibility=PITEligibility.ELIGIBLE,
+            )
+        return _unresolved_selection(
+            key,
+            candidates,
+            reason=active[0].reason_code or FinancialPitReasonCode.DERIVED_INPUT_NOT_PIT_ELIGIBLE,
+        )
+    if len(active) > 1:
+        return _unresolved_selection(key, candidates)
+
+    if any(
+        item.fact.rcept_no in receipt_states and receipt_states[item.fact.rcept_no].superseded
+        for item in candidates
+    ):
+        return _unresolved_selection(key, candidates)
+
     eligible = tuple(item for item in candidates if item.eligibility is PITEligibility.ELIGIBLE)
     if not eligible:
         if any(
@@ -484,72 +765,37 @@ def _select_semantic_group(
             reason_code=reason,
         )
     if len(eligible) == 1:
-        return FinancialPITSelection(
-            semantic_observation_key=key,
-            selected=eligible[0],
-            candidates=candidates,
-            eligibility=PITEligibility.ELIGIBLE,
-        )
-
-    receipt_ids = {item.fact.rcept_no for item in eligible}
-    known_receipts = {item.fact.rcept_no for item in candidates}
-    if any(
-        (edge.predecessor_rcept_no in receipt_ids and edge.successor_rcept_no not in known_receipts)
-        or (
-            edge.successor_rcept_no in receipt_ids
-            and edge.predecessor_rcept_no not in known_receipts
-        )
-        for edge in version_evidence
-    ):
-        return _unresolved_selection(key, candidates)
-    edges = tuple(
-        edge
-        for edge in version_evidence
-        if edge.predecessor_rcept_no in receipt_ids and edge.successor_rcept_no in receipt_ids
-    )
-    outgoing: dict[str, list[str]] = defaultdict(list)
-    incoming: dict[str, list[str]] = defaultdict(list)
-    for edge in edges:
-        outgoing[edge.predecessor_rcept_no].append(edge.successor_rcept_no)
-        incoming[edge.successor_rcept_no].append(edge.predecessor_rcept_no)
-    if any(len(values) > 1 for values in outgoing.values()) or any(
-        len(values) > 1 for values in incoming.values()
-    ):
-        return _unresolved_selection(key, candidates)
-    roots = tuple(receipt for receipt in receipt_ids if not incoming.get(receipt))
-    terminals = tuple(receipt for receipt in receipt_ids if not outgoing.get(receipt))
-    if len(edges) != len(receipt_ids) - 1 or len(roots) != 1 or len(terminals) != 1:
-        return _unresolved_selection(key, candidates)
-    visited: set[str] = set()
-    current = roots[0]
-    while current not in visited:
-        visited.add(current)
-        successors = outgoing.get(current, [])
-        if not successors:
-            break
-        current = successors[0]
-    if len(visited) != len(receipt_ids) or current != terminals[0]:
-        return _unresolved_selection(key, candidates)
-    selected = tuple(item for item in eligible if item.fact.rcept_no == terminals[0])
-    if len(selected) != 1:
-        return _unresolved_selection(key, candidates)
-    return FinancialPITSelection(
-        semantic_observation_key=key,
-        selected=selected[0],
-        candidates=candidates,
-        eligibility=PITEligibility.ELIGIBLE,
-    )
+        # An eligible candidate without receipt-level active authority must not bypass
+        # another cutoff-relevant version or an unresolved family graph.
+        relevant_receipts = {
+            receipt_id
+            for receipt_id, state in receipt_states.items()
+            if state.cutoff_relevant
+            and state.receipt.filing_family
+            == receipt_states[eligible[0].fact.rcept_no].receipt.filing_family
+        }
+        if relevant_receipts == {eligible[0].fact.rcept_no}:
+            return FinancialPITSelection(
+                semantic_observation_key=key,
+                selected=eligible[0],
+                candidates=candidates,
+                eligibility=PITEligibility.ELIGIBLE,
+            )
+    return _unresolved_selection(key, candidates)
 
 
 def _unresolved_selection(
-    key: str, candidates: tuple[FinancialPITCandidate, ...]
+    key: str,
+    candidates: tuple[FinancialPITCandidate, ...],
+    *,
+    reason: FinancialPitReasonCode = FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED,
 ) -> FinancialPITSelection:
     return FinancialPITSelection(
         semantic_observation_key=key,
         selected=None,
         candidates=candidates,
         eligibility=PITEligibility.INELIGIBLE,
-        reason_code=FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED,
+        reason_code=reason,
     )
 
 
@@ -593,15 +839,50 @@ def _load_selections(
     states = {item.rcept_no: item.state for item in withdrawal_evidence}
     if len(states) != len(withdrawal_evidence):
         raise ValueError("synthetic withdrawal evidence must be unique by receipt")
-    candidates_by_key: dict[str, list[FinancialPITCandidate]] = defaultdict(list)
+    normalizations_by_receipt: dict[str, FinancialNormalizationResult] = {}
     for query in captures:
         normalized = _normalize_query(engine=engine, store=store, query=query)
-        state = states.get(query.rcept_no, SyntheticWithdrawalState.UNRESOLVED)
-        withdrawal = (
+        if (
+            normalized.rcept_no != query.rcept_no
+            or normalized.corp_code != query.discovery_corp_code
+            or normalized.reprt_code != query.reprt_code
+        ):
+            raise FinancialPitError(FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED)
+        if normalized.rcept_no in normalizations_by_receipt:
+            raise FinancialPitError(FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED)
+        if any(
+            fact.rcept_no != normalized.rcept_no
+            or fact.corp_code != normalized.corp_code
+            or fact.reprt_code != normalized.reprt_code
+            or fact.report_type is not normalized.report_type
+            or fact.market is not normalized.market
+            for fact in normalized.facts
+        ):
+            raise FinancialPitError(FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED)
+        normalizations_by_receipt[normalized.rcept_no] = normalized
+
+    known_receipts = set(normalizations_by_receipt)
+    if any(evidence.rcept_no not in known_receipts for evidence in withdrawal_evidence):
+        raise FinancialPitError(FinancialPitReasonCode.WITHDRAWAL_STATE_UNRESOLVED)
+    withdrawal_resolutions = {
+        receipt_id: (
             WithdrawalResolution.CLEAR
             if state is SyntheticWithdrawalState.CLEAR
             else WithdrawalResolution.UNRESOLVED
         )
+        for receipt_id, state in states.items()
+    }
+    receipt_states = _resolve_receipt_versions(
+        tuple(normalizations_by_receipt.values()),
+        cutoff=cutoff,
+        version_evidence=version_evidence,
+        withdrawal_states=withdrawal_resolutions,
+        manifest=manifest,
+    )
+
+    candidates_by_key: dict[str, list[FinancialPITCandidate]] = defaultdict(list)
+    for normalized in normalizations_by_receipt.values():
+        withdrawal = receipt_states[normalized.rcept_no].receipt.withdrawal_resolution
         for fact in normalized.facts:
             candidate = _build_candidate(
                 normalized,
@@ -611,23 +892,10 @@ def _load_selections(
                 manifest=manifest,
             )
             candidates_by_key[_semantic_observation_key(fact)].append(candidate)
-    known_receipts = {
-        candidate.fact.rcept_no
-        for candidate_group in candidates_by_key.values()
-        for candidate in candidate_group
-    }
-    if any(evidence.rcept_no not in known_receipts for evidence in withdrawal_evidence):
-        raise FinancialPitError(FinancialPitReasonCode.WITHDRAWAL_STATE_UNRESOLVED)
-    if any(
-        edge.predecessor_rcept_no not in known_receipts
-        or edge.successor_rcept_no not in known_receipts
-        for edge in version_evidence
-    ):
-        raise FinancialPitError(FinancialPitReasonCode.CORRECTION_CHAIN_UNRESOLVED)
     selections = [
         _select_semantic_group(
             tuple(sorted(group, key=lambda item: item.fact.rcept_no)),
-            version_evidence=version_evidence,
+            receipt_states=receipt_states,
         )
         for _, group in sorted(candidates_by_key.items())
     ]
