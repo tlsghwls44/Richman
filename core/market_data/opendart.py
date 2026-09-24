@@ -392,6 +392,20 @@ class OpenDartContentOutcome:
 
 
 @dataclass(frozen=True, slots=True)
+class OpenDartFinancialAuthority:
+    """Authoritative P2-07 discovery and FINANCIAL_XBRL evidence for P2-08."""
+
+    receipt: OpenDartReceipt
+    discovery_capture: ArtifactCaptureRef
+    content_subject: ValidationSubject
+    reprt_code: str
+    discovery_request: SanitizedRequestIdentity
+    discovery_validation: ValidationReport
+    content_request: SanitizedRequestIdentity
+    content_validation: ValidationReport
+
+
+@dataclass(frozen=True, slots=True)
 class _DiscoveryQuery:
     corp_code: str
     bgn_de: date
@@ -1599,6 +1613,147 @@ def fetch_opendart_receipt_content(
     )
 
 
+def read_opendart_financial_authority(
+    *,
+    engine: Engine,
+    store: TemporaryLocalArtifactStore,
+    discovery_capture_id: UUID,
+    discovery_corp_code: str,
+    discovery_bgn_de: date,
+    discovery_end_de: date,
+    discovery_pblntf_detail_ty: str,
+    discovery_evaluation_token: UUID,
+    rcept_no: str,
+    reprt_code: str,
+    content_capture_id: UUID,
+    content_evaluation_token: UUID,
+) -> OpenDartFinancialAuthority:
+    """Replay P2-07 authority for one discovered FINANCIAL_XBRL capture.
+
+    The caller supplies only database identifiers and the original bounded
+    query fields. Bytes, receipt models, validation reports, and provenance
+    objects are always rederived from persisted P2-07 evidence.
+    """
+
+    if not isinstance(discovery_capture_id, UUID) or not isinstance(content_capture_id, UUID):
+        raise TypeError("capture identifiers must be UUID values")
+    if not isinstance(discovery_evaluation_token, UUID) or not isinstance(
+        content_evaluation_token, UUID
+    ):
+        raise TypeError("validation evaluation tokens must be UUID values")
+
+    discovery_query = _discovery_query(
+        discovery_corp_code,
+        discovery_bgn_de,
+        discovery_end_de,
+        discovery_pblntf_detail_ty,
+    )
+    discovery_request = opendart_discovery_request_identity(
+        corp_code=discovery_corp_code,
+        bgn_de=discovery_bgn_de,
+        end_de=discovery_end_de,
+        pblntf_detail_ty=discovery_pblntf_detail_ty,
+    )
+    discovery_capture = _require_authoritative_capture_binding(
+        engine=engine,
+        capture_id=discovery_capture_id,
+        request=discovery_request,
+    )
+    discovery_validation = validate_capture(
+        engine=engine,
+        store=store,
+        capture_id=discovery_capture_id,
+        evaluation_token=discovery_evaluation_token,
+        rules=opendart_search_validation_rules(
+            corp_code=discovery_corp_code,
+            bgn_de=discovery_bgn_de,
+            end_de=discovery_end_de,
+            pblntf_detail_ty=discovery_pblntf_detail_ty,
+        ),
+    )
+    if (
+        discovery_validation.aggregate_disposition is not ValidationDisposition.VALID
+        or discovery_validation.capture_id != discovery_capture.capture_id
+        or discovery_validation.artifact != discovery_capture.artifact
+    ):
+        raise OpenDartLineageError("discovery validation is not usable")
+    discovery_subject = _read_authoritative_capture(
+        engine=engine,
+        store=store,
+        capture_id=discovery_capture_id,
+        request=discovery_request,
+        expected_run_id=discovery_capture.run.run_id,
+    )
+    parsed_discovery = parse_opendart_search_response(
+        discovery_subject.payload,
+        corp_code=discovery_query.corp_code,
+        bgn_de=discovery_query.bgn_de,
+        end_de=discovery_query.end_de,
+        pblntf_detail_ty=discovery_query.pblntf_detail_ty.value,
+    )
+    if parsed_discovery.classification is not OpenDartResponseClassification.VALID_RECEIPTS:
+        raise OpenDartLineageError("discovery response does not contain usable receipts")
+    matches = tuple(
+        receipt for receipt in parsed_discovery.receipts if receipt.rcept_no == rcept_no
+    )
+    if not matches:
+        raise OpenDartReceiptNotDiscoveredError("rcept_no is absent from authoritative discovery")
+    if len(matches) != 1:
+        raise OpenDartLineageError("authoritative discovery contains an ambiguous receipt")
+    receipt = matches[0]
+
+    content_request = opendart_content_request_identity(
+        rcept_no=rcept_no,
+        content_kind=OpenDartContentKind.FINANCIAL_XBRL,
+        reprt_code=reprt_code,
+    )
+    content_capture = _require_authoritative_capture_binding(
+        engine=engine,
+        capture_id=content_capture_id,
+        request=content_request,
+    )
+    if content_capture.run.run_id == discovery_subject.capture.run.run_id:
+        raise OpenDartLineageError("discovery and content require separate immutable runs")
+    content_validation = validate_capture(
+        engine=engine,
+        store=store,
+        capture_id=content_capture_id,
+        evaluation_token=content_evaluation_token,
+        rules=opendart_content_validation_rules(content_request),
+    )
+    if (
+        content_validation.aggregate_disposition is not ValidationDisposition.VALID
+        or content_validation.capture_id != content_capture.capture_id
+        or content_validation.artifact != content_capture.artifact
+    ):
+        raise OpenDartLineageError("content validation is not usable")
+    content_subject = _read_authoritative_capture(
+        engine=engine,
+        store=store,
+        capture_id=content_capture_id,
+        request=content_request,
+        expected_run_id=content_capture.run.run_id,
+    )
+    if (
+        _content_classification(content_subject.payload)
+        is not OpenDartResponseClassification.VALID_CONTENT
+    ):
+        raise OpenDartLineageError("authoritative financial content is not structurally valid")
+    if _prior_content_drift_exists(engine, capture=content_subject.capture):
+        raise OpenDartLineageError("receipt financial content drift was detected")
+
+    return OpenDartFinancialAuthority(
+        receipt=receipt,
+        discovery_capture=discovery_subject.capture,
+        content_subject=content_subject,
+        reprt_code=reprt_code,
+        discovery_request=discovery_request,
+        discovery_validation=discovery_validation,
+        content_request=content_request,
+        content_validation=content_validation,
+    )
+
+
 __all__ = [
     "CONTENT_MAX_RESPONSE_BYTES",
     "OPENDART_CAPTURE_PURPOSE",
@@ -1623,6 +1778,7 @@ __all__ = [
     "OpenDartContentOutcome",
     "OpenDartContentProvenance",
     "OpenDartContentValidationRule",
+    "OpenDartFinancialAuthority",
     "OpenDartDetailType",
     "OpenDartDiscoveryOutcome",
     "OpenDartDiscoveryProvenance",
@@ -1648,4 +1804,5 @@ __all__ = [
     "opendart_discovery_request_identity",
     "opendart_search_validation_rules",
     "parse_opendart_search_response",
+    "read_opendart_financial_authority",
 ]
