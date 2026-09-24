@@ -87,7 +87,7 @@ Required:
 - direct/derived eligibility separation and restatement-compatible arithmetic;
 - immutable published manifest with exclusion/quarantine/gap counts.
 
-Current status: `NOT_STARTED`.
+Current status: `NO`.
 
 ### P2_RESEARCH_DATASET_READY
 
@@ -99,7 +99,7 @@ Required:
 - explicit `BOUNDED_RESEARCH` or `NOT_BACKTEST_GRADE` label;
 - no unsupported action, terminal value, withdrawal, taxonomy, calendar or rights state hidden as normal data.
 
-Current status: `NOT_STARTED`.
+Current status: `NO`.
 
 ## Cross-level invariants
 
