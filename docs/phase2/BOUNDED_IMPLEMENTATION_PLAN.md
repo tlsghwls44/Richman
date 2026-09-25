@@ -1,9 +1,9 @@
 # Phase 2 Bounded Market Data Implementation Plan
 
-Status: P2_08_ACCEPTED / FOUNDATION_READY<br>
+Status: P2_09A_ACCEPTED / P2_09_IN_PROGRESS / FOUNDATION_READY<br>
 Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`<br>
 Source of Truth: `main`<br>
-Accepted implementation baseline: `main@62172332897e9331f82adee25f7752bb9fb2cf9c`
+Accepted implementation baseline: `main@8c8261c4a1318f89f3ecbe9efbf65a352017f1cf`
 
 Scope: non-production bounded Market Data foundation only
 
@@ -34,8 +34,13 @@ P2_06_KRX_NORMALIZATION_SESSION=PASS
 P2_07_OPENDART_PROVENANCE=PASS
 P2_08_FINANCIAL_PIT=PASS
 P2_08_STATUS=PASS
-P2_09_STATUS=NOT_STARTED
+P2_09A_DATASET_PUBLICATION_REPLAY_CONTRACTS=PASS
+P2_09A_STATUS=PASS
+P2_09A_ACCEPTANCE=PASS_WITH_FOLLOWUP
+P2_09_STATUS=IN_PROGRESS
+P2_09_OVERALL_COMPLETE=NO
 P2_10_STATUS=NOT_STARTED
+NEXT_WORK=P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT
 FINANCIAL_AVAILABLE_AT_IMPLEMENTED=true
 FINANCIAL_PERIOD_INTERPRETATION_IMPLEMENTED=true
 FINANCIAL_SEMANTIC_PROCESSING_IMPLEMENTED=true
@@ -43,7 +48,7 @@ FINANCIAL_SEMANTIC_PROCESSING_IMPLEMENTED=true
 
 `MARKET_DATA_GATE` and `PHASE_2_ENTRY` answer different questions. The former remains the broad data, backtest, and production approval Gate. The latter permits implementation of a restricted safety and data foundation that cannot silently represent incomplete evidence as market-complete research.
 
-The repository contains the Phase 1 Foundation and accepted P2-01 through P2-08 packages. P2-01 is storage-independent, migration-free and network-free; P2-02 owns private `market_data` metadata and Alembic lineage persistence; P2-03 uses temporary, unencrypted, synthetic-only, non-durable content-addressed capture; P2-04 uses synthetic fixtures, verified raw reads and append-only validation findings; P2-05 is bounded to documented KRX success responses and synthetic fixtures/fake transport; P2-06 adds DB-authoritative typed KRX normalization and bounded session evidence; P2-07 adds synthetic/fake-transport OpenDART receipt/content provenance. P2-08 provides bounded in-memory Financial PIT normalization and selection over authoritative P2-07 captures using synthetic/evidence fixtures only. PR #35 was accepted at Foundation CI Run 90 / 460 tests, including PostgreSQL integration. Real KRX/OpenDART transport and licensed/durable raw storage remain unapproved. Durable normalized financial publication, P2-09 dataset publication/replay, factors, strategies, workers, broker clients, PAPER and LIVE remain unimplemented. P2-09 remains `NOT_STARTED`; see [Phase 2 Acceptance](ACCEPTANCE.md) for the accepted P2-08 contract and limitations.
+The repository contains the Phase 1 Foundation and accepted P2-01 through P2-08 packages plus the P2-09A dataset publication/replay contract layer. P2-01 is storage-independent, migration-free and network-free; P2-02 owns private `market_data` metadata and Alembic lineage persistence; P2-03 uses temporary, unencrypted, synthetic-only, non-durable content-addressed capture; P2-04 uses synthetic fixtures, verified raw reads and append-only validation findings; P2-05 is bounded to documented KRX success responses and synthetic fixtures/fake transport; P2-06 adds DB-authoritative typed KRX normalization and bounded session evidence; P2-07 adds synthetic/fake-transport OpenDART receipt/content provenance; P2-08 provides bounded in-memory Financial PIT normalization and selection over authoritative P2-07 captures using synthetic/evidence fixtures only. PR #35 passed Run 90 / 460 tests including PostgreSQL integration; P2-09A was merged in PR #37 and passed Foundation CI Runs 96 and 97 / 492 tests. Real KRX/OpenDART transport and licensed/durable raw storage remain unapproved. P2-09A accepts contracts only; runtime publication authority is deferred to P2-09B. The current next work is `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT`; see [Phase 2 Acceptance](ACCEPTANCE.md).
 
 ## Primary objective
 
@@ -216,7 +221,7 @@ Quarantine is represented by structured validation disposition and reason codes 
 | `P2-06` | KRX normalized observations and verified session manifest | raw-like nominal data, identity/status/session guardrails |
 | `P2-07` | OpenDART receipt/content provenance adapter | append-only receipt, artifact and content-version lineage |
 | `P2-08` | Financial normalized observations and PIT selection | bounded CFS/KRW mapping and conservative `available_at` |
-| `P2-09` | Dataset publication and deterministic replay | immutable manifest publication and checksum replay |
+| `P2-09` | Dataset publication and deterministic replay | P2-09A contract foundation accepted; P2-09B runtime/publication authority remains |
 | `P2-10` | Synthetic/evidence-fixture research dataset acceptance | bounded dataset accepted without broad performance claim |
 
 Each package is separately reviewed and must preserve Foundation CI. A package cannot silently activate the next one.
@@ -260,7 +265,7 @@ PYTEST=PASS_108_TESTS
 
 PR #21 was merged at `7191a51fd2d69af8f617bccebcb33eb106a4a9c5`. The accepted slice is migration-free and network-free; it does not include source ingestion, PIT selection, a validation/quarantine framework, or any production data adapter. At the time of the PR #21 closeout, `P2_FOUNDATION_READY` was not established and P2-04 had not yet started. Subsequent P2-02, P2-03 and P2-04 acceptance evidence is recorded below.
 
-The P2-02 read-only implementation audit and bounded implementation were completed in PR #23, and P2-03 was implemented and accepted in PR #25. The P2-04 read-only implementation audit returned `READY`; P2-04 was subsequently implemented and merged in PR #27. P2-05 was accepted in PR #29, P2-06 in PR #31 and P2-07 in PR #33. The current next engineering review is `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-08 implementation is not approved automatically.
+The P2-02 read-only implementation audit and bounded implementation were completed in PR #23, and P2-03 was implemented and accepted in PR #25. The P2-04 read-only implementation audit returned `READY`; P2-04 was subsequently implemented and merged in PR #27. P2-05 was accepted in PR #29, P2-06 in PR #31 and P2-07 in PR #33. At that historical closeout, `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT` was next; P2-08 was subsequently accepted in PR #35. The current next engineering review is `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-09B implementation is not approved automatically.
 
 ## P2-02 metadata persistence acceptance closeout
 
@@ -463,8 +468,39 @@ P2-07 records bounded, synthetic/evidence-fixture-only receipt discovery and rec
 
 Discovery and content use separate immutable ingestion runs. Content fetch reloads and verifies the authoritative discovery capture, exact request hash and exact P2-07 validation; it checks current rights and verified-reads the raw discovery bytes before re-deriving the selected `rcept_no` and invoking synthetic content transport. `rcept_no` and `rcept_dt` remain independent; no timestamp or date is inferred. Full content-kind, provenance, drift, ZIP safety and storage rules are recorded in [Phase 2 Acceptance](ACCEPTANCE.md#p2-07-opendart-provenance-closeout). OpenDART wire-spec debt and withdrawal evidence debt remain open; `rm` is source evidence only, with no correction-parent or numeric-restatement inference.
 
-P2-07 adds no receipt/content/correction-chain tables or migration and does not change configuration, dependencies or `pyproject.toml`. It does not implement financial period interpretation, financial semantic processing or financial `available_at`. `P2_BOUNDED_INGEST_READY=NO` remains because real KRX/OpenDART provider transport/storage is unapproved. The current next work is `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT` in `WORK`; the P2-08 implementation remains `NOT_STARTED` and is not automatically approved.
+P2-07 adds no receipt/content/correction-chain tables or migration and does not change configuration, dependencies or `pyproject.toml`. It does not implement financial period interpretation, financial semantic processing or financial `available_at`. At the P2-07 closeout, `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT` was next; P2-08 was subsequently accepted in PR #35. P2-09A was later accepted as recorded below. The current next engineering review is `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT` in `WORK`; P2-09B implementation is not approved or started.
 
+
+## P2-09A dataset publication/replay contract acceptance closeout
+
+Accepted implementation baseline: `main@8c8261c4a1318f89f3ecbe9efbf65a352017f1cf`
+
+P2-09A was implemented in PR #37 and merged at `8c8261c4a1318f89f3ecbe9efbf65a352017f1cf` from implementation HEAD `2247ec18921d1f89f03075ac079a6449dd40cfbd`. Foundation CI Runs 96 (PR head) and 97 (merge commit) passed; backend pytest reported 492 passed, including PostgreSQL integration. Alembic check, wheel/sdist build, installed-wheel smoke and dependency audit passed. No migration, dependency or configuration change was made.
+
+```text
+P2_09A_DATASET_PUBLICATION_REPLAY_CONTRACTS=PASS
+P2_09A_STATUS=PASS
+P2_09A_ACCEPTANCE=PASS_WITH_FOLLOWUP
+P2_09_STATUS=IN_PROGRESS
+P2_09_OVERALL_COMPLETE=NO
+P2_10_STATUS=NOT_STARTED
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT
+```
+
+P2-09A accepts a typed deterministic replay recipe (`p2-09-replay-v1`) referencing supported P2-06 KRX normalization/session and P2-08 Financial PIT contracts. The versioned manifest (`p2-09-v1`) uses strict canonical decoding and exact canonical byte round-trip. Dataset references are versioned; the declared grade is `NOT_BACKTEST_GRADE`. A contract field of `PUBLISHED` does not itself grant publication authority.
+
+Materialization identity uses the versioned semantic projection (`p2-09-materialization-v1`) and deterministic SHA-256, with stable ordering and intended provenance-only fields outside the semantic hash. Semantic content changes alter identity. Decimal fields use `p2-09-decimal-identity-v1`: exact `Decimal.as_tuple()` sign/coefficient/exponent identity, independent of active context, scale-equivalent values canonicalized equally, distinct high-precision values preserved, deterministic signed-zero handling, and large/small exponents without fixed-point expansion.
+
+P2-01 generic canonical serialization is unchanged. The P2-01 golden manifest hash regression passed within the full suite: `ccd9be4c5a9b3a01943e8e3fa50ada9c56b8effc821183accd64bd574f636d90`.
+
+P2-09A is contract-only. It does not implement replay runtime, DB publication registry, publication authority, authoritative capture/finding runtime resolution, actual materialization storage or an immutable publication transaction. P2-09 remains `IN_PROGRESS`; P2-09B is the next read-only audit, not implementation approval. See [Phase 2 Acceptance](ACCEPTANCE.md) for the full contract and follow-up requirements.
 
 ## Historical first-package test scope
 
