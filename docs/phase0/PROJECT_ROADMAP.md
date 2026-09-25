@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 Factors accepted; Phase 5 Ranking is next. Research-fixture readiness remains bounded, PIT/provider/trading gates remain closed
+As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 Factors rework required; Phase 5 has not started. Research-fixture readiness remains bounded, PIT/provider/trading gates remain closed
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -336,7 +336,7 @@ Migration `0005_phase3_universe` persists immutable Universe snapshots, membersh
 
 Phase 3 does not implement Factors, Ranking, Backtesting, strategy logic, broker connectivity, PAPER/LIVE or real provider transport/payload. No shared Supabase resource was mutated. Next bounded work is `PHASE_4_FACTORS_BOUNDED_IMPLEMENTATION`; this does not authorize backtest-grade claims or open any market/trading gate.
 
-## Phase 4 Factors pre-CI implementation candidate — 2026-09-25 (historical submission snapshot; superseded by acceptance below)
+## Phase 4 Factors pre-CI implementation candidate — 2026-09-25 (historical submission snapshot)
 
 ```text
 PHASE_4_FACTORS_IMPLEMENTATION=PASS
@@ -360,15 +360,15 @@ Phase 4 v1 persists `SIZE_MARKET_CAP_RAW`, `LIQUIDITY_TRADING_VALUE_RAW`, and `A
 Momentum is deferred until adjusted-price and corporate-action evidence exists. Value and Quality are deferred until an authoritative KRX security-to-OpenDART corporation mapping exists. Phase 4 does not add normalization, ranking, backtesting, weighting, portfolio construction, provider ingestion, PAPER, or LIVE. Local contract tests and static checks are separate from Foundation CI; no local PostgreSQL DSN was configured, so the migration/runtime integration remains pending CI. See [Phase 4 Factors](../phase4/FACTORS.md).
 
 
-## Phase 4 Factors acceptance — 2026-09-25
+## Phase 4 Factors CI and acceptance review — 2026-09-25
 
 ```text
-PHASE_4_FACTORS_IMPLEMENTATION=PASS
-PHASE_4_FACTORS_ACCEPTANCE=PASS
-PHASE_4_FACTORS_STATUS=PASS
-PHASE_4_STATUS=PASS
-PHASE_4_IMPLEMENTATION_COMPLETE=YES
-PR #41=ACCEPTANCE_PASS
+PHASE_4_FACTORS_IMPLEMENTATION=REWORK_REQUIRED
+PHASE_4_FACTORS_ACCEPTANCE=FAIL
+PHASE_4_FACTORS_STATUS=IN_PROGRESS
+PHASE_4_STATUS=IN_PROGRESS
+PHASE_4_IMPLEMENTATION_COMPLETE=NO
+PR #41=OPEN_REWORK_REQUIRED
 ACCEPTANCE_BASELINE=main@6bd905d5252c69427226b42dded7cb1f40ae3a26
 IMPLEMENTATION_HEAD=a7437530874f546bd343c6cadf1e37cd9b158665
 FOUNDATION_CI=PASS_RUN_109
@@ -391,9 +391,9 @@ P2_BOUNDED_INGEST_READY=NO
 MARKET_DATA_GATE=NO_GO
 PAPER_READY=NO
 LIVE_READY=NO
-NEXT_WORK=PHASE_5_RANKING_BOUNDED_IMPLEMENTATION
+NEXT_WORK=PHASE_4_REWORK
 ```
 
-Phase 4 accepts only the exact-pinned raw FactorSet v1: market capitalization, trading value, and volume for every included Universe member. Values remain exact non-negative integers with no imputation or float conversion. Factor observations bind to the persisted ResearchRun pin, exact published Universe and decision/evidence hashes; snapshot and observation identities are deterministic. PostgreSQL integration verified migration 0006, full included-set coverage, atomic publication, exact retry idempotency, conflict rejection, rollback, immutable published rows, and current-rights revalidation. Foundation CI Run #109 used disposable PostgreSQL and reported 518 passed with no skipped tests.
+Foundation CI Run #109 passed on the implementation/test HEAD. Acceptance is not granted: the public builder accepts a FactorSetDefinition instance after only an isinstance check. Pydantic model_copy(update=...) does not run validators, so a caller can copy the v1 set with an incomplete factor tuple; _derive_factor_snapshot iterates that tuple and can publish fewer than the required three factors. This violates Factor v1 exact coverage.
 
-Run #108 exposed a shared Universe fixture ID conflict in the new Factor publication integration test. A test-only change assigned that integration case a unique Universe ID; Run #109 then passed the full suite. No provider payload or shared Supabase resource was used. Phase 4 does not implement Momentum, Value, Quality, normalization, ranking, portfolio construction, or backtesting. P2_RESEARCH_DATASET_READY=YES remains restricted to the accepted bounded research fixture; PIT and provider-ingest gates remain closed.
+Required rework is to validate the FactorSet again at the public builder boundary and add regression tests showing incomplete or duplicate copied factor tuples fail before database publication. This is an implementation/authority finding, not a CI or PostgreSQL failure. Run #108's unrelated fixture-ID collision was separately fixed; Run #109 passed the database suite with 518 tests and no skips. No real provider payload or shared Supabase resource was used. Research readiness remains limited to the previously accepted bounded fixture; PIT/provider and trading gates remain closed.

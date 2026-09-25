@@ -1,17 +1,17 @@
 # Phase 4 — Raw Factors
 
-Status: accepted bounded raw-factor snapshot implementation
+Status: implementation rework required after acceptance review
 Acceptance baseline: `main@6bd905d5252c69427226b42dded7cb1f40ae3a26`
-PR: #41
-Implementation HEAD: `a7437530874f546bd343c6cadf1e37cd9b158665`
-Foundation CI: Run #109 — PASS
+PR: #41 (open; not merged)
+Implementation HEAD reviewed: `a7437530874f546bd343c6cadf1e37cd9b158665`
+Foundation CI: Run #109 — PASS; Phase 4 acceptance — FAIL
 
 ```text
-PHASE_4_FACTORS_IMPLEMENTATION=PASS
-PHASE_4_FACTORS_ACCEPTANCE=PASS
-PHASE_4_FACTORS_STATUS=PASS
-PHASE_4_STATUS=PASS
-PHASE_4_IMPLEMENTATION_COMPLETE=YES
+PHASE_4_FACTORS_IMPLEMENTATION=REWORK_REQUIRED
+PHASE_4_FACTORS_ACCEPTANCE=FAIL
+PHASE_4_FACTORS_STATUS=IN_PROGRESS
+PHASE_4_STATUS=IN_PROGRESS
+PHASE_4_IMPLEMENTATION_COMPLETE=NO
 P2_RESEARCH_DATASET_READY=YES
 RESEARCH_DATASET_SCOPE=EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH
 P2_PIT_DATASET_READY=NO
@@ -19,7 +19,7 @@ P2_BOUNDED_INGEST_READY=NO
 MARKET_DATA_GATE=NO_GO
 PAPER_READY=NO
 LIVE_READY=NO
-NEXT_WORK=PHASE_5_RANKING_BOUNDED_IMPLEMENTATION
+NEXT_WORK=PHASE_4_REWORK
 ```
 
 ## Contract and authority
@@ -64,11 +64,12 @@ Publication writes the draft snapshot, all observations, and published state in 
 
 Cross-sectional normalization, percentile, z-score, winsorization, composite score, ranking, weighting, portfolio construction, and backtesting remain outside Phase 4. They are downstream work, beginning with the Phase 5 Ranking contract.
 
-## Acceptance evidence
+## CI evidence and acceptance finding
 
 ```text
 FOUNDATION_CI_RUN=109
 CI_HEAD=a7437530874f546bd343c6cadf1e37cd9b158665
+PHASE_4_FACTORS_ACCEPTANCE=FAIL
 BACKEND_FOUNDATION=PASS
 FRONTEND_FOUNDATION=PASS
 PYTEST=518_PASSED_0_SKIPPED
@@ -84,6 +85,8 @@ MYPY=PASS
 REPOSITORY_GUARD=PASS
 ```
 
-Run #109 executed the disposable PostgreSQL integration rather than skipping it. The test verified exact ResearchRun and Universe binding, full included-member coverage, canonical integer persistence, exact retry and conflicting retry behavior, immutability, current-rights revalidation, and rollback without partial publication. The complete suite reported 518 passed and no skips. Migration 0006 upgraded successfully and `alembic check` reported no new upgrade operations. Wheel/sdist build, installed-wheel smoke, dependency audit, frontend checks, and repository guard passed. Run #108 had one PostgreSQL fixture collision due to a reused Universe ID; a test-only unique-ID fix was included in this PR and Run #109 passed.
+Run #109 executed disposable PostgreSQL: 518 passed, no skips. Migration 0006, Alembic check, wheel/sdist build, installed-wheel smoke, dependency audits, repository guard, and Frontend foundation passed. Run #108's reused Universe fixture ID was corrected by a test-only change.
 
-The local run reported 403 passed and 115 PostgreSQL-gated skips. That local result is not used as PostgreSQL acceptance evidence. No real KRX/OpenDART transport or payload was used, and no shared Supabase resource was mutated. `P2_RESEARCH_DATASET_READY=YES` remains bounded to exact-pinned synthetic/evidence research; PIT, provider ingestion, Market Data, PAPER, and LIVE gates remain closed.
+Acceptance nevertheless fails because `FactorSetDefinition.model_copy(update=...)` can create an instance with an incomplete factors tuple without running Pydantic validators. The public `build_factor_snapshot` checks only `isinstance(factor_set, FactorSetDefinition)` and then derives from the supplied tuple. A copied one-factor set can therefore be persisted under the normal factor-set ID/version, bypassing exact v1 coverage. Rework must revalidate the factor set at the public boundary and test incomplete copied sets fail before any write. This is an implementation contract blocker; CI passing does not close it.
+
+Local checks were 403 passed and 115 PostgreSQL-gated skips; CI, not that local run, is the PostgreSQL evidence. No real KRX/OpenDART payload or shared Supabase mutation was used. The previously accepted `P2_RESEARCH_DATASET_READY=YES` remains bounded synthetic/evidence research; PIT, provider ingestion, Market Data, PAPER, and LIVE gates remain closed.

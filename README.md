@@ -12,7 +12,7 @@ Phase 1 Foundation and P2-00 through P2-10 bounded implementation packages are a
 
 Phase 3 point-in-time Universe was accepted with PR #40 on `e77e135df096c5c833b284474bcc0f3d78a69b06`. Foundation CI Run #105 passed: 508 tests, including disposable PostgreSQL Universe integration; migration 0005, Alembic check, wheel/sdist build, installed-wheel smoke, and dependency audit passed. This accepts only bounded exact-pin Universe and ResearchRun input-pin behavior. `P2_RESEARCH_DATASET_READY=YES` is limited to the `BOUNDED_RESEARCH` fixture with restrictions and known gaps; it is not backtest-grade. PIT/provider ingestion and Market Data, PAPER and LIVE gates remain closed. See [Phase 3 Universe](docs/phase3/UNIVERSE.md).
 
-Phase 4 Factors was accepted on PR #41 at implementation HEAD `a7437530874f546bd343c6cadf1e37cd9b158665`. Foundation CI Run #109 passed on that exact HEAD: 518 pytest tests with no skips, including PostgreSQL Factor integration; migration 0006, Alembic check, wheel/sdist build, installed-wheel smoke, dependency audit, and Frontend foundation passed. The accepted scope is exact-pinned raw integer factors only. See [Phase 4 Factors](docs/phase4/FACTORS.md).
+PR #41 has green Foundation CI (Run #109: 518 passed, no skips, including PostgreSQL Factor integration), but final acceptance found a FactorSet validation bypass: a FactorSetDefinition copied with an incomplete factor tuple can pass the public builder's instance check and publish fewer than the required three factors. The PR remains open for implementation rework; see [Phase 4 Factors](docs/phase4/FACTORS.md).
 
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
@@ -20,14 +20,14 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 
 ### Current Position
 
-- Current Phase: Phase 4 — Factors (accepted bounded raw-factor snapshots)
-- Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 Factors
+- Current Phase: Phase 4 — Factors (bounded raw-factor implementation rework)
+- Current accepted packages: P2-00 through P2-10; Phase 3 Universe
 - P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
 - P2-10: `PASS` (bounded exact-pin research fixture acceptance)
 - Phase 2 bounded implementation: `COMPLETE`
 - Phase 3 Universe: `PASS`
-- Phase 4 Factors: `PASS` — exact-pinned raw integer factors
-- Next work: `PHASE_5_RANKING_BOUNDED_IMPLEMENTATION`
+- Phase 4 Factors: `IN_PROGRESS` — FactorSet completeness must be revalidated at the public boundary
+- Next work: `PHASE_4_REWORK`
 
 PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
 
@@ -39,7 +39,7 @@ PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned f
 | Phase 1 | Project Foundation | ✅ ACCEPTED |
 | Phase 2 | Market Data | ✅ BOUNDED IMPLEMENTATION COMPLETE / DATA GATES CLOSED |
 | Phase 3 | Universe | ✅ PASS — BOUNDED POINT-IN-TIME UNIVERSE |
-| Phase 4 | Factors | ✅ PASS — BOUNDED RAW FACTOR SNAPSHOTS |
+| Phase 4 | Factors | 🟧 REWORK_REQUIRED — FACTORSET COMPLETENESS BYPASS |
 | Phase 5 | Ranking | ⬜ NOT_STARTED |
 | Phase 6 | Backtesting | ⬜ NOT_STARTED |
 | Phase 7 | Sector / Regime | ⬜ NOT_STARTED |
@@ -104,12 +104,12 @@ PHASE_3_UNIVERSE_STATUS=PASS
 PHASE_3_STATUS=PASS
 PHASE_3_IMPLEMENTATION_COMPLETE=YES
 RESEARCH_RUN_PINNING=PASS
-PHASE_4_FACTORS_IMPLEMENTATION=PASS
-PHASE_4_FACTORS_ACCEPTANCE=PASS
-PHASE_4_FACTORS_STATUS=PASS
-PHASE_4_STATUS=PASS
-PHASE_4_IMPLEMENTATION_COMPLETE=YES
-NEXT_WORK=PHASE_5_RANKING_BOUNDED_IMPLEMENTATION
+PHASE_4_FACTORS_IMPLEMENTATION=REWORK_REQUIRED
+PHASE_4_FACTORS_ACCEPTANCE=FAIL
+PHASE_4_FACTORS_STATUS=IN_PROGRESS
+PHASE_4_STATUS=IN_PROGRESS
+PHASE_4_IMPLEMENTATION_COMPLETE=NO
+NEXT_WORK=PHASE_4_REWORK
 NEXT_ENVIRONMENT=WORK
 ```
 
@@ -122,7 +122,7 @@ NEXT_ENVIRONMENT=WORK
 - [Phase 4 Factors](docs/phase4/FACTORS.md)
 
 README_PROGRESS_BOARD_POLICY=ACCEPTED_STATE_ONLY
-PHASE_4_ACCEPTED_SCOPE=EXACT_PINNED_RAW_INTEGER_FACTORS
+PHASE_4_ACCEPTANCE=FAIL_FACTORSET_COMPLETENESS_BYPASS
 
 The board reflects accepted Source-of-Truth state, not an unmerged feature branch. A merged implementation PR does not promote a package to accepted when a separate closeout is required. Status-changing acceptance closeouts update this board; ordinary bugfix or review-fix commits that do not change project state need not. Detailed evidence remains in Phase docs.
 
@@ -253,6 +253,6 @@ Vercel Preview 프로젝트 연결과 Supabase 비운영 연결은 [외부 설�
 
 ## Next Work
 
-Phase 4 Factors was accepted on PR #41 at implementation HEAD `a7437530874f546bd343c6cadf1e37cd9b158665`. Foundation CI Run #109 passed on this exact HEAD: Backend and Frontend PASS; pytest reported 518 passed with no skips, including the PostgreSQL Factor publication integration; migration 0006, Alembic check, wheel/sdist build, installed-wheel smoke, and dependency audits passed. The test fixture was isolated after Run #108 exposed a reused Universe ID conflict. Factor v1 is limited to exact raw market-cap, trading-value, and volume values for included members; Momentum, Value, Quality, normalization, ranking, portfolio and backtest work remain deferred. `P2_RESEARCH_DATASET_READY=YES` is limited to `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`; `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO`. Next: `PHASE_5_RANKING_BOUNDED_IMPLEMENTATION`.
+Foundation CI Run #109 passed on implementation HEAD `a7437530874f546bd343c6cadf1e37cd9b158665`: 518 passed, no skips, including PostgreSQL Factor integration; migration 0006, Alembic check, build/smoke, audits, and frontend passed. Run #108's test-fixture ID collision was corrected. Acceptance review then found that `FactorSetDefinition.model_copy(update=...)` bypasses validation, while `build_factor_snapshot` trusts the instance after an `isinstance` check. An incomplete factor tuple can therefore reach derivation and be published without all three v1 factors. This violates exact FactorSet coverage; PR #41 is not accepted or merged. Required rework: revalidate caller-provided FactorSet at the public boundary and test incomplete copied sets fail before publication. P2_RESEARCH_DATASET_READY=YES remains limited to the accepted exact-pinned synthetic/evidence fixture; `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO`. Next: `PHASE_4_REWORK`.
 
 [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md) · [ADR Index](docs/decisions/README.md)
