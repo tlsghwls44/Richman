@@ -1374,6 +1374,17 @@ backtest_fills = Table(
     ),
     CheckConstraint("octet_length(canonical_fill) > 0", name="ck_backtest_fills_canonical"),
 )
+Index(
+    "ix_backtest_steps_execution_date",
+    backtest_steps.c.execution_date,
+    backtest_steps.c.split,
+)
+Index(
+    "ix_backtest_fills_signal_security",
+    backtest_fills.c.signal_ranking_snapshot_sha256,
+    backtest_fills.c.market,
+    backtest_fills.c.short_code,
+)
 
 __all__ = [
     "MARKET_DATA_SCHEMA",

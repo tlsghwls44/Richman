@@ -1459,7 +1459,7 @@ def test_backtest_migration_authority_publication_retry_immutability_rollback_an
             "IN_SAMPLE",
             "OUT_OF_SAMPLE",
         ]
-        assert [step.execution_date for step in published.result.steps] == dates[1:]
+        assert tuple(step.execution_date for step in published.result.steps) == dates[1:]
         assert len(published.result.steps) == 2
         assert sum(len(step.fills) for step in published.result.steps) == 2
 

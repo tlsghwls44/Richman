@@ -535,7 +535,7 @@ def test_market_data_downgrade_preserves_public_and_reupgrades(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0007_phase5_ranking"
+                == "0008_phase6_backtesting"
             )
     finally:
         engine.dispose()
