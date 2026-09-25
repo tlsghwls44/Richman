@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted; research-fixture readiness is bounded, PIT/provider/trading gates remain closed
+As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 Factors local candidate pending CI; research-fixture readiness is bounded, PIT/provider/trading gates remain closed
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -335,3 +335,26 @@ Migration `0005_phase3_universe` persists immutable Universe snapshots, membersh
 `P2_RESEARCH_DATASET_READY=YES` is limited to the accepted synthetic/evidence-backed `BOUNDED_RESEARCH` fixture, exact manifest pin, deterministic replay and ResearchRun input pin with restrictions and known gaps explicit. It does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO` remains because no separately accepted complete PIT dataset asset is established and withdrawal-chain evidence remains unresolved. `P2_BOUNDED_INGEST_READY=NO` because real provider transport/storage remains unapproved. `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO` remain.
 
 Phase 3 does not implement Factors, Ranking, Backtesting, strategy logic, broker connectivity, PAPER/LIVE or real provider transport/payload. No shared Supabase resource was mutated. Next bounded work is `PHASE_4_FACTORS_BOUNDED_IMPLEMENTATION`; this does not authorize backtest-grade claims or open any market/trading gate.
+
+## Phase 4 Factors local implementation candidate — 2026-09-25
+
+```text
+PHASE_4_FACTORS_IMPLEMENTATION=PASS
+PHASE_4_STATUS=IN_PROGRESS_PENDING_CI
+BRANCH=feat/phase4-factors
+BASELINE_MAIN_SHA=6bd905d5252c69427226b42dded7cb1f40ae3a26
+MIGRATION_0006=ADDED
+POSTGRESQL_INTEGRATION=SKIPPED_LOCAL_NO_TEST_DATABASE_URL
+P2_RESEARCH_DATASET_READY=YES
+RESEARCH_DATASET_SCOPE=EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=PHASE_4_FOUNDATION_CI_AND_ACCEPTANCE
+```
+
+Phase 4 v1 persists `SIZE_MARKET_CAP_RAW`, `LIQUIDITY_TRADING_VALUE_RAW`, and `ACTIVITY_VOLUME_RAW` from exact included Universe decision evidence. The builder accepts a ResearchRun ID and a factor-set contract, resolves the immutable ResearchRun pin from PostgreSQL, replays its exact dataset through the accepted P2-09 path to recheck current rights, reconstructs and verifies the exact published Universe, then computes and atomically publishes observations. Observation and snapshot identities are deterministic; raw integers are stored as canonical decimal text to preserve values beyond PostgreSQL signed 64-bit range. Published snapshots and observations are protected by PostgreSQL mutation guards, and exact retries reuse the same identity while semantic conflicts fail closed.
+
+Momentum is deferred until adjusted-price and corporate-action evidence exists. Value and Quality are deferred until an authoritative KRX security-to-OpenDART corporation mapping exists. Phase 4 does not add normalization, ranking, backtesting, weighting, portfolio construction, provider ingestion, PAPER, or LIVE. Local contract tests and static checks are separate from Foundation CI; no local PostgreSQL DSN was configured, so the migration/runtime integration remains pending CI. See [Phase 4 Factors](../phase4/FACTORS.md).

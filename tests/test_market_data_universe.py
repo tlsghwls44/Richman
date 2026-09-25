@@ -14,7 +14,7 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, func, insert, select, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 
@@ -36,6 +36,13 @@ from core.market_data.dataset_publisher import (
     DatasetPublicationSpec,
     build_and_publish_dataset,
 )
+from core.market_data.factors import (
+    FACTOR_SET_V1,
+    FactorConflictError,
+    FactorIntegrityError,
+    FactorSetDefinition,
+    build_factor_snapshot,
+)
 from core.market_data.krx import (
     KRX_CAPTURE_PURPOSE,
     KRX_CAPTURE_STORAGE,
@@ -54,6 +61,8 @@ from core.market_data.krx_normalization import (
 )
 from core.market_data.persistence import (
     data_source_policy_versions,
+    factor_observations,
+    factor_snapshots,
     ingestion_runs,
     research_run_input_pins,
     universe_membership_decisions,
@@ -722,5 +731,256 @@ def test_exact_replay_universe_publication_run_pinning_rights_and_immutability(
             build_research_universe(engine=engine, store=store, definition=definition)
         with pytest.raises(DatasetPublicationRightsError):
             pin_research_run(engine=engine, store=store, input_pin=run_pin)
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.integration
+def test_factor_publication_is_exact_idempotent_immutable_and_atomic(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    engine = _disposable_engine(monkeypatch)
+    monkeypatch.setattr("core.market_data.capture._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.validation._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.dataset_publisher._utc_now", lambda: TRUSTED_NOW)
+    store = TemporaryLocalArtifactStore(tmp_path / "artifacts")
+    try:
+        pin, policy_version = _persisted_dataset(engine, store)
+        definition = _definition(pin=pin, allowed_security_type_labels=("COMMON",))
+        universe_publication = build_research_universe(
+            engine=engine,
+            store=store,
+            definition=definition,
+        )
+        run_pin = ResearchRunInputPin(
+            research_run_id=uuid4(),
+            pinned_dataset=pin,
+            universe=UniverseRef(
+                universe_id=definition.universe_id,
+                universe_version=definition.universe_version,
+                as_of_date=definition.as_of_date,
+                universe_sha256=universe_publication.snapshot.universe_sha256,
+            ),
+            code_git_sha="3" * 40,
+            research_config_version="phase4-input-v1",
+            research_config_sha256="4" * 64,
+        )
+        assert not pin_research_run(engine=engine, store=store, input_pin=run_pin).reused
+
+        with pytest.raises(FactorIntegrityError, match="input pin was not found"):
+            build_factor_snapshot(
+                engine=engine,
+                store=store,
+                research_run_id=uuid4(),
+            )
+
+        published = build_factor_snapshot(
+            engine=engine,
+            store=store,
+            research_run_id=run_pin.research_run_id,
+        )
+        assert not published.reused
+        assert published.snapshot.as_of_date == AS_OF
+        assert published.snapshot.observation_count == 3
+        assert published.snapshot.factor_snapshot_sha256
+        raw_values = {
+            item.factor_id.value: item.raw_value for item in published.snapshot.observations
+        }
+        assert raw_values == {
+            "SIZE_MARKET_CAP_RAW": 5_000_000,
+            "LIQUIDITY_TRADING_VALUE_RAW": 101_000,
+            "ACTIVITY_VOLUME_RAW": 1_000,
+        }
+        assert {item.short_code for item in published.snapshot.observations} == {"000001"}
+        included = next(
+            item
+            for item in universe_publication.snapshot.decisions
+            if item.status is UniverseDecisionStatus.INCLUDED
+        )
+        assert all(
+            item.universe_decision_sha256 == included.decision_sha256
+            and item.source_evidence_sha256 == included.evidence_sha256
+            and item.input_pin_sha256 == run_pin.input_pin_sha256
+            and item.universe_sha256 == universe_publication.snapshot.universe_sha256
+            for item in published.snapshot.observations
+        )
+
+        retried = build_factor_snapshot(
+            engine=engine,
+            store=store,
+            research_run_id=run_pin.research_run_id,
+        )
+        assert retried.reused
+        assert retried.snapshot.factor_snapshot_sha256 == published.snapshot.factor_snapshot_sha256
+
+        conflicting_set = FactorSetDefinition(
+            factor_set_id=FACTOR_SET_V1.factor_set_id,
+            factor_set_version=FACTOR_SET_V1.factor_set_version,
+            calculation_contract_version=FACTOR_SET_V1.calculation_contract_version,
+            factors=tuple(
+                item.model_copy(update={"factor_version": "v2"})
+                if item.factor_id.value == "SIZE_MARKET_CAP_RAW"
+                else item
+                for item in FACTOR_SET_V1.factors
+            ),
+        )
+        with pytest.raises(FactorConflictError):
+            build_factor_snapshot(
+                engine=engine,
+                store=store,
+                research_run_id=run_pin.research_run_id,
+                factor_set=conflicting_set,
+            )
+
+        from core.market_data import factors as factor_module
+
+        def fail_after_draft(*_args: object, **_kwargs: object) -> dict[str, object]:
+            raise RuntimeError("synthetic factor observation persistence failure")
+
+        with monkeypatch.context() as patch_context:
+            patch_context.setattr(factor_module, "_observation_values", fail_after_draft)
+            with pytest.raises(RuntimeError, match="synthetic factor observation"):
+                build_factor_snapshot(
+                    engine=engine,
+                    store=store,
+                    research_run_id=run_pin.research_run_id,
+                    factor_set=FACTOR_SET_V1.model_copy(
+                        update={"factor_set_version": "rollback-test-v1"}
+                    ),
+                )
+
+        with engine.begin() as connection:
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(factor_snapshots)
+                    .where(
+                        factor_snapshots.c.research_run_id == run_pin.research_run_id,
+                        factor_snapshots.c.factor_set_version == "rollback-test-v1",
+                    )
+                ).scalar_one()
+                == 0
+            )
+            persisted = (
+                connection.execute(
+                    select(factor_observations)
+                    .where(
+                        factor_observations.c.factor_snapshot_sha256
+                        == published.snapshot.factor_snapshot_sha256
+                    )
+                    .order_by(factor_observations.c.factor_id)
+                )
+                .mappings()
+                .all()
+            )
+            assert len(persisted) == 3
+            assert {row["raw_value_integer"] for row in persisted} == {
+                "5000000",
+                "101000",
+                "1000",
+            }
+
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(factor_snapshots)
+                        .where(
+                            factor_snapshots.c.factor_snapshot_sha256
+                            == published.snapshot.factor_snapshot_sha256
+                        )
+                        .values(factor_set_version="tampered")
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(factor_observations)
+                        .where(
+                            factor_observations.c.factor_snapshot_sha256
+                            == published.snapshot.factor_snapshot_sha256
+                        )
+                        .values(raw_value_integer="999")
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        factor_observations.delete().where(
+                            factor_observations.c.factor_snapshot_sha256
+                            == published.snapshot.factor_snapshot_sha256
+                        )
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        factor_snapshots.delete().where(
+                            factor_snapshots.c.factor_snapshot_sha256
+                            == published.snapshot.factor_snapshot_sha256
+                        )
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        insert(factor_snapshots).values(
+                            factor_snapshot_sha256="9" * 64,
+                            factor_set_id="bad-run-binding",
+                            factor_set_version="v1",
+                            factor_contract_version="p4-raw-factor-v1",
+                            research_run_id=uuid4(),
+                            input_pin_sha256=run_pin.input_pin_sha256,
+                            dataset_id=pin.dataset.dataset_id,
+                            dataset_version=pin.dataset.dataset_version,
+                            manifest_sha256=pin.manifest_sha256,
+                            universe_id=run_pin.universe.universe_id,
+                            universe_version=run_pin.universe.universe_version,
+                            as_of_date=run_pin.universe.as_of_date,
+                            universe_sha256=run_pin.universe.universe_sha256,
+                            factor_set_sha256="8" * 64,
+                            canonical_factor_set=b"{}",
+                            observation_count=0,
+                            publication_state="DRAFT",
+                            created_at=TRUSTED_NOW,
+                            published_at=None,
+                        )
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        insert(factor_snapshots).values(
+                            factor_snapshot_sha256="7" * 64,
+                            factor_set_id="bad-universe-binding",
+                            factor_set_version="v1",
+                            factor_contract_version="p4-raw-factor-v1",
+                            research_run_id=run_pin.research_run_id,
+                            input_pin_sha256=run_pin.input_pin_sha256,
+                            dataset_id=pin.dataset.dataset_id,
+                            dataset_version=pin.dataset.dataset_version,
+                            manifest_sha256=pin.manifest_sha256,
+                            universe_id=run_pin.universe.universe_id,
+                            universe_version=run_pin.universe.universe_version,
+                            as_of_date=run_pin.universe.as_of_date,
+                            universe_sha256="6" * 64,
+                            factor_set_sha256="5" * 64,
+                            canonical_factor_set=b"{}",
+                            observation_count=0,
+                            publication_state="DRAFT",
+                            created_at=TRUSTED_NOW,
+                            published_at=None,
+                        )
+                    )
+
+            connection.execute(
+                update(data_source_policy_versions)
+                .where(
+                    data_source_policy_versions.c.source_key == KRX_SOURCE_KEY,
+                    data_source_policy_versions.c.policy_version == policy_version,
+                )
+                .values(license_status="REVOKED")
+            )
+        with pytest.raises(DatasetPublicationRightsError):
+            build_factor_snapshot(
+                engine=engine,
+                store=store,
+                research_run_id=run_pin.research_run_id,
+            )
     finally:
         engine.dispose()

@@ -11,19 +11,22 @@ Phase 1 Foundation and P2-00 through P2-10 bounded implementation packages are a
 
 Phase 3 point-in-time Universe was accepted with PR #40 on `e77e135df096c5c833b284474bcc0f3d78a69b06`. Foundation CI Run #105 passed: 508 tests, including disposable PostgreSQL Universe integration; migration 0005, Alembic check, wheel/sdist build, installed-wheel smoke, and dependency audit passed. This accepts only bounded exact-pin Universe and ResearchRun input-pin behavior. `P2_RESEARCH_DATASET_READY=YES` is limited to the `BOUNDED_RESEARCH` fixture with restrictions and known gaps; it is not backtest-grade. PIT/provider ingestion and Market Data, PAPER and LIVE gates remain closed. See [Phase 3 Universe](docs/phase3/UNIVERSE.md).
 
+Phase 4 Factors now has a local bounded implementation candidate on `feat/phase4-factors`. It publishes only exact-pin raw integer market-observation factors. Local PostgreSQL integration is pending because `TEST_DATABASE_URL` is not configured; Foundation CI and Phase 4 acceptance remain pending. See [Phase 4 Factors](docs/phase4/FACTORS.md).
+
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
 ## Project Progress
 
 ### Current Position
 
-- Current Phase: Phase 3 — Universe (accepted)
+- Current Phase: Phase 4 — Factors (local implementation candidate; CI pending)
 - Current accepted packages: P2-00 through P2-10; Phase 3 Universe
 - P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
 - P2-10: `PASS` (bounded exact-pin research fixture acceptance)
 - Phase 2 bounded implementation: `COMPLETE`
 - Phase 3 Universe: `PASS`
-- Next work: `PHASE_4_FACTORS_BOUNDED_IMPLEMENTATION`
+- Phase 4 Factors: `PASS / IN_PROGRESS_PENDING_CI`
+- Next work: `PHASE_4_FOUNDATION_CI_AND_ACCEPTANCE`
 
 PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
 
@@ -35,7 +38,7 @@ PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned f
 | Phase 1 | Project Foundation | ✅ ACCEPTED |
 | Phase 2 | Market Data | ✅ BOUNDED IMPLEMENTATION COMPLETE / DATA GATES CLOSED |
 | Phase 3 | Universe | ✅ PASS — BOUNDED POINT-IN-TIME UNIVERSE |
-| Phase 4 | Factors | ⬜ NOT_STARTED |
+| Phase 4 | Factors | 🟨 IN_PROGRESS — LOCAL CANDIDATE / PENDING CI |
 | Phase 5 | Ranking | ⬜ NOT_STARTED |
 | Phase 6 | Backtesting | ⬜ NOT_STARTED |
 | Phase 7 | Sector / Regime | ⬜ NOT_STARTED |
@@ -87,7 +90,7 @@ PHASE_2_IMPLEMENTATION_COMPLETE=YES
 P2_BOUNDED_INGEST_READY=NO
 P2_PIT_DATASET_READY=NO
 P2_RESEARCH_DATASET_READY=YES
-P2_RESEARCH_DATASET_SCOPE=BOUNDED_RESEARCH_FIXTURE_WITH_RESTRICTIONS_AND_KNOWN_GAPS
+RESEARCH_DATASET_SCOPE=EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH
 BACKTEST_GRADE=NO
 FINANCIAL_PIT_GATE=CONDITIONAL_PASS
 WITHDRAWAL_CHAIN=NOT_PROVEN
@@ -100,7 +103,9 @@ PHASE_3_UNIVERSE_STATUS=PASS
 PHASE_3_STATUS=PASS
 PHASE_3_IMPLEMENTATION_COMPLETE=YES
 RESEARCH_RUN_PINNING=PASS
-NEXT_WORK=PHASE_4_FACTORS_BOUNDED_IMPLEMENTATION
+PHASE_4_FACTORS_IMPLEMENTATION=PASS
+PHASE_4_STATUS=IN_PROGRESS_PENDING_CI
+NEXT_WORK=PHASE_4_FOUNDATION_CI_AND_ACCEPTANCE
 NEXT_ENVIRONMENT=WORK
 ```
 
@@ -110,8 +115,10 @@ NEXT_ENVIRONMENT=WORK
 - [Phase 2 Bounded Implementation Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md)
 - [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md)
 - [Phase 3 Universe](docs/phase3/UNIVERSE.md)
+- [Phase 4 Factors](docs/phase4/FACTORS.md)
 
 README_PROGRESS_BOARD_POLICY=ACCEPTED_STATE_ONLY
+PHASE_4_CANDIDATE_DISPLAY=LOCAL_BRANCH_PENDING_CI
 
 The board reflects accepted Source-of-Truth state, not an unmerged feature branch. A merged implementation PR does not promote a package to accepted when a separate closeout is required. Status-changing acceptance closeouts update this board; ordinary bugfix or review-fix commits that do not change project state need not. Detailed evidence remains in Phase docs.
 
