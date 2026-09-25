@@ -1152,9 +1152,246 @@ Index(
     ranking_entries.c.rank,
 )
 
+backtest_runs = Table(
+    "backtest_runs",
+    market_data_metadata,
+    Column("backtest_result_sha256", Text, nullable=False),
+    Column("backtest_id", Text, nullable=False),
+    Column("backtest_version", Text, nullable=False),
+    Column("definition_sha256", Text, nullable=False),
+    Column("canonical_definition", LargeBinary, nullable=False),
+    Column("ranking_sequence_sha256", Text, nullable=False),
+    Column("canonical_ranking_sequence", LargeBinary, nullable=False),
+    Column("result_grade", Text, nullable=False),
+    Column("step_count", BigInteger, nullable=False),
+    Column("canonical_result", LargeBinary, nullable=False),
+    Column("overall_metrics_sha256", Text, nullable=False),
+    Column("is_metrics_sha256", Text, nullable=False),
+    Column("oos_metrics_sha256", Text, nullable=False),
+    Column("publication_state", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("published_at", DateTime(timezone=True), nullable=True),
+    PrimaryKeyConstraint("backtest_result_sha256", name="pk_backtest_runs"),
+    UniqueConstraint("backtest_id", "backtest_version", name="uq_backtest_runs_logical_identity"),
+    CheckConstraint(
+        "backtest_result_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND definition_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND ranking_sequence_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND overall_metrics_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND is_metrics_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND oos_metrics_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_backtest_runs_hashes",
+    ),
+    CheckConstraint(
+        "btrim(backtest_id) <> '' AND btrim(backtest_version) <> ''",
+        name="ck_backtest_runs_identity",
+    ),
+    CheckConstraint(
+        "result_grade = 'BOUNDED_SYNTHETIC_BACKTEST'",
+        name="ck_backtest_runs_restricted_grade",
+    ),
+    CheckConstraint("step_count >= 2", name="ck_backtest_runs_step_count"),
+    CheckConstraint(
+        "octet_length(canonical_definition) > 0 "
+        "AND octet_length(canonical_ranking_sequence) > 0 "
+        "AND octet_length(canonical_result) > 0",
+        name="ck_backtest_runs_canonical_bytes",
+    ),
+    CheckConstraint(
+        "(publication_state = 'DRAFT' AND published_at IS NULL) OR "
+        "(publication_state = 'PUBLISHED' AND published_at IS NOT NULL)",
+        name="ck_backtest_runs_publication_state",
+    ),
+)
+
+backtest_steps = Table(
+    "backtest_steps",
+    market_data_metadata,
+    Column("backtest_result_sha256", Text, nullable=False),
+    Column("step_index", BigInteger, nullable=False),
+    Column("signal_ranking_snapshot_sha256", Text, nullable=False),
+    Column("signal_date", Date, nullable=False),
+    Column("execution_ranking_snapshot_sha256", Text, nullable=False),
+    Column("execution_date", Date, nullable=False),
+    Column("split", Text, nullable=False),
+    Column("execution_research_run_id", Uuid, nullable=False),
+    Column("execution_input_pin_sha256", Text, nullable=False),
+    Column("execution_dataset_id", Text, nullable=False),
+    Column("execution_dataset_version", Text, nullable=False),
+    Column("execution_manifest_sha256", Text, nullable=False),
+    Column("execution_materialization_sha256", Text, nullable=False),
+    Column("selected_count", BigInteger, nullable=False),
+    Column("fill_count", BigInteger, nullable=False),
+    Column("gross_numerator", Text, nullable=False),
+    Column("gross_denominator", Text, nullable=False),
+    Column("cost_numerator", Text, nullable=False),
+    Column("cost_denominator", Text, nullable=False),
+    Column("net_numerator", Text, nullable=False),
+    Column("net_denominator", Text, nullable=False),
+    Column("equity_before_numerator", Text, nullable=False),
+    Column("equity_before_denominator", Text, nullable=False),
+    Column("equity_after_numerator", Text, nullable=False),
+    Column("equity_after_denominator", Text, nullable=False),
+    Column("cumulative_numerator", Text, nullable=False),
+    Column("cumulative_denominator", Text, nullable=False),
+    Column("peak_numerator", Text, nullable=False),
+    Column("peak_denominator", Text, nullable=False),
+    Column("drawdown_numerator", Text, nullable=False),
+    Column("drawdown_denominator", Text, nullable=False),
+    Column("step_sha256", Text, nullable=False),
+    Column("canonical_step", LargeBinary, nullable=False),
+    PrimaryKeyConstraint("backtest_result_sha256", "step_index", name="pk_backtest_steps"),
+    ForeignKeyConstraint(
+        ["backtest_result_sha256"],
+        ["market_data.backtest_runs.backtest_result_sha256"],
+        name="fk_backtest_steps_run",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["signal_ranking_snapshot_sha256"],
+        ["market_data.ranking_snapshots.ranking_snapshot_sha256"],
+        name="fk_backtest_steps_signal_ranking",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["execution_ranking_snapshot_sha256"],
+        ["market_data.ranking_snapshots.ranking_snapshot_sha256"],
+        name="fk_backtest_steps_execution_ranking",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "step_index > 0 AND signal_date < execution_date", name="ck_backtest_steps_order"
+    ),
+    CheckConstraint(
+        "split IN ('IN_SAMPLE', 'OUT_OF_SAMPLE')",
+        name="ck_backtest_steps_split",
+    ),
+    CheckConstraint(
+        "btrim(execution_dataset_id) <> '' AND btrim(execution_dataset_version) <> ''",
+        name="ck_backtest_steps_dataset_identity",
+    ),
+    CheckConstraint(
+        "execution_input_pin_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND execution_manifest_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND execution_materialization_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND step_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_backtest_steps_hashes",
+    ),
+    CheckConstraint(
+        "selected_count > 0 AND fill_count = selected_count",
+        name="ck_backtest_steps_fill_counts",
+    ),
+    CheckConstraint(
+        "gross_denominator ~ '^[1-9][0-9]*$' "
+        "AND cost_denominator ~ '^[1-9][0-9]*$' "
+        "AND net_denominator ~ '^[1-9][0-9]*$' "
+        "AND equity_before_denominator ~ '^[1-9][0-9]*$' "
+        "AND equity_after_denominator ~ '^[1-9][0-9]*$' "
+        "AND cumulative_denominator ~ '^[1-9][0-9]*$' "
+        "AND peak_denominator ~ '^[1-9][0-9]*$' "
+        "AND drawdown_denominator ~ '^[1-9][0-9]*$'",
+        name="ck_backtest_steps_rational_denominators",
+    ),
+    CheckConstraint(
+        "octet_length(canonical_step) > 0",
+        name="ck_backtest_steps_canonical",
+    ),
+)
+
+backtest_fills = Table(
+    "backtest_fills",
+    market_data_metadata,
+    Column("backtest_result_sha256", Text, nullable=False),
+    Column("step_index", BigInteger, nullable=False),
+    Column("signal_ranking_snapshot_sha256", Text, nullable=False),
+    Column("market", Text, nullable=False),
+    Column("short_code", Text, nullable=False),
+    Column("signal_rank", BigInteger, nullable=False),
+    Column("target_weight_numerator", Text, nullable=False),
+    Column("target_weight_denominator", Text, nullable=False),
+    Column("entry_open", Text, nullable=False),
+    Column("exit_close", Text, nullable=False),
+    Column("entry_cost_bps", Text, nullable=False),
+    Column("exit_cost_bps", Text, nullable=False),
+    Column("price_evidence_sha256", Text, nullable=False),
+    Column("gross_numerator", Text, nullable=False),
+    Column("gross_denominator", Text, nullable=False),
+    Column("cost_numerator", Text, nullable=False),
+    Column("cost_denominator", Text, nullable=False),
+    Column("net_numerator", Text, nullable=False),
+    Column("net_denominator", Text, nullable=False),
+    Column("fill_sha256", Text, nullable=False),
+    Column("canonical_fill", LargeBinary, nullable=False),
+    PrimaryKeyConstraint(
+        "backtest_result_sha256",
+        "step_index",
+        "market",
+        "short_code",
+        name="pk_backtest_fills",
+    ),
+    ForeignKeyConstraint(
+        ["backtest_result_sha256", "step_index"],
+        [
+            "market_data.backtest_steps.backtest_result_sha256",
+            "market_data.backtest_steps.step_index",
+        ],
+        name="fk_backtest_fills_step",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["signal_ranking_snapshot_sha256", "market", "short_code"],
+        [
+            "market_data.ranking_entries.ranking_snapshot_sha256",
+            "market_data.ranking_entries.market",
+            "market_data.ranking_entries.short_code",
+        ],
+        name="fk_backtest_fills_signal_ranking_entry",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "btrim(market) <> '' AND btrim(short_code) <> '' AND signal_rank > 0",
+        name="ck_backtest_fills_security_identity",
+    ),
+    CheckConstraint(
+        "target_weight_numerator ~ '^[1-9][0-9]*$' "
+        "AND target_weight_denominator ~ '^[1-9][0-9]*$' "
+        "AND entry_open ~ '^[1-9][0-9]*$' AND exit_close ~ '^[1-9][0-9]*$'",
+        name="ck_backtest_fills_positive_exact_values",
+    ),
+    CheckConstraint(
+        "entry_cost_bps ~ '^(0|[1-9][0-9]*)$' AND exit_cost_bps ~ '^(0|[1-9][0-9]*)$'",
+        name="ck_backtest_fills_costs",
+    ),
+    CheckConstraint(
+        "price_evidence_sha256 ~ '^[0-9a-f]{64}$' AND fill_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_backtest_fills_hashes",
+    ),
+    CheckConstraint(
+        "gross_denominator ~ '^[1-9][0-9]*$' "
+        "AND cost_denominator ~ '^[1-9][0-9]*$' "
+        "AND net_denominator ~ '^[1-9][0-9]*$'",
+        name="ck_backtest_fills_rational_denominators",
+    ),
+    CheckConstraint("octet_length(canonical_fill) > 0", name="ck_backtest_fills_canonical"),
+)
+Index(
+    "ix_backtest_steps_execution_date",
+    backtest_steps.c.execution_date,
+    backtest_steps.c.split,
+)
+Index(
+    "ix_backtest_fills_signal_security",
+    backtest_fills.c.signal_ranking_snapshot_sha256,
+    backtest_fills.c.market,
+    backtest_fills.c.short_code,
+)
+
 __all__ = [
     "MARKET_DATA_SCHEMA",
     "artifact_captures",
+    "backtest_fills",
+    "backtest_runs",
+    "backtest_steps",
     "data_source_policy_versions",
     "dataset_version_captures",
     "dataset_version_findings",

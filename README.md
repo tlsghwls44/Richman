@@ -17,13 +17,15 @@ PR #41's initial acceptance review identified a FactorSet validation bypass caus
 
 Phase 5 Ranking is accepted for exact persisted FactorSnapshot inputs: exact percentile midranks, equal integer v1 weights, contribution explanations, competition ranks, and immutable PostgreSQL publication. Foundation CI Run #117 passed 535 tests with no skips, including Ranking integration and migration 0007. This is bounded research ranking only; it makes no empirical alpha or backtest-grade claim. See [Phase 5 Ranking](docs/phase5/RANKING.md).
 
+Phase 6 bounded backtesting was accepted through PR #43 after Foundation CI Run #123 passed on implementation head `e03194dc08360896536beaf582c90ccc0a1ea098`: 560 tests passed with 3 warnings, including disposable PostgreSQL integration, migration 0008, and Alembic check. The Run #122 blockers (ORM/migration index parity, stale migration-head assertion, and sequence-type mismatch in a date assertion) were resolved without changing backtest semantics or migration 0008. The simulator uses exact persisted Ranking references, next pinned-date OPEN-to-CLOSE fills, and exact rational costs/returns. Results remain `BOUNDED_SYNTHETIC_BACKTEST`; `BACKTEST_GRADE_READY=NO`. PIT, adjusted-price, corporate-action, and full-session-calendar evidence are absent. See [Phase 6 Backtesting](docs/phase6/BACKTESTING.md).
+
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
 ## Project Progress
 
 ### Current Position
 
-- Current Phase: Phase 5 — Ranking (accepted bounded ranking layer)
+- Current Phase: Phase 6 — Backtesting (accepted bounded synthetic simulator)
 - Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking
 - P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
 - P2-10: `PASS` (bounded exact-pin research fixture acceptance)
@@ -31,7 +33,8 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 - Phase 3 Universe: `PASS`
 - Phase 4 Factors: `PASS` — exact-pinned raw-factor snapshots
 - Phase 5 Ranking: `PASS` — exact-pinned deterministic raw-factor ranking
-- Next work: `PHASE_6_BACKTESTING_BOUNDED_IMPLEMENTATION`
+- Phase 6 Backtesting: `PASS` — `BOUNDED_SYNTHETIC_BACKTEST` only; backtest-grade readiness remains `NO`
+- Next work: `PHASE_7_SECTOR_REGIME_BOUNDED_IMPLEMENTATION`
 
 PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
 
@@ -45,7 +48,7 @@ PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned f
 | Phase 3 | Universe | ✅ PASS — BOUNDED POINT-IN-TIME UNIVERSE |
 | Phase 4 | Factors | ✅ PASS — BOUNDED RAW FACTOR SNAPSHOTS |
 | Phase 5 | Ranking | ✅ PASS — DETERMINISTIC EXACT-PINNED RANKING |
-| Phase 6 | Backtesting | ⬜ NOT_STARTED |
+| Phase 6 | Backtesting | ✅ PASS — BOUNDED SYNTHETIC SIMULATOR |
 | Phase 7 | Sector / Regime | ⬜ NOT_STARTED |
 | Phase 8 | Portfolio | ⬜ NOT_STARTED |
 | Phase 9 | Trading Core | ⬜ NOT_STARTED |
@@ -121,7 +124,14 @@ PHASE_5_RANKING_STATUS=PASS
 PHASE_5_STATUS=PASS
 PHASE_5_IMPLEMENTATION_COMPLETE=YES
 PHASE_5_FOUNDATION_CI=PASS_RUN_117
-NEXT_WORK=PHASE_6_BACKTESTING_BOUNDED_IMPLEMENTATION
+PHASE_6_BACKTESTING_IMPLEMENTATION=PASS
+PHASE_6_BACKTESTING_ACCEPTANCE=PASS
+PHASE_6_BACKTESTING_STATUS=PASS
+PHASE_6_IMPLEMENTATION_COMPLETE=YES
+PHASE_6_FOUNDATION_CI=PASS_RUN_123
+BACKTEST_RESULT_GRADE=BOUNDED_SYNTHETIC_BACKTEST
+BACKTEST_GRADE_READY=NO
+NEXT_WORK=PHASE_7_SECTOR_REGIME_BOUNDED_IMPLEMENTATION
 NEXT_ENVIRONMENT=WORK
 ```
 
@@ -266,6 +276,8 @@ Vercel Preview 프로젝트 연결과 Supabase 비운영 연결은 [외부 설�
 
 ## Next Work
 
-PR #42 accepts Phase 5 Ranking at CI head `3d741086b000028de8e0d0f916933f1889ba212e`. Foundation CI Run #117 passed on Python 3.12: 535 tests passed with no skips, including disposable PostgreSQL Ranking integration; migration 0007, Alembic check, wheel/sdist build and installed-wheel smoke, dependency audits, Ruff, mypy, repository guard, and Frontend foundation passed. Phase 5 accepts exact FactorSnapshot authority, midrank normalization, exact rational contributions, competition ties, and immutable persistence. `P2_RESEARCH_DATASET_READY=YES` remains limited to `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`; `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO`. Next: `PHASE_6_BACKTESTING_BOUNDED_IMPLEMENTATION`.
+PR #42 accepts Phase 5 Ranking at CI head `3d741086b000028de8e0d0f916933f1889ba212e`. Foundation CI Run #117 passed on Python 3.12: 535 tests passed with no skips, including disposable PostgreSQL Ranking integration; migration 0007, Alembic check, wheel/sdist build and installed-wheel smoke, dependency audits, Ruff, mypy, repository guard, and Frontend foundation passed. Phase 5 accepts exact FactorSnapshot authority, midrank normalization, exact rational contributions, competition ties, and immutable persistence. `P2_RESEARCH_DATASET_READY=YES` remains limited to `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`; `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO`.
+
+PR #43 accepts Phase 6 bounded backtesting. Foundation CI Run #123 passed on Python 3.12 with 560 tests and 3 warnings, including disposable PostgreSQL Backtest integration, migration 0008, Alembic check, build/wheel smoke, dependency audit, and both Foundation jobs. The prior Run #122 integration/schema assertion failures were fixed; migration 0008 and backtest business semantics are unchanged. The simulator uses persisted Ranking sequences, exact ResearchRun replay, `NEXT_PINNED_DATE_OPEN_CLOSE_V1`, exact rational costs and returns, and an explicit IS/OOS boundary. `BACKTEST_RESULT_GRADE=BOUNDED_SYNTHETIC_BACKTEST`; `BACKTEST_GRADE_READY=NO`. `P2_RESEARCH_DATASET_READY=YES` remains limited to `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`; `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO`. Adjusted-price authority, corporate-action authority, and full session-calendar evidence remain unavailable. Next: `PHASE_7_SECTOR_REGIME_BOUNDED_IMPLEMENTATION`.
 
 [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md) · [ADR Index](docs/decisions/README.md)

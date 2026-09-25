@@ -14,6 +14,9 @@ from core.market_data.persistence import MARKET_DATA_SCHEMA
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_MARKET_DATA_TABLES = {
     "artifact_captures",
+    "backtest_fills",
+    "backtest_runs",
+    "backtest_steps",
     "data_source_policy_versions",
     "dataset_version_captures",
     "dataset_version_findings",
@@ -56,7 +59,7 @@ def test_postgres_connection_session_and_migration(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0007_phase5_ranking"
+                == "0008_phase6_backtesting"
             )
             inspector = inspect(connection)
             assert "alembic_version" in inspector.get_table_names(schema="public")

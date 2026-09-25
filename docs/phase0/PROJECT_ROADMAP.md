@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 raw Factors accepted / Phase 5 Ranking accepted. Research-fixture readiness remains bounded, PIT/provider/trading gates remain closed
+As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 raw Factors accepted / Phase 5 Ranking accepted / Phase 6 bounded synthetic simulator accepted. Research-fixture readiness remains bounded; PIT/provider/trading gates remain closed
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -483,3 +483,62 @@ NEXT_ENVIRONMENT=WORK
 The accepted v1 set contains exactly `SIZE_MARKET_CAP_RAW`, `LIQUIDITY_TRADING_VALUE_RAW`, and `ACTIVITY_VOLUME_RAW`; each INCLUDED Universe security receives exactly these three observations. The public builder reconstructs a fresh `FactorSetDefinition` from Python data and runs Pydantic validation before opening the database transaction. The revalidated value is used for lock identity, factor derivation, and persistence. Regression tests reject incomplete copies, duplicate copies, and nested-invalid `FactorDefinition` copies before database access; the PostgreSQL integration test confirms the valid v1 set still publishes and retries deterministically.
 
 Run #112 used the disposable PostgreSQL 17 service and Python 3.12.14. The full suite passed 522 tests with no skips; Factor publication integration, migration 0006, Alembic check, wheel/sdist build and installed-wheel smoke, dependency audits, repository guard, and both Foundation jobs passed. No Factor semantics changed in the rework. The initial FactorSet finding is closed; Phase 4 accepts only the exact-pinned raw-factor layer. No real provider payload or shared Supabase resource was used. Research readiness remains limited to the accepted exact-pinned synthetic/evidence fixture and does not mean backtest-grade. PIT/provider ingestion and Market Data, PAPER, and LIVE gates remain closed.
+
+## Phase 6 Backtesting acceptance — 2026-09-25
+
+```text
+PHASE_6_BACKTESTING_IMPLEMENTATION=PASS
+PHASE_6_BACKTESTING_ACCEPTANCE=PASS
+PHASE_6_BACKTESTING_STATUS=PASS
+PHASE_6_IMPLEMENTATION_COMPLETE=YES
+PR #43=ACCEPTED_PENDING_MERGE
+BASELINE_MAIN_SHA=4197a4b7e341fe6cba648962b3c27954c1b7e0a0
+IMPLEMENTATION_HEAD=e03194dc08360896536beaf582c90ccc0a1ea098
+REWORK_BLOCKERS=RESOLVED
+RUN_122=FAIL_RESOLVED
+FOUNDATION_CI=PASS_RUN_123
+CI_HEAD=e03194dc08360896536beaf582c90ccc0a1ea098
+BACKEND_FOUNDATION=PASS
+FRONTEND_FOUNDATION=PASS
+PYTHON=3.12
+PYTEST=PASS_560_TESTS_3_WARNINGS
+POSTGRES_BACKTEST_INTEGRATION=PASS
+MIGRATION_0008=PASS_UNCHANGED
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+WHEEL_SDIST_BUILD=PASS
+BUILT_WHEEL_SMOKE=PASS
+DEPENDENCY_AUDIT=PASS
+METADATA_INDEX_PARITY=PASS
+MIGRATION_HEAD_EXPECTATION=PASS
+EXECUTION_DATE_ASSERTION=PASS
+IDEMPOTENCY=PASS
+CONFLICT_REJECTION=PASS
+INCOMPLETE_PUBLICATION_GUARD=PASS
+IMMUTABILITY=PASS
+ATOMICITY=PASS
+RIGHTS_RECHECK=PASS
+BACKTEST_RESULT_GRADE=BOUNDED_SYNTHETIC_BACKTEST
+BACKTEST_GRADE_READY=NO
+ADJUSTED_PRICE_AUTHORITY=NO
+CORPORATE_ACTION_AUTHORITY=NO
+FULL_SESSION_CALENDAR=NO
+P2_RESEARCH_DATASET_READY=YES
+RESEARCH_DATASET_SCOPE=EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=PHASE_7_SECTOR_REGIME_BOUNDED_IMPLEMENTATION
+NEXT_ENVIRONMENT=WORK
+```
+
+Run #122 identified three CI defects: SQLAlchemy metadata did not declare two indexes already present in migration 0008; a migration-head test still expected 0007; and an integration assertion compared a tuple with a list. Rework commit `e03194dc08360896536beaf582c90ccc0a1ea098` closed all three. It added the two metadata indexes and corrected the stale test expectations and date assertion; migration 0008 and Backtest business semantics did not change.
+
+Foundation CI Run #123 used Python 3.12 and disposable PostgreSQL. Backend and Frontend foundation jobs passed. The full suite passed 560 tests with 3 warnings and no skips; the Backtest PostgreSQL integration ran through exact retry, semantic conflict rejection, run/step/fill immutability, incomplete-publication rejection, rollback without partial rows, and rights-revocation replay rejection. Migration 0008 upgraded successfully, Alembic reported no new upgrade operations, and package build, installed-wheel smoke, and dependency audit passed.
+
+Phase 6 v1 accepts only an ordered sequence of exact persisted Ranking snapshot references. Each Ranking is reconstructed from its ResearchRun pin, exact dataset/Universe/Factor chain, and current-rights replay. A signal at date `T` selects `rank <= top_k` with every cutoff tie retained and exact equal fractional weights. Execution uses the next supplied Ranking's dataset at its exact `T2` date with `T2` Daily OPEN and CLOSE; `T2` is only the next pinned date, not a verified next market session, and its score never affects selection at `T`.
+
+The versioned fill and cost assumptions use exact rational arithmetic. Definitions pin `NEXT_PINNED_DATE_OPEN_CLOSE_V1`, synthetic `FIXED_ENTRY_EXIT_BPS_V1` integer entry/exit costs, and an explicit OOS signal-date boundary. IS/OOS outputs retain exact gross/net returns, costs, equity, and drawdown. Migration `0008_phase6_backtesting` stores canonical runs, ordered steps, and fills with Ranking foreign keys, exact retry/conflict behavior, atomic publication, and database immutability/completeness guards.
+
+This accepts simulator correctness and bounded PIT mechanics on synthetic/evidence fixtures only. It does not establish a complete PIT dataset, adjusted-price or corporate-action authority, or a full historical session calendar. There is no alpha or performance claim, no actual fee/tax claim, and no `BACKTEST_GRADE`. Sharpe, CAGR, optimizer, realistic order execution, PAPER, and LIVE remain outside this phase. The next bounded work is `PHASE_7_SECTOR_REGIME_BOUNDED_IMPLEMENTATION`.

@@ -216,6 +216,7 @@ def test_installed_wheel_contains_market_data_package() -> None:
     paths = {str(path) for path in installed_files}
     assert {
         "core/market_data/__init__.py",
+        "core/market_data/backtesting.py",
         "core/market_data/canonical.py",
         "core/market_data/contracts.py",
     } <= paths
