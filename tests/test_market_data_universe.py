@@ -747,7 +747,11 @@ def test_factor_publication_is_exact_idempotent_immutable_and_atomic(
     store = TemporaryLocalArtifactStore(tmp_path / "artifacts")
     try:
         pin, policy_version = _persisted_dataset(engine, store)
-        definition = _definition(pin=pin, allowed_security_type_labels=("COMMON",))
+        definition = _definition(
+            pin=pin,
+            universe_id=f"factor-publication-{uuid4().hex}",
+            allowed_security_type_labels=("COMMON",),
+        )
         universe_publication = build_research_universe(
             engine=engine,
             store=store,
