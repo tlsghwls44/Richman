@@ -8,7 +8,9 @@ from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import create_engine, event
 
+from core.market_data.artifact_store import TemporaryLocalArtifactStore
 from core.market_data.contracts import DatasetVersionRef, PinnedDatasetRef
 from core.market_data.factors import (
     FACTOR_SET_V1,
@@ -131,6 +133,77 @@ def test_v1_factor_set_has_only_exact_raw_integer_metrics() -> None:
             FactorId(deferred)
 
 
+def _assert_factor_set_copy_rejected_before_database_access(
+    factor_set: FactorSetDefinition,
+    *,
+    tmp_path,
+    match: str,
+) -> None:
+    engine = create_engine("sqlite://")
+    statements: list[str] = []
+    event.listen(
+        engine,
+        "before_cursor_execute",
+        lambda _connection, _cursor, statement, _parameters, _context, _executemany: (
+            statements.append(statement)
+        ),
+    )
+    try:
+        with pytest.raises(ValidationError, match=match):
+            build_factor_snapshot(
+                engine=engine,
+                store=TemporaryLocalArtifactStore(tmp_path / "artifacts"),
+                research_run_id=uuid4(),
+                factor_set=factor_set,
+            )
+        assert statements == []
+    finally:
+        engine.dispose()
+
+
+def test_public_factor_builder_rejects_incomplete_model_copy_before_database_access(
+    tmp_path,
+) -> None:
+    invalid_factor_set = FACTOR_SET_V1.model_copy(update={"factors": FACTOR_SET_V1.factors[:2]})
+
+    _assert_factor_set_copy_rejected_before_database_access(
+        invalid_factor_set,
+        tmp_path=tmp_path,
+        match="exactly all three v1 factors",
+    )
+
+
+def test_public_factor_builder_rejects_duplicate_factor_copy_before_database_access(
+    tmp_path,
+) -> None:
+    invalid_factor_set = FACTOR_SET_V1.model_copy(
+        update={"factors": (FACTOR_SET_V1.factors[0], *FACTOR_SET_V1.factors[:2])}
+    )
+
+    _assert_factor_set_copy_rejected_before_database_access(
+        invalid_factor_set,
+        tmp_path=tmp_path,
+        match="duplicate factor definitions",
+    )
+
+
+def test_public_factor_builder_revalidates_nested_definition_copy_before_database_access(
+    tmp_path,
+) -> None:
+    invalid_definition = FACTOR_SET_V1.factors[0].model_copy(
+        update={"source_metric": FactorSourceMetric.MARKET_CAP, "unit": "KRW"}
+    )
+    invalid_factor_set = FACTOR_SET_V1.model_copy(
+        update={"factors": (invalid_definition, *FACTOR_SET_V1.factors[1:])}
+    )
+
+    _assert_factor_set_copy_rejected_before_database_access(
+        invalid_factor_set,
+        tmp_path=tmp_path,
+        match="factor source metric and unit must match",
+    )
+
+
 def test_included_members_receive_exact_values_and_excluded_members_receive_none() -> None:
     input_pin, universe = _authority()
     snapshot = _derive_factor_snapshot(
@@ -174,6 +247,28 @@ def test_factor_observation_and_snapshot_hashes_are_deterministic_and_order_inva
     assert first.factor_snapshot_sha256 == second.factor_snapshot_sha256
     assert tuple(item.observation_sha256 for item in first.observations) == tuple(
         item.observation_sha256 for item in second.observations
+    )
+
+
+def test_fresh_equivalent_factor_set_preserves_snapshot_identity() -> None:
+    input_pin, universe = _authority()
+    equivalent_factor_set = FactorSetDefinition(**FACTOR_SET_V1.model_dump(mode="python"))
+
+    original = _derive_factor_snapshot(
+        input_pin=input_pin,
+        universe=universe,
+        factor_set=FACTOR_SET_V1,
+    )
+    equivalent = _derive_factor_snapshot(
+        input_pin=input_pin,
+        universe=universe,
+        factor_set=equivalent_factor_set,
+    )
+
+    assert equivalent_factor_set == FACTOR_SET_V1
+    assert equivalent.factor_snapshot_sha256 == original.factor_snapshot_sha256
+    assert tuple(item.observation_sha256 for item in equivalent.observations) == tuple(
+        item.observation_sha256 for item in original.observations
     )
 
 

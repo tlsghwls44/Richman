@@ -698,6 +698,7 @@ def build_factor_snapshot(
         raise TypeError("research_run_id must be a persisted ResearchRun UUID")
     if not isinstance(factor_set, FactorSetDefinition):
         raise TypeError("factor_set must be a versioned FactorSetDefinition")
+    factor_set = FactorSetDefinition.model_validate(factor_set.model_dump(mode="python"))
 
     with engine.begin() as connection:
         input_pin = _read_research_run_pin(connection, research_run_id=research_run_id)

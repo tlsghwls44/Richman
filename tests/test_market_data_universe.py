@@ -14,6 +14,7 @@ from uuid import uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
+from pydantic import ValidationError
 from sqlalchemy import Engine, func, insert, select, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
@@ -772,6 +773,38 @@ def test_factor_publication_is_exact_idempotent_immutable_and_atomic(
         )
         assert not pin_research_run(engine=engine, store=store, input_pin=run_pin).reused
 
+        incomplete_factor_set = FACTOR_SET_V1.model_copy(
+            update={"factors": FACTOR_SET_V1.factors[:2]}
+        )
+        with pytest.raises(ValidationError, match="exactly all three v1 factors"):
+            build_factor_snapshot(
+                engine=engine,
+                store=store,
+                research_run_id=run_pin.research_run_id,
+                factor_set=incomplete_factor_set,
+            )
+        with engine.begin() as connection:
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(factor_snapshots)
+                    .where(
+                        factor_snapshots.c.research_run_id == run_pin.research_run_id,
+                        factor_snapshots.c.factor_set_id == FACTOR_SET_V1.factor_set_id,
+                        factor_snapshots.c.factor_set_version == FACTOR_SET_V1.factor_set_version,
+                    )
+                ).scalar_one()
+                == 0
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(factor_observations)
+                    .where(factor_observations.c.research_run_id == run_pin.research_run_id)
+                ).scalar_one()
+                == 0
+            )
+
         with pytest.raises(FactorIntegrityError, match="input pin was not found"):
             build_factor_snapshot(
                 engine=engine,
@@ -817,6 +850,18 @@ def test_factor_publication_is_exact_idempotent_immutable_and_atomic(
         )
         assert retried.reused
         assert retried.snapshot.factor_snapshot_sha256 == published.snapshot.factor_snapshot_sha256
+        equivalent_factor_set = FactorSetDefinition(**FACTOR_SET_V1.model_dump(mode="python"))
+        equivalent_retry = build_factor_snapshot(
+            engine=engine,
+            store=store,
+            research_run_id=run_pin.research_run_id,
+            factor_set=equivalent_factor_set,
+        )
+        assert equivalent_retry.reused
+        assert (
+            equivalent_retry.snapshot.factor_snapshot_sha256
+            == published.snapshot.factor_snapshot_sha256
+        )
 
         conflicting_set = FactorSetDefinition(
             factor_set_id=FACTOR_SET_V1.factor_set_id,
