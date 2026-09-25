@@ -677,4 +677,56 @@ P2-09A used no real provider payload and did not mutate shared Supabase. P2-09 o
 
 `README_PROGRESS_BOARD_POLICY=ACCEPTED_STATE_ONLY`. The README board reflects accepted Source-of-Truth state. A merged implementation PR alone does not promote a package to accepted when a closeout is required; status-changing acceptance closeouts update the board, while ordinary bugfix/review-fix commits that do not change project state need not. Detailed evidence stays in Phase docs. The board links the Phase 0 roadmap and Phase 2 plan and acceptance records.
 
-The current next work is `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT` in the `WORK` environment. P2-09A is accepted; P2-09 remains `IN_PROGRESS`, P2-09B is `NOT_STARTED`, and no P2-09B implementation approval is implied.
+At the P2-09A closeout, `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT` was next in the `WORK` environment. The implementation candidate and current next step are recorded below.
+
+## P2-09B / P2-10 implementation candidate — 2026-09-25
+
+Branch: `feat/p2-09b-p2-10-phase2-completion`
+
+Source baseline: `main@fe131421959667704208abd2730abffceb238eb0`
+
+Foundation CI and acceptance closeout: pending.
+
+```text
+P2_09B_IMPLEMENTATION=PASS_LOCAL_CANDIDATE
+P2_09B_STATUS=IN_PROGRESS_PENDING_FOUNDATION_CI_AND_ACCEPTANCE
+P2_09_STATUS=IN_PROGRESS
+P2_09_OVERALL_COMPLETE=NO
+P2_10_IMPLEMENTATION=PASS_LOCAL_CANDIDATE
+P2_10_STATUS=IN_PROGRESS_PENDING_FOUNDATION_CI_AND_ACCEPTANCE
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+MIGRATION_CHANGED=YES
+MIGRATION=0004_p2_09_runtime
+PYTEST=PASS_383_FAIL_0
+POSTGRESQL_INTEGRATION=NOT_RUN_NO_DISPOSABLE_DATABASE
+RUFF_CHECK=PASS
+RUFF_FORMAT=PASS
+MYPY=PASS_22_SOURCE_FILES
+GIT_DIFF_CHECK=PASS
+WHEEL_BUILD=PASS
+BUILT_WHEEL_SMOKE=PASS
+FOUNDATION_CI=PENDING
+NEXT_WORK=P2_09B_P2_10_FOUNDATION_CI_AND_ACCEPTANCE
+NEXT_ENVIRONMENT=WORK
+```
+
+### P2-09B runtime implementation
+
+The runtime resolves recipe capture, run, policy and validation-finding identities through authoritative DB repositories. It rechecks rights at replay/publication time and locks participating records. Typed P2-06 KRX normalization and P2-08 Financial PIT/reconstruction paths run on the same SQLAlchemy connection and transaction as validation, count/hash derivation and publication registry writes. Callers cannot obtain publication authority by supplying their own capture/finding model, materialization, count or hash.
+
+Observation, exclusion and quarantine counts come from actual replay results. The publisher recomputes the P2-09 exact Decimal materialization SHA and compares all caller-supplied manifest bindings to replay. Duplicate replay entries, any repeated capture reference, duplicate manifest findings and duplicate logical observations are rejected. A fully calculated manifest can be built directly with `DatasetPublicationSpec`; the legacy manifest-taking function also verifies every replay-derived field.
+
+Migration `0004_p2_09_runtime` extends the existing `dataset_versions` registry with canonical replay recipe bytes/hash, materialization SHA and created/published identity fields, and adds `dataset_version_findings`. Existing P2-01 rows remain supported. Published versions, capture/finding lineage and linked capture/run/finding authority are immutable; policy records remain mutable so rights revocation continues to deny replay. Publication is written as draft, linked to its complete capture/finding lineage, then marked published within one DB transaction. Exact semantic retry reuses a published version after rechecking current rights; any conflicting retry fails closed. The migration refuses downgrade while P2-09 publication records exist.
+
+### P2-10 exact-pin fixture acceptance
+
+Research acceptance accepts an exact dataset/version plus manifest SHA pin, reloads the canonical registry manifest, replays the same typed recipe, and verifies counts and materialization identity. The result is explicitly graded `BOUNDED_RESEARCH`. All required restrictions and known gaps are carried through the manifest and acceptance result, including synthetic/evidence fixture scope, temporary raw storage, bounded session/taxonomy scope, unsupported OFS/non-KRW, unresolved withdrawal-chain evidence, unsupported Q4/discrete-cash-flow reconstruction and incomplete historical KRX calendar. Mutable aliases (`latest`, `current`, `head`, `default`) are rejected.
+
+The disposable PostgreSQL integration test was added for authoritative resolution, real replay-derived results, rights revocation, idempotency/conflicts, atomic rollback, exact pinning and DB immutability. It skipped locally because the environment had no `TEST_DATABASE_URL` or local PostgreSQL service. The full local pytest suite passed 383 tests and skipped 113 tests; the skip set includes the DB integration coverage. Ruff, formatting, mypy and git diff checks passed; the wheel was built and installed-wheel smoke tests passed. Foundation CI must provide PostgreSQL evidence before this candidate is accepted.
+
+P2-09B and P2-10 implementation do not promote `P2_BOUNDED_INGEST_READY`, PIT/research readiness, `MARKET_DATA_GATE`, `PAPER_READY` or `LIVE_READY`. No real KRX/OpenDART transport or licensed payload, shared Supabase mutation, Factor, Ranking, Strategy, backtest engine or order execution was used or added. Exact replay depends on the raw synthetic fixture bytes remaining available in the supplied temporary artifact store.

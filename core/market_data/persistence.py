@@ -292,6 +292,11 @@ dataset_versions = Table(
     Column("known_gaps", ARRAY(Text), nullable=False),
     Column("research_grade", Text, nullable=False),
     Column("publication_state", Text, nullable=False),
+    Column("materialization_sha256", Text, nullable=True),
+    Column("replay_recipe", LargeBinary, nullable=True),
+    Column("replay_recipe_sha256", Text, nullable=True),
+    Column("published_at", DateTime(timezone=True), nullable=True),
+    Column("published_by", Text, nullable=True),
     PrimaryKeyConstraint("dataset_id", "dataset_version", name="pk_dataset_versions"),
     UniqueConstraint("manifest_sha256", name="uq_dataset_versions_manifest_sha256"),
     CheckConstraint("btrim(dataset_id) <> ''", name="ck_dataset_versions_dataset_id_nonempty"),
@@ -308,8 +313,25 @@ dataset_versions = Table(
         name="ck_dataset_versions_canonical_manifest_nonempty",
     ),
     CheckConstraint(
-        "manifest_schema_version = 'p2-01-v1'",
+        "manifest_schema_version IN ('p2-01-v1', 'p2-09-v1')",
         name="ck_dataset_versions_manifest_schema_version",
+    ),
+    CheckConstraint(
+        "(manifest_schema_version = 'p2-01-v1' "
+        "AND materialization_sha256 IS NULL AND replay_recipe IS NULL "
+        "AND replay_recipe_sha256 IS NULL AND published_at IS NULL AND published_by IS NULL) "
+        "OR (manifest_schema_version = 'p2-09-v1' "
+        "AND materialization_sha256 IS NOT NULL "
+        "AND materialization_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND replay_recipe IS NOT NULL "
+        "AND octet_length(replay_recipe) > 0 "
+        "AND replay_recipe_sha256 IS NOT NULL "
+        "AND replay_recipe_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND ((publication_state = 'DRAFT' AND published_at IS NULL AND published_by IS NULL) "
+        "OR (publication_state = 'PUBLISHED' AND published_at IS NOT NULL "
+        "AND published_by IS NOT NULL "
+        "AND btrim(published_by) <> ''))) ",
+        name="ck_dataset_versions_p2_09_publication_fields",
     ),
     CheckConstraint("git_sha ~ '^[0-9a-f]{40}$'", name="ck_dataset_versions_git_sha"),
     CheckConstraint(
@@ -383,11 +405,42 @@ Index(
     dataset_version_captures.c.capture_id,
 )
 
+dataset_version_findings = Table(
+    "dataset_version_findings",
+    market_data_metadata,
+    Column("dataset_id", Text, nullable=False),
+    Column("dataset_version", Text, nullable=False),
+    Column("finding_id", Uuid(as_uuid=True), nullable=False),
+    PrimaryKeyConstraint(
+        "dataset_id",
+        "dataset_version",
+        "finding_id",
+        name="pk_dataset_version_findings",
+    ),
+    ForeignKeyConstraint(
+        ["dataset_id", "dataset_version"],
+        ["market_data.dataset_versions.dataset_id", "market_data.dataset_versions.dataset_version"],
+        name="fk_dataset_version_findings_dataset_version",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["finding_id"],
+        ["market_data.validation_findings.finding_id"],
+        name="fk_dataset_version_findings_finding",
+        ondelete="RESTRICT",
+    ),
+)
+Index(
+    "ix_dataset_version_findings_finding_id",
+    dataset_version_findings.c.finding_id,
+)
+
 __all__ = [
     "MARKET_DATA_SCHEMA",
     "artifact_captures",
     "data_source_policy_versions",
     "dataset_version_captures",
+    "dataset_version_findings",
     "dataset_versions",
     "ingestion_runs",
     "market_data_metadata",

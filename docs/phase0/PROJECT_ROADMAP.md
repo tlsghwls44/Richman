@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation in progress (P2-09A accepted; P2-09 in progress; Foundation Ready)
+As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation in progress (P2-09A accepted; P2-09B and P2-10 implementation candidate awaiting CI and acceptance; Foundation Ready)
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -219,4 +219,33 @@ NEXT_WORK=P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT
 NEXT_ENVIRONMENT=WORK
 ```
 
-P2-09A accepts the deterministic replay/publication contract layer only. It does not implement replay execution, runtime publication authority, a database publication registry, or dataset readiness. P2-09 remains in progress; P2-09B is the next read-only implementation audit. No real provider payload or shared Supabase mutation was part of this closeout.
+P2-09A accepts the deterministic replay/publication contract layer only. At that closeout, replay execution, runtime publication authority and a database publication registry were deferred. No real provider payload or shared Supabase mutation was part of that closeout.
+
+## P2-09B publication runtime and P2-10 fixture implementation candidate
+
+Implementation branch: `feat/p2-09b-p2-10-phase2-completion`
+
+Expected source baseline: `main@fe131421959667704208abd2730abffceb238eb0`
+
+Foundation CI and acceptance closeout: pending.
+
+```text
+P2_09B_IMPLEMENTATION=PASS_LOCAL_CANDIDATE
+P2_09B_STATUS=IN_PROGRESS_PENDING_FOUNDATION_CI_AND_ACCEPTANCE
+P2_09_STATUS=IN_PROGRESS
+P2_09_OVERALL_COMPLETE=NO
+P2_10_IMPLEMENTATION=PASS_LOCAL_CANDIDATE
+P2_10_STATUS=IN_PROGRESS_PENDING_FOUNDATION_CI_AND_ACCEPTANCE
+POSTGRESQL_INTEGRATION=NOT_RUN_NO_DISPOSABLE_DATABASE
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=P2_09B_P2_10_FOUNDATION_CI_AND_ACCEPTANCE
+```
+
+P2-09B resolves recipe capture and finding identities from the authoritative repositories, locks those rows and current rights policies, and calls the accepted P2-06 KRX and P2-08 Financial PIT paths on the publication transaction's connection. It calculates replay counts and the P2-09 materialization SHA, checks any supplied manifest against those results, rejects repeated capture/finding/logical-observation identities, and publishes the canonical manifest, recipe and lineage into the existing `dataset_versions` registry. Migration `0004_p2_09_runtime` adds the recipe/materialization/published-identity fields and finding lineage table, preserves P2-01 rows, and guards published versions and their authority/lineage from mutation. Exact same-version retries reuse an identical publication after rights revalidation; conflicts fail closed.
+
+P2-10 replays only an exact `PinnedDatasetRef` with its manifest digest and returns the explicit `BOUNDED_RESEARCH` grade. Required restrictions and known gaps remain present in the manifest and acceptance result. The implementation uses synthetic/evidence fixtures and a temporary raw-artifact store; it does not establish PIT/research readiness, real-provider ingest, Market Data GO, PAPER or LIVE readiness. The disposable PostgreSQL integration test was added but could not be run locally because no `TEST_DATABASE_URL` or local PostgreSQL service was available. Foundation CI and acceptance are the next step.

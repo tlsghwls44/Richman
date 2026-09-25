@@ -117,7 +117,7 @@ def _disposable_test_dsn() -> str | None:
     if dsn is None:
         return None
     host = (make_url(dsn).host or "").casefold()
-    if "supabase.co" in host:
+    if "supabase" in host:
         raise RuntimeError("P2-07 tests must not target a shared Supabase project")
     return dsn
 

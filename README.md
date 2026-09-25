@@ -5,7 +5,7 @@ Personal Autonomous Quant Trading Platform — 한국 주식 Quant Platform의 �
 Source of Truth: `main`<br>
 Accepted implementation baseline: `main@8c8261c4a1318f89f3ecbe9efbf65a352017f1cf`
 
-Phase 1 Foundation and P2-01 through P2-08 are accepted, and the P2-09A dataset publication/replay contract layer is accepted. P2-09 remains IN_PROGRESS because runtime publication authority is deferred to P2-09B. P2-08 and P2-09A remain bounded contract implementations; no real provider payload was used. Detailed evidence and limitations are in the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
+Phase 1 Foundation and P2-01 through P2-08 are accepted, and the P2-09A dataset publication/replay contract layer is accepted. This branch implements the P2-09B replay/publication runtime and P2-10 exact-pin research fixture acceptance; both await Foundation CI and acceptance closeout. No real provider payload was used. Detailed evidence and limitations are in the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
 
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
@@ -15,11 +15,11 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 
 - Current Phase: Phase 2 — Market Data
 - Current accepted package: P2-09A — Dataset Publication / Replay Contracts
-- P2-09 overall: `IN_PROGRESS` (P2-09A accepted; P2-09B not started)
-- P2-10: `NOT_STARTED`
-- Next work: `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT`
+- P2-09 overall: `IN_PROGRESS` (P2-09A accepted; P2-09B implementation awaits acceptance)
+- P2-10: implementation awaits acceptance
+- Next work: `P2_09B_P2_10_FOUNDATION_CI_AND_ACCEPTANCE`
 
-P2-09A accepts deterministic replay/publication contracts only. It does not establish runtime publication authority or dataset readiness; the next step is a read-only P2-09B audit, not implementation approval.
+P2-09A accepts deterministic replay/publication contracts only. The current branch adds database-authoritative replay, calculated counts, immutable publication rows, exact retries, and pinned synthetic-fixture research replay. PIT/research readiness and Market Data, PAPER, and LIVE gates remain closed until acceptance evidence is recorded.
 
 ### Overall Lifecycle
 
@@ -54,10 +54,10 @@ P2-09A accepts deterministic replay/publication contracts only. It does not esta
 | P2-06 | KRX Normalization / Session Manifest | ✅ PASS |
 | P2-07 | OpenDART Receipt / Content Provenance | ✅ PASS |
 | P2-08 | Financial PIT | ✅ PASS |
-| P2-09 | Dataset Publication / Replay | 🟨 IN_PROGRESS — P2-09A CONTRACTS PASS / P2-09B NEXT |
-| P2-10 | Research Fixture Acceptance | ⬜ NOT_STARTED |
+| P2-09 | Dataset Publication / Replay | 🟨 IN_PROGRESS — P2-09A ACCEPTED / P2-09B IMPLEMENTED, AWAITS CI |
+| P2-10 | Research Fixture Acceptance | 🟨 IMPLEMENTED — AWAITS CI / ACCEPTANCE |
 
-P2-09A contract acceptance is complete. P2-09 remains `IN_PROGRESS`; P2-09B runtime/publication authority has not started and requires its own read-only audit.
+P2-09A contract acceptance is complete. This branch implements P2-09B runtime/publication authority and P2-10 exact-pin fixture replay; Foundation CI and acceptance closeout remain pending. The local PostgreSQL integration test requires a disposable PostgreSQL service and is skipped when `TEST_DATABASE_URL` is absent.
 
 ### Current Gates
 
@@ -68,9 +68,12 @@ P2_08_STATUS=PASS
 P2_09A_DATASET_PUBLICATION_REPLAY_CONTRACTS=PASS
 P2_09A_STATUS=PASS
 P2_09A_ACCEPTANCE=PASS_WITH_FOLLOWUP
+P2_09B_IMPLEMENTATION=PASS
+P2_09B_STATUS=IN_PROGRESS
 P2_09_STATUS=IN_PROGRESS
 P2_09_OVERALL_COMPLETE=NO
-P2_10_STATUS=NOT_STARTED
+P2_10_IMPLEMENTATION=PASS
+P2_10_STATUS=IN_PROGRESS
 P2_BOUNDED_INGEST_READY=NO
 P2_PIT_DATASET_READY=NO
 P2_RESEARCH_DATASET_READY=NO
@@ -217,6 +220,6 @@ Vercel Preview 프로젝트 연결과 Supabase 비운영 연결은 [외부 설�
 
 ## Next Work
 
-P2-09A was implemented in PR #37 (implementation HEAD `2247ec18921d1f89f03075ac079a6449dd40cfbd`, merge SHA `8c8261c4a1318f89f3ecbe9efbf65a352017f1cf`) and accepted as a deterministic contract layer. Foundation CI Runs 96 (PR head) and 97 (merge commit) passed; backend pytest reported 492 passed, including PostgreSQL integration. The versioned replay recipe, strict canonical manifest and deterministic materialization identity are accepted; this does not provide replay runtime or publication authority. Next work is `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-09 remains `IN_PROGRESS`, P2-10 is `NOT_STARTED`, and research, Market Data, PAPER and LIVE gates remain closed. See the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
+P2-09A was implemented in PR #37 (implementation HEAD `2247ec18921d1f89f03075ac079a6449dd40cfbd`, merge SHA `8c8261c4a1318f89f3ecbe9efbf65a352017f1cf`) and accepted as a deterministic contract layer. Foundation CI Runs 96 (PR head) and 97 (merge commit) passed; backend pytest reported 492 passed, including PostgreSQL integration. The current branch implements the P2-09B runtime and P2-10 pinned research fixture acceptance. Its PostgreSQL integration test is present but could not run locally because no disposable `TEST_DATABASE_URL` is configured, so package acceptance remains pending Foundation CI. Next work is `P2_09B_P2_10_FOUNDATION_CI_AND_ACCEPTANCE`; dataset readiness and Market Data, PAPER and LIVE gates remain closed. See the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
 
 [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md) · [ADR Index](docs/decisions/README.md)

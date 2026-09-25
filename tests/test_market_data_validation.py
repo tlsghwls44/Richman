@@ -64,7 +64,7 @@ def _disposable_test_dsn() -> str | None:
     if dsn is None:
         return None
     host = (make_url(dsn).host or "").casefold()
-    if "supabase.co" in host:
+    if "supabase" in host:
         raise RuntimeError("P2-04 tests must not target a shared Supabase project")
     return dsn
 
@@ -1069,7 +1069,14 @@ def test_public_api_has_no_secret_or_lineage_escape_hatches() -> None:
         "storage",
     }
     assert forbidden.isdisjoint(parameters)
-    assert set(parameters) == {"engine", "store", "capture_id", "evaluation_token", "rules"}
+    assert set(parameters) == {
+        "engine",
+        "store",
+        "capture_id",
+        "evaluation_token",
+        "rules",
+        "connection",
+    }
 
 
 def test_rule_result_report_and_schema_have_no_observed_payload_fields() -> None:
@@ -1088,12 +1095,13 @@ def test_rule_result_report_and_schema_have_no_observed_payload_fields() -> None
 
 
 def test_shared_supabase_test_database_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(
-        "TEST_DATABASE_URL",
-        "postgresql+psycopg://synthetic:synthetic@test.supabase.co/postgres",
-    )
-    with pytest.raises(RuntimeError, match="shared Supabase"):
-        _disposable_test_dsn()
+    for host in ("test.supabase.co", "aws-0-us-east-1.pooler.supabase.com"):
+        monkeypatch.setenv(
+            "TEST_DATABASE_URL",
+            f"postgresql+psycopg://synthetic:synthetic@{host}/postgres",
+        )
+        with pytest.raises(RuntimeError, match="shared Supabase"):
+            _disposable_test_dsn()
 
 
 def test_only_synthetic_payloads_and_no_provider_rules_are_used() -> None:

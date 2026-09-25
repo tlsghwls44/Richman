@@ -171,6 +171,13 @@ class FinancialPitReplayInput(ContractModel):
     def validate_financial_replay_inputs(self) -> Self:
         if self.cutoff.tzinfo is None or self.cutoff.utcoffset() is None:
             raise ValueError("cutoff must be timezone-aware")
+        capture_ids = [
+            capture_id
+            for query in self.captures
+            for capture_id in (query.discovery_capture_id, query.content_capture_id)
+        ]
+        if len(set(capture_ids)) != len(capture_ids):
+            raise ValueError("financial replay capture references must be unique")
         if bool(self.reconstruction_periods) != bool(self.reconstruction_concepts):
             raise ValueError(
                 "reconstruction periods and concepts must both be supplied or both be empty"
@@ -211,6 +218,25 @@ class DatasetReplayRecipe(ContractModel):
     def require_supported_entry(self) -> Self:
         if not (self.krx_daily_inputs or self.krx_master_inputs or self.financial_pit_inputs):
             raise ValueError("replay recipe requires at least one supported replay entry")
+        for values, label in (
+            (self.krx_daily_inputs, "daily replay inputs"),
+            (self.krx_master_inputs, "master replay inputs"),
+            (self.financial_pit_inputs, "financial replay inputs"),
+        ):
+            identities = [canonical_json_bytes(item) for item in values]
+            if len(set(identities)) != len(identities):
+                raise ValueError(f"{label} must be unique")
+
+        capture_ids = [item.capture_id for item in self.krx_daily_inputs]
+        capture_ids.extend(item.capture_id for item in self.krx_master_inputs)
+        for item in self.financial_pit_inputs:
+            capture_ids.extend(
+                capture_id
+                for query in item.captures
+                for capture_id in (query.discovery_capture_id, query.content_capture_id)
+            )
+        if len(set(capture_ids)) != len(capture_ids):
+            raise ValueError("replay recipe capture references must be unique")
         return self
 
 
@@ -287,20 +313,26 @@ class DatasetPublicationManifest(ContractModel):
             prior = unique.get(capture.capture_id)
             if prior is not None and prior != capture:
                 raise ValueError("capture_id cannot identify conflicting snapshots")
+            if prior is not None:
+                raise ValueError("authoritative capture references must be unique")
             unique[capture.capture_id] = capture
         return tuple(unique[key] for key in sorted(unique, key=str))
 
     @field_validator("validation_finding_ids")
     @classmethod
     def normalize_validation_finding_ids(cls, values: tuple[UUID, ...]) -> tuple[UUID, ...]:
-        return tuple(sorted(set(values), key=str))
+        if len(set(values)) != len(values):
+            raise ValueError("validation finding references must be unique")
+        return tuple(sorted(values, key=str))
 
     @field_validator("markets")
     @classmethod
     def normalize_markets(cls, values: tuple[KrxMarket, ...]) -> tuple[KrxMarket, ...]:
         if not values:
             raise ValueError("markets must not be empty")
-        return tuple(sorted(set(values), key=lambda item: item.value))
+        if len(set(values)) != len(values):
+            raise ValueError("markets must be unique")
+        return tuple(sorted(values, key=lambda item: item.value))
 
     @field_validator("restrictions")
     @classmethod
@@ -361,6 +393,35 @@ class DatasetMaterialization(ContractModel):
             for result in self.financial_reconstructions
         ):
             raise ValueError("P2-09 materialization supports only bounded Q2/Q3 reconstruction")
+        daily_keys = [
+            (result.market, row.session_date, row.short_code)
+            for result in self.krx_daily
+            for row in result.observations
+        ]
+        master_keys = [
+            (result.market, result.lineage.requested_business_date, row.short_code)
+            for result in self.krx_master
+            for row in result.observations
+        ]
+        financial_keys = [item.semantic_observation_key for item in self.financial_pit]
+        reconstruction_keys = [
+            (
+                item.period,
+                item.canonical_concept,
+                item.derived_fact.corp_code,
+                canonical_sha256(item.derived_fact.context),
+            )
+            for item in self.financial_reconstructions
+            if item.derived_fact is not None
+        ]
+        for identities, label in (
+            (daily_keys, "daily KRX observations"),
+            (master_keys, "security-master observations"),
+            (financial_keys, "financial PIT observations"),
+            (reconstruction_keys, "financial reconstruction observations"),
+        ):
+            if len(set(identities)) != len(identities):
+                raise ValueError(f"duplicate logical {label} are not publishable")
         return self
 
 

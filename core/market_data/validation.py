@@ -9,6 +9,7 @@ not write validation or normalized data.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Protocol
@@ -160,11 +161,14 @@ def validate_capture(
     capture_id: UUID,
     evaluation_token: UUID,
     rules: Sequence[ValidationRule],
+    connection: Connection | None = None,
 ) -> ValidationReport:
     """Validate one authoritative capture with a bounded source-agnostic rule set."""
 
     if not isinstance(engine, Engine):
         raise TypeError("engine must be a SQLAlchemy Engine")
+    if connection is not None and not isinstance(connection, Connection):
+        raise TypeError("connection must be a SQLAlchemy Connection")
     if not isinstance(store, TemporaryLocalArtifactStore):
         raise TypeError("store must be a TemporaryLocalArtifactStore")
     if not isinstance(capture_id, UUID):
@@ -177,8 +181,9 @@ def validate_capture(
     operation_at = _utc_now()
     _require_aware(operation_at, field_name="operation_at")
 
-    with engine.begin() as connection:
-        capture, policy = _load_capture_and_policy(connection, capture_id)
+    transaction = engine.begin() if connection is None else nullcontext(connection)
+    with transaction as active_connection:
+        capture, policy = _load_capture_and_policy(active_connection, capture_id)
         if operation_at < capture.fetched_at:
             raise ValidationLineageError("operation_at must not precede capture fetched_at")
 
@@ -213,7 +218,7 @@ def validate_capture(
         )
         configured_finding_ids = tuple(finding_id for _, finding_id in configured_ids)
         existing = _load_findings(
-            connection,
+            active_connection,
             (raw_integrity_finding_id, *configured_finding_ids),
         )
         existing_raw_integrity = existing.get(raw_integrity_finding_id)
@@ -258,7 +263,7 @@ def validate_capture(
             payload = store.read(capture.artifact)
         except ArtifactNotFoundError:
             return _raw_integrity_report(
-                connection=connection,
+                connection=active_connection,
                 capture=capture,
                 operation_at=operation_at,
                 rule_set_fingerprint=rule_set_fingerprint,
@@ -268,7 +273,7 @@ def validate_capture(
             )
         except ArtifactIntegrityError:
             return _raw_integrity_report(
-                connection=connection,
+                connection=active_connection,
                 capture=capture,
                 operation_at=operation_at,
                 rule_set_fingerprint=rule_set_fingerprint,
@@ -287,7 +292,7 @@ def validate_capture(
             )
             for item, finding_id in configured_ids
         )
-        persisted = _insert_or_verify_findings(connection, findings)
+        persisted = _insert_or_verify_findings(active_connection, findings)
         return _report(
             capture=capture,
             findings=persisted,
@@ -303,6 +308,7 @@ def read_krx_normalization_capture(
     capture_id: UUID,
     resource_key: str,
     business_date: date,
+    connection: Connection | None = None,
 ) -> ValidationSubject:
     """Reload, rights-check, and verify one authoritative KRX capture for normalization.
 
@@ -313,6 +319,8 @@ def read_krx_normalization_capture(
 
     if not isinstance(engine, Engine):
         raise TypeError("engine must be a SQLAlchemy Engine")
+    if connection is not None and not isinstance(connection, Connection):
+        raise TypeError("connection must be a SQLAlchemy Connection")
     if not isinstance(store, TemporaryLocalArtifactStore):
         raise TypeError("store must be a TemporaryLocalArtifactStore")
     if not isinstance(capture_id, UUID):
@@ -320,7 +328,10 @@ def read_krx_normalization_capture(
 
     operation_at = _utc_now()
     _require_aware(operation_at, field_name="operation_at")
-    with engine.connect() as connection:
+    if connection is None:
+        with engine.connect() as active_connection:
+            capture, policy = _load_capture_and_policy(active_connection, capture_id)
+    else:
         capture, policy = _load_capture_and_policy(connection, capture_id)
     if operation_at < capture.fetched_at:
         raise ValidationLineageError("operation_at must not precede capture fetched_at")
@@ -348,6 +359,7 @@ def _require_krx_capture_request_binding(
     capture_id: UUID,
     resource_key: str,
     business_date: date,
+    connection: Connection | None = None,
 ) -> ArtifactCaptureRef:
     """Check request/resource authority before validation can write findings."""
 
@@ -355,7 +367,12 @@ def _require_krx_capture_request_binding(
         raise TypeError("engine must be a SQLAlchemy Engine")
     if not isinstance(capture_id, UUID):
         raise TypeError("capture_id must be a UUID")
-    with engine.connect() as connection:
+    if connection is not None and not isinstance(connection, Connection):
+        raise TypeError("connection must be a SQLAlchemy Connection")
+    if connection is None:
+        with engine.connect() as active_connection:
+            capture, _policy = _load_capture_and_policy(active_connection, capture_id)
+    else:
         capture, _policy = _load_capture_and_policy(connection, capture_id)
     _verify_krx_capture_request_binding(
         capture=capture,

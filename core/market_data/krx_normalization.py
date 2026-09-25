@@ -11,7 +11,7 @@ from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import ValidationError, field_validator, model_validator
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from core.market_data.artifact_store import TemporaryLocalArtifactStore
 from core.market_data.canonical import canonical_json_bytes, canonical_sha256
@@ -420,6 +420,7 @@ def _require_normalization_inputs(
     business_date: date,
     validation_evaluation_token: UUID,
     expected_resources: frozenset[str],
+    connection: Connection | None = None,
 ) -> tuple[tuple[KrxValidationRule, ...], str]:
     if not isinstance(engine, Engine):
         raise TypeError("engine must be a SQLAlchemy Engine")
@@ -444,6 +445,7 @@ def _require_normalization_inputs(
         capture_id=capture_id,
         resource_key=resource_key,
         business_date=business_date,
+        connection=connection,
     )
     rules = krx_validation_rules(resource_key, business_date)
     return rules, canonical_sha256(request)
@@ -459,6 +461,7 @@ def _validate_then_read_capture(
     validation_evaluation_token: UUID,
     rules: tuple[KrxValidationRule, ...],
     expected_request_sha256: str,
+    connection: Connection | None = None,
 ) -> tuple[ValidationSubject, str]:
     report = validate_capture(
         engine=engine,
@@ -466,6 +469,7 @@ def _validate_then_read_capture(
         capture_id=capture_id,
         evaluation_token=validation_evaluation_token,
         rules=rules,
+        connection=connection,
     )
     expected_rule_fingerprint = validation_rule_set_fingerprint(rules)
     if report.capture_id != capture_id or report.evaluation_token != validation_evaluation_token:
@@ -481,6 +485,7 @@ def _validate_then_read_capture(
         capture_id=capture_id,
         resource_key=resource_key,
         business_date=business_date,
+        connection=connection,
     )
     if subject.capture.artifact != report.artifact:
         raise KrxNormalizationLineageError("capture artifact changed after validation")
@@ -644,6 +649,7 @@ def normalize_daily_capture(
     resource_key: str,
     business_date: date,
     validation_evaluation_token: UUID,
+    connection: Connection | None = None,
 ) -> KrxDailyNormalizationResult:
     """Validate and normalize one authoritative Daily capture, with no byte inputs."""
 
@@ -655,6 +661,7 @@ def normalize_daily_capture(
         business_date=business_date,
         validation_evaluation_token=validation_evaluation_token,
         expected_resources=_DAILY_RESOURCES,
+        connection=connection,
     )
     subject, fingerprint = _validate_then_read_capture(
         engine=engine,
@@ -665,6 +672,7 @@ def normalize_daily_capture(
         validation_evaluation_token=validation_evaluation_token,
         rules=rules,
         expected_request_sha256=expected_request_sha256,
+        connection=connection,
     )
     rows = _validated_rows(
         subject=subject,
@@ -697,6 +705,7 @@ def normalize_master_capture(
     resource_key: str,
     business_date: date,
     validation_evaluation_token: UUID,
+    connection: Connection | None = None,
 ) -> KrxMasterNormalizationResult:
     """Validate and normalize one authoritative Master capture, with no byte inputs."""
 
@@ -708,6 +717,7 @@ def normalize_master_capture(
         business_date=business_date,
         validation_evaluation_token=validation_evaluation_token,
         expected_resources=_MASTER_RESOURCES,
+        connection=connection,
     )
     subject, fingerprint = _validate_then_read_capture(
         engine=engine,
@@ -718,6 +728,7 @@ def normalize_master_capture(
         validation_evaluation_token=validation_evaluation_token,
         rules=rules,
         expected_request_sha256=expected_request_sha256,
+        connection=connection,
     )
     rows = _validated_rows(
         subject=subject,

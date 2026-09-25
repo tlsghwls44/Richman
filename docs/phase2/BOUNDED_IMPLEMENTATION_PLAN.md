@@ -502,6 +502,41 @@ P2-01 generic canonical serialization is unchanged. The P2-01 golden manifest ha
 
 P2-09A is contract-only. It does not implement replay runtime, DB publication registry, publication authority, authoritative capture/finding runtime resolution, actual materialization storage or an immutable publication transaction. P2-09 remains `IN_PROGRESS`; P2-09B is the next read-only audit, not implementation approval. See [Phase 2 Acceptance](ACCEPTANCE.md) for the full contract and follow-up requirements.
 
+## P2-09B / P2-10 implementation candidate on `feat/p2-09b-p2-10-phase2-completion`
+
+Source baseline: `main@fe131421959667704208abd2730abffceb238eb0`. This implementation candidate awaits Foundation CI and acceptance closeout; the status below does not promote readiness gates.
+
+```text
+P2_09B_IMPLEMENTATION=PASS_LOCAL_CANDIDATE
+P2_09B_STATUS=IN_PROGRESS_PENDING_FOUNDATION_CI_AND_ACCEPTANCE
+P2_09_STATUS=IN_PROGRESS
+P2_09_OVERALL_COMPLETE=NO
+P2_10_IMPLEMENTATION=PASS_LOCAL_CANDIDATE
+P2_10_STATUS=IN_PROGRESS_PENDING_FOUNDATION_CI_AND_ACCEPTANCE
+MIGRATION=0004_p2_09_runtime
+POSTGRESQL_INTEGRATION=NOT_RUN_NO_DISPOSABLE_DATABASE
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=P2_09B_P2_10_FOUNDATION_CI_AND_ACCEPTANCE
+```
+
+### Publication runtime
+
+`DatasetPublicationSpec` accepts only dataset identity, code/lock identity, a typed P2-09 replay recipe, coverage bounds, and required restriction/gap metadata. The publisher reads captures, ingestion runs, policies and validation findings from the DB repositories; it does not treat caller-built authority snapshots as authoritative. It locks the participating capture/run/policy rows, rechecks current rights, and forwards one SQLAlchemy connection through the accepted P2-06 KRX and P2-08 Financial PIT runtime paths. The DB transaction includes validation findings generated during replay, count/hash derivation, manifest creation and registry writes.
+
+Counts derive from replay output: eligible KRX daily/master and Financial PIT/reconstruction observations count as observations; no-trade rows, ineligible PIT/reconstruction results and normalized facts rejected by the bounded taxonomy mapping count as excluded observations. Validation findings are recomputed and any non-`VALID` finding aborts publication; published quarantine count is therefore zero. Materialization identity uses the P2-09 exact Decimal contract. A supplied manifest is accepted only when capture/finding lineage, coverage, markets, counts and materialization SHA match the authoritative replay.
+
+The recipe contract rejects duplicate input identities and any capture referenced more than once. Manifest contracts reject duplicate capture/finding references; materialization contracts reject duplicate logical KRX, PIT and reconstruction outputs. Migration `0004_p2_09_runtime` extends `dataset_versions` for P2-09 while retaining P2-01 row shape, stores canonical recipe bytes and digest, adds `dataset_version_findings`, records published identity, and protects published rows, lineage, captures, runs and findings from mutation. Publication inserts a draft row and moves it to `PUBLISHED` inside one transaction. Exact same-version retries reuse only the same semantic publication after current-rights revalidation; changed requests fail closed. A downgrade refuses to erase any P2-09 publication row.
+
+### P2-10 bounded research fixture acceptance
+
+Consumers require `PinnedDatasetRef` with an exact dataset version and manifest SHA-256. Replay reloads that registry version, checks its canonical bytes and lineage, resolves current rights, reruns the typed recipe and verifies the exact materialization/counts. The accepted fixture contract is explicitly `BOUNDED_RESEARCH`. Required restrictions and known gaps remain in both the published manifest and the acceptance result, including the temporary store, synthetic-only scope, bounded KRX session calendar, unsupported OFS/non-KRW, bounded taxonomy, unresolved withdrawal chain, unsupported Q4/discrete cash-flow reconstruction and incomplete historical KRX calendar. `latest`, `current`, `head` and `default` aliases are rejected. No Factor, Ranking, Strategy or backtest engine is added.
+
+The integration test uses a disposable PostgreSQL database, inserts synthetic evidence fixtures, and covers publication, exact replay/pinning, current-rights revocation, idempotent/conflicting retries, fail-closed manifests, transaction rollback and DB immutability. It was not run locally because neither `TEST_DATABASE_URL` nor a local PostgreSQL service was available; Foundation CI must run it. Raw fixture bytes remain in a temporary artifact store, so exact replay also requires the corresponding fixture bytes to remain available to the supplied store.
+
 ## Historical first-package test scope
 
 The following list is the original planning test boundary. The accepted P2-01 implementation is limited to pure contract, canonicalization, hashing, rights and structural-lineage tests; PIT selection behavior and source-specific validation remain deferred.
