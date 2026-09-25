@@ -418,6 +418,13 @@ def test_manifest_hash_is_deterministic_and_external() -> None:
     assert "manifest_sha256" not in type(manifest).model_fields
 
 
+def test_p2_01_manifest_canonical_hash_golden_is_preserved() -> None:
+    manifest = make_manifest()
+    expected_sha256 = "ccd9be4c5a9b3a01943e8e3fa50ada9c56b8effc821183accd64bd574f636d90"
+    assert sha256_bytes(canonical_json_bytes(manifest)) == expected_sha256
+    assert manifest_sha256(manifest) == expected_sha256
+
+
 @pytest.mark.parametrize("tag", ["$uuid", "$datetime", "$future_tag"])
 def test_canonical_reserved_tag_namespace_rejected(tag: str) -> None:
     with pytest.raises(ValueError, match="reserved"):
