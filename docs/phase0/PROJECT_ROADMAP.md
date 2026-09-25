@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-24 | Status: Phase 1 accepted / Phase 2 bounded implementation in progress (P2-08 accepted; Foundation Ready)
+As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation in progress (P2-09A accepted; P2-09 in progress; Foundation Ready)
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -144,7 +144,7 @@ NEXT_ENVIRONMENT=WORK
 Source of Truth: `main`<br>
 Accepted implementation baseline: `main@77ef3b7c0164bb1f3b7fb6a700ab86b6b9345717`
 
-PR #33 accepted synthetic/evidence-fixture-only OpenDART provenance using fake transport. It passed Foundation CI Run 85 / 352 tests, including PostgreSQL integration; no real OpenDART API call or payload was used. OpenDART wire-spec and withdrawal evidence debts remain open. The bounded discovery contract does not support pagination or fetch-all history, and `P2_BOUNDED_INGEST_READY=NO` remains while real KRX/OpenDART transport and licensed/durable storage are unapproved. Financial PIT implementation remains deferred. The next work is `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-08 remains `NOT_STARTED` and its implementation is not automatically approved. See the [P2-07 acceptance closeout](../phase2/ACCEPTANCE.md#p2-07-opendart-provenance-closeout).
+PR #33 accepted synthetic/evidence-fixture-only OpenDART provenance using fake transport. It passed Foundation CI Run 85 / 352 tests, including PostgreSQL integration; no real OpenDART API call or payload was used. OpenDART wire-spec and withdrawal evidence debts remain open. The bounded discovery contract does not support pagination or fetch-all history, and `P2_BOUNDED_INGEST_READY=NO` remains while real KRX/OpenDART transport and licensed/durable storage are unapproved. At the P2-07 closeout, `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT` was next; P2-08 was subsequently accepted in PR #35. P2-09A was later accepted as recorded below. See the [P2-07 acceptance closeout](../phase2/ACCEPTANCE.md#p2-07-opendart-provenance-closeout).
 
 ## P2-08 Financial PIT acceptance closeout - 2026-09-24
 
@@ -181,4 +181,42 @@ NEXT_WORK=P2_09_READ_ONLY_IMPLEMENTATION_AUDIT
 NEXT_ENVIRONMENT=WORK
 ```
 
-Accepted implementation baseline: `main@62172332897e9331f82adee25f7752bb9fb2cf9c`. P2-08 is bounded to synthetic/evidence fixtures and in-memory Financial PIT normalization and selection over authoritative P2-07 captures. It does not establish broad or full historical financial coverage. Real provider transport, durable normalized financial publication and correction/withdrawal authority remain unimplemented or unresolved. P2-09 has not started; the next work is its read-only implementation audit only. See the [P2-08 acceptance closeout](../phase2/ACCEPTANCE.md#p2-08-financial-pit-acceptance-closeout).
+Accepted implementation baseline at the P2-08 historical closeout: `main@62172332897e9331f82adee25f7752bb9fb2cf9c`. P2-08 remains bounded to synthetic/evidence fixtures and in-memory Financial PIT normalization over authoritative P2-07 captures. At that closeout P2-09 had not started; P2-09A was subsequently implemented and accepted as recorded below. The current next review is `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT`. See the [P2-08 acceptance closeout](../phase2/ACCEPTANCE.md#p2-08-financial-pit-acceptance-closeout).
+
+## P2-09A Dataset Publication / Replay Contracts acceptance closeout
+
+Closeout date: 2026-09-25
+
+```text
+P2_09A_DATASET_PUBLICATION_REPLAY_CONTRACTS=PASS
+P2_09A_STATUS=PASS
+P2_09A_ACCEPTANCE=PASS_WITH_FOLLOWUP
+P2_09_STATUS=IN_PROGRESS
+P2_09_OVERALL_COMPLETE=NO
+PR #37=MERGED
+IMPLEMENTATION_HEAD=2247ec18921d1f89f03075ac079a6449dd40cfbd
+MERGE_SHA=8c8261c4a1318f89f3ecbe9efbf65a352017f1cf
+FOUNDATION_CI_PR=PASS_RUN_96
+FOUNDATION_CI_POST_MERGE=PASS_RUN_97
+PYTEST=PASS_492_TESTS
+POSTGRESQL_INTEGRATION=PASS
+ALEMBIC_CHECK=PASS
+WHEEL_SDIST_BUILD=PASS
+BUILT_WHEEL_SMOKE=PASS
+DEPENDENCY_AUDIT=PASS
+MIGRATION_CHANGED=false
+DEPENDENCY_CHANGED=false
+CONFIG_CHANGED=false
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+P2_10_STATUS=NOT_STARTED
+NEXT_WORK=P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT
+NEXT_ENVIRONMENT=WORK
+```
+
+P2-09A accepts the deterministic replay/publication contract layer only. It does not implement replay execution, runtime publication authority, a database publication registry, or dataset readiness. P2-09 remains in progress; P2-09B is the next read-only implementation audit. No real provider payload or shared Supabase mutation was part of this closeout.
