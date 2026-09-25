@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation in progress (P2-09A accepted; P2-09B and P2-10 implementation candidate awaiting CI and acceptance; Foundation Ready)
+As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete (P2-00 through P2-10 accepted; Foundation Ready; downstream data gates remain closed)
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -181,7 +181,7 @@ NEXT_WORK=P2_09_READ_ONLY_IMPLEMENTATION_AUDIT
 NEXT_ENVIRONMENT=WORK
 ```
 
-Accepted implementation baseline at the P2-08 historical closeout: `main@62172332897e9331f82adee25f7752bb9fb2cf9c`. P2-08 remains bounded to synthetic/evidence fixtures and in-memory Financial PIT normalization over authoritative P2-07 captures. At that closeout P2-09 had not started; P2-09A was subsequently implemented and accepted as recorded below. The current next review is `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT`. See the [P2-08 acceptance closeout](../phase2/ACCEPTANCE.md#p2-08-financial-pit-acceptance-closeout).
+Accepted implementation baseline at the P2-08 historical closeout: `main@62172332897e9331f82adee25f7752bb9fb2cf9c`. P2-08 remains bounded to synthetic/evidence fixtures and in-memory Financial PIT normalization over authoritative P2-07 captures. At that closeout P2-09 had not started; P2-09A was subsequently implemented and accepted as recorded below. After P2-09A acceptance, `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT` became the next review; PR #39 later accepted P2-09B and P2-10 in the closeout below. See the [P2-08 acceptance closeout](../phase2/ACCEPTANCE.md#p2-08-financial-pit-acceptance-closeout).
 
 ## P2-09A Dataset Publication / Replay Contracts acceptance closeout
 
@@ -221,13 +221,13 @@ NEXT_ENVIRONMENT=WORK
 
 P2-09A accepts the deterministic replay/publication contract layer only. At that closeout, replay execution, runtime publication authority and a database publication registry were deferred. No real provider payload or shared Supabase mutation was part of that closeout.
 
-## P2-09B publication runtime and P2-10 fixture implementation candidate
+## P2-09B publication runtime and P2-10 fixture implementation candidate (historical submission snapshot)
 
 Implementation branch: `feat/p2-09b-p2-10-phase2-completion`
 
 Expected source baseline: `main@fe131421959667704208abd2730abffceb238eb0`
 
-Foundation CI and acceptance closeout: pending.
+At submission, Foundation CI and acceptance were pending; the final acceptance evidence is recorded in the closeout below.
 
 ```text
 P2_09B_IMPLEMENTATION=PASS_LOCAL_CANDIDATE
@@ -249,3 +249,47 @@ NEXT_WORK=P2_09B_P2_10_FOUNDATION_CI_AND_ACCEPTANCE
 P2-09B resolves recipe capture and finding identities from the authoritative repositories, locks those rows and current rights policies, and calls the accepted P2-06 KRX and P2-08 Financial PIT paths on the publication transaction's connection. It calculates replay counts and the P2-09 materialization SHA, checks any supplied manifest against those results, rejects repeated capture/finding/logical-observation identities, and publishes the canonical manifest, recipe and lineage into the existing `dataset_versions` registry. Migration `0004_p2_09_runtime` adds the recipe/materialization/published-identity fields and finding lineage table, preserves P2-01 rows, and guards published versions and their authority/lineage from mutation. Exact same-version retries reuse an identical publication after rights revalidation; conflicts fail closed.
 
 P2-10 replays only an exact `PinnedDatasetRef` with its manifest digest and returns the explicit `BOUNDED_RESEARCH` grade. Required restrictions and known gaps remain present in the manifest and acceptance result. The implementation uses synthetic/evidence fixtures and a temporary raw-artifact store; it does not establish PIT/research readiness, real-provider ingest, Market Data GO, PAPER or LIVE readiness. The disposable PostgreSQL integration test was added but could not be run locally because no `TEST_DATABASE_URL` or local PostgreSQL service was available. Foundation CI and acceptance are the next step.
+
+
+## P2-09B / P2-10 Phase 2 bounded implementation acceptance closeout — 2026-09-25
+
+```text
+P2_09B_IMPLEMENTATION=PASS
+P2_09B_ACCEPTANCE=PASS
+P2_09B_STATUS=PASS
+P2_09_STATUS=PASS
+P2_09_OVERALL_COMPLETE=YES
+P2_10_IMPLEMENTATION=PASS
+P2_10_ACCEPTANCE=PASS
+P2_10_STATUS=PASS
+PHASE_2_IMPLEMENTATION_COMPLETE=YES
+PR #39=ACCEPTANCE_PASS
+IMPLEMENTATION_HEAD=b05092a7e30124d10d024e57342be9aad1a42d7a
+FOUNDATION_CI=PASS_RUN_100
+BACKEND_FOUNDATION=PASS
+FRONTEND_FOUNDATION=PASS
+PYTEST=PASS_496_TESTS
+POSTGRESQL_PUBLICATION_INTEGRATION=PASS
+MIGRATION_0004=PASS
+ALEMBIC_UPGRADE_HEAD=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_OPERATIONS
+WHEEL_SDIST_BUILD=PASS
+BUILT_WHEEL_SMOKE=PASS
+DEPENDENCY_AUDIT=PASS
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=PHASE_3_UNIVERSE_READ_ONLY_IMPLEMENTATION_AUDIT
+NEXT_ENVIRONMENT=WORK
+```
+
+P2-09B now resolves capture, ingestion-run, policy and validation-finding authority from PostgreSQL, rechecks current rights, replays accepted P2-06/P2-08 paths, recomputes counts and the exact materialization digest, and publishes immutable registry metadata and lineage in one transaction. Exact retries are idempotent; conflicting retries fail closed. Migration 0004 preserves P2-01 rows and adds append-only P2-09 registry/lineage guards. Run 100 used disposable PostgreSQL; the integration test verified exact pin/replay, rights revocation, idempotent/conflicting retry, rollback of replay-generated finding writes on failed manifest verification, and mutation rejection for published records and their capture/finding/run lineage.
+
+P2-10 accepts only exact dataset-version plus manifest-digest pins, replays the bounded synthetic/evidence fixture, preserves required restrictions and known gaps, and labels the result `BOUNDED_RESEARCH`. This package acceptance does not establish a ready PIT dataset or ResearchRun-bound research dataset; both readiness gates remain `NO`. Real KRX/OpenDART transport and licensed/durable provider storage remain unapproved. No real provider payload or shared Supabase write was used. Phase 2 bounded implementation completion is distinct from `MARKET_DATA_GATE=NO_GO`, and does not enable PAPER or LIVE. Phase 3 remains `NOT_STARTED`; the next candidate is a separate Phase 3 Universe read-only audit.

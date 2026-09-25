@@ -3,9 +3,10 @@
 Personal Autonomous Quant Trading Platform — 한국 주식 Quant Platform의 안전한 개발 기반.
 
 Source of Truth: `main`<br>
-Accepted implementation baseline: `main@8c8261c4a1318f89f3ecbe9efbf65a352017f1cf`
+Acceptance base before PR #39: `main@fe131421959667704208abd2730abffceb238eb0`<br>
+Implementation HEAD: `b05092a7e30124d10d024e57342be9aad1a42d7a` | PR #39
 
-Phase 1 Foundation and P2-01 through P2-08 are accepted, and the P2-09A dataset publication/replay contract layer is accepted. This branch implements the P2-09B replay/publication runtime and P2-10 exact-pin research fixture acceptance; both await Foundation CI and acceptance closeout. No real provider payload was used. Detailed evidence and limitations are in the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
+Phase 1 Foundation and P2-00 through P2-10 bounded implementation packages are accepted. P2-09B publication/replay runtime and P2-10 exact-pin fixture acceptance passed Foundation CI Run #100 on the implementation HEAD above. This completes Phase 2 bounded implementation; PIT/research dataset readiness and Market Data, PAPER and LIVE gates remain closed. No real KRX/OpenDART payload or shared Supabase write was used. Evidence and limitations are in the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
 
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
@@ -13,13 +14,14 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 
 ### Current Position
 
-- Current Phase: Phase 2 — Market Data
-- Current accepted package: P2-09A — Dataset Publication / Replay Contracts
-- P2-09 overall: `IN_PROGRESS` (P2-09A accepted; P2-09B implementation awaits acceptance)
-- P2-10: implementation awaits acceptance
-- Next work: `P2_09B_P2_10_FOUNDATION_CI_AND_ACCEPTANCE`
+- Current Phase: Phase 2 — Market Data (bounded implementation complete)
+- Current accepted packages: P2-00 through P2-10
+- P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
+- P2-10: `PASS` (bounded exact-pin research fixture acceptance)
+- Phase 2 bounded implementation: `COMPLETE`
+- Next review candidate: `PHASE_3_UNIVERSE_READ_ONLY_IMPLEMENTATION_AUDIT`
 
-P2-09A accepts deterministic replay/publication contracts only. The current branch adds database-authoritative replay, calculated counts, immutable publication rows, exact retries, and pinned synthetic-fixture research replay. PIT/research readiness and Market Data, PAPER, and LIVE gates remain closed until acceptance evidence is recorded.
+PR #39 implements P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: backend and frontend passed; PostgreSQL integration ran; pytest reported 496 passed; migration, Alembic check, package build, wheel smoke and dependency audits passed. P2-09 acceptance is a bounded runtime/fixture acceptance, not broad provider readiness. `P2_PIT_DATASET_READY=NO` and `P2_RESEARCH_DATASET_READY=NO` remain: no separately accepted PIT dataset or ResearchRun-bound research dataset is ready. Real provider transport/storage remains unapproved; Market Data, PAPER and LIVE gates remain closed.
 
 ### Overall Lifecycle
 
@@ -27,7 +29,7 @@ P2-09A accepts deterministic replay/publication contracts only. The current bran
 |---|---|---|
 | Phase 0 | Research / Architecture | ✅ ACCEPTED |
 | Phase 1 | Project Foundation | ✅ ACCEPTED |
-| Phase 2 | Market Data |  CURRENT / IN_PROGRESS |
+| Phase 2 | Market Data | ✅ BOUNDED IMPLEMENTATION COMPLETE / DATA GATES CLOSED |
 | Phase 3 | Universe | ⬜ NOT_STARTED |
 | Phase 4 | Factors | ⬜ NOT_STARTED |
 | Phase 5 | Ranking | ⬜ NOT_STARTED |
@@ -54,10 +56,10 @@ P2-09A accepts deterministic replay/publication contracts only. The current bran
 | P2-06 | KRX Normalization / Session Manifest | ✅ PASS |
 | P2-07 | OpenDART Receipt / Content Provenance | ✅ PASS |
 | P2-08 | Financial PIT | ✅ PASS |
-| P2-09 | Dataset Publication / Replay | 🟨 IN_PROGRESS — P2-09A ACCEPTED / P2-09B IMPLEMENTED, AWAITS CI |
-| P2-10 | Research Fixture Acceptance | 🟨 IMPLEMENTED — AWAITS CI / ACCEPTANCE |
+| P2-09 | Dataset Publication / Replay | ✅ PASS — P2-09A CONTRACTS + P2-09B RUNTIME |
+| P2-10 | Research Fixture Acceptance | ✅ PASS — BOUNDED EXACT-PIN FIXTURE |
 
-P2-09A contract acceptance is complete. This branch implements P2-09B runtime/publication authority and P2-10 exact-pin fixture replay; Foundation CI and acceptance closeout remain pending. The local PostgreSQL integration test requires a disposable PostgreSQL service and is skipped when `TEST_DATABASE_URL` is absent.
+P2-09B and P2-10 were accepted with Foundation CI Run #100, including PostgreSQL 17 integration against the workflow's disposable service. The run reported 496 passed; Alembic upgrade/check, wheel/sdist build, installed-wheel smoke and dependency audits passed. No source API or real provider payload was used. The package acceptance completes bounded Phase 2 implementation only; P2_BOUNDED_INGEST_READY, P2_PIT_DATASET_READY, P2_RESEARCH_DATASET_READY, MARKET_DATA_GATE, PAPER and LIVE remain closed.
 
 ### Current Gates
 
@@ -68,12 +70,16 @@ P2_08_STATUS=PASS
 P2_09A_DATASET_PUBLICATION_REPLAY_CONTRACTS=PASS
 P2_09A_STATUS=PASS
 P2_09A_ACCEPTANCE=PASS_WITH_FOLLOWUP
+P2_09A_FOLLOWUP=RESOLVED_BY_P2_09B
 P2_09B_IMPLEMENTATION=PASS
-P2_09B_STATUS=IN_PROGRESS
-P2_09_STATUS=IN_PROGRESS
-P2_09_OVERALL_COMPLETE=NO
+P2_09B_ACCEPTANCE=PASS
+P2_09B_STATUS=PASS
+P2_09_STATUS=PASS
+P2_09_OVERALL_COMPLETE=YES
 P2_10_IMPLEMENTATION=PASS
-P2_10_STATUS=IN_PROGRESS
+P2_10_ACCEPTANCE=PASS
+P2_10_STATUS=PASS
+PHASE_2_IMPLEMENTATION_COMPLETE=YES
 P2_BOUNDED_INGEST_READY=NO
 P2_PIT_DATASET_READY=NO
 P2_RESEARCH_DATASET_READY=NO
@@ -82,6 +88,8 @@ WITHDRAWAL_CHAIN=NOT_PROVEN
 MARKET_DATA_GATE=NO_GO
 PAPER_READY=NO
 LIVE_READY=NO
+NEXT_WORK=PHASE_3_UNIVERSE_READ_ONLY_IMPLEMENTATION_AUDIT
+NEXT_ENVIRONMENT=WORK
 ```
 
 ### Source Documents
@@ -220,6 +228,6 @@ Vercel Preview 프로젝트 연결과 Supabase 비운영 연결은 [외부 설�
 
 ## Next Work
 
-P2-09A was implemented in PR #37 (implementation HEAD `2247ec18921d1f89f03075ac079a6449dd40cfbd`, merge SHA `8c8261c4a1318f89f3ecbe9efbf65a352017f1cf`) and accepted as a deterministic contract layer. Foundation CI Runs 96 (PR head) and 97 (merge commit) passed; backend pytest reported 492 passed, including PostgreSQL integration. The current branch implements the P2-09B runtime and P2-10 pinned research fixture acceptance. Its PostgreSQL integration test is present but could not run locally because no disposable `TEST_DATABASE_URL` is configured, so package acceptance remains pending Foundation CI. Next work is `P2_09B_P2_10_FOUNDATION_CI_AND_ACCEPTANCE`; dataset readiness and Market Data, PAPER and LIVE gates remain closed. See the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
+PR #39 implements P2-09B authoritative replay/publication runtime and P2-10 exact-pinned bounded fixture acceptance. Foundation CI Run 100 passed on implementation HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: backend and frontend passed, pytest reported 496 passed with PostgreSQL publication integration, migration 0004 and Alembic check passed, and wheel/sdist build, installed-wheel smoke and dependency audits passed. P2-09 and P2-10 are accepted and Phase 2 bounded implementation is complete. The next review candidate is `PHASE_3_UNIVERSE_READ_ONLY_IMPLEMENTATION_AUDIT`; Phase 3 remains `NOT_STARTED`. Dataset readiness, Market Data, PAPER and LIVE gates remain closed. See the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
 
 [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md) · [ADR Index](docs/decisions/README.md)

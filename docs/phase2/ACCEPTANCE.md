@@ -1,11 +1,12 @@
 # Phase 2 Bounded Market Data Acceptance
 
-Status: P2_09A_ACCEPTED / P2_09_IN_PROGRESS / FOUNDATION_READY<br>
+Status: P2_09A_ACCEPTED / P2_09B_ACCEPTED / P2_09_ACCEPTED / P2_10_ACCEPTED / PHASE_2_IMPLEMENTATION_COMPLETE / FOUNDATION_READY<br>
 Planning baseline: `main@9ecb8a006e7416679e774c79342d6b2672b28abd`<br>
 Source of Truth: `main`<br>
-Accepted implementation baseline: `main@8c8261c4a1318f89f3ecbe9efbf65a352017f1cf`
+Prior accepted P2-09A baseline: `main@8c8261c4a1318f89f3ecbe9efbf65a352017f1cf`<br>
+P2-09B/P2-10 implementation base: `main@fe131421959667704208abd2730abffceb238eb0`
 
-This document defines acceptance for the bounded Phase 2 Market Data implementation. P2-01 through P2-08 and the P2-09A contract layer are accepted; P2-09 remains `IN_PROGRESS` because P2-09B runtime/publication authority has not started. `P2_FOUNDATION_READY=PASS` remains scoped to the bounded Market Data Foundation established by P2-01 through P2-04. P2-08 and P2-09A acceptance do not imply broad/full historical coverage or dataset readiness. Detailed evidence and limitations are recorded in the closeouts below.
+This document defines acceptance for the bounded Phase 2 Market Data implementation. P2-00 through P2-10 are accepted, including P2-09A contracts, P2-09B publication/replay runtime and P2-10 exact-pin fixture acceptance. `PHASE_2_IMPLEMENTATION_COMPLETE=YES` records completion of bounded Phase 2 packages; it does not promote provider ingestion, PIT/research dataset readiness, Market Data, PAPER or LIVE gates. `P2_FOUNDATION_READY=PASS` remains scoped to P2-01 through P2-04. Detailed evidence and limitations are recorded in the closeouts below.
 
 ## Entry and global safety
 
@@ -21,7 +22,8 @@ RESTATEMENT_CONTROL=CONDITIONAL_PASS
 PERIOD_ALIGNMENT=CONDITIONAL_PASS
 WITHDRAWAL_CHAIN=NOT_PROVEN
 WITHDRAWAL_EVIDENCE_DEBT=OPEN
-PHASE_2_IMPLEMENTATION=STARTED_BOUNDED
+PHASE_2_IMPLEMENTATION=COMPLETE_BOUNDED
+PHASE_2_IMPLEMENTATION_COMPLETE=YES
 P2_00_PLAN=PASS
 P2_01_IMPLEMENTATION=PASS
 P2_02_METADATA_PERSISTENCE=PASS
@@ -42,9 +44,16 @@ P2_08_STATUS=PASS
 P2_09A_DATASET_PUBLICATION_REPLAY_CONTRACTS=PASS
 P2_09A_STATUS=PASS
 P2_09A_ACCEPTANCE=PASS_WITH_FOLLOWUP
-P2_09_STATUS=IN_PROGRESS
-P2_09_OVERALL_COMPLETE=NO
-P2_10_STATUS=NOT_STARTED
+P2_09B_IMPLEMENTATION=PASS
+P2_09B_ACCEPTANCE=PASS
+P2_09B_STATUS=PASS
+P2_09_STATUS=PASS
+P2_09_OVERALL_COMPLETE=YES
+P2_10_IMPLEMENTATION=PASS
+P2_10_ACCEPTANCE=PASS
+P2_10_STATUS=PASS
+NEXT_WORK=PHASE_3_UNIVERSE_READ_ONLY_IMPLEMENTATION_AUDIT
+NEXT_ENVIRONMENT=WORK
 FINANCIAL_PERIOD_INTERPRETATION_IMPLEMENTED=true
 FINANCIAL_SEMANTIC_PROCESSING_IMPLEMENTED=true
 FINANCIAL_AVAILABLE_AT_IMPLEMENTED=true
@@ -91,7 +100,7 @@ Required:
 - direct/derived eligibility separation and restatement-compatible arithmetic;
 - immutable published manifest with exclusion/quarantine/gap counts.
 
-Current status: `NO`.
+Current status: `NO`. Foundation CI validates bounded replay/publication paths with synthetic fixtures, but no separately accepted PIT dataset containing the full required market/financial and receipt/content lineage is designated ready. The withdrawal-chain evidence debt remains open; the runtime does not broaden provider or historical coverage.
 
 ### P2_RESEARCH_DATASET_READY
 
@@ -103,7 +112,7 @@ Required:
 - explicit `BOUNDED_RESEARCH` or `NOT_BACKTEST_GRADE` label;
 - no unsupported action, terminal value, withdrawal, taxonomy, calendar or rights state hidden as normal data.
 
-Current status: `NO`.
+Current status: `NO`. P2-10 accepts a bounded exact-pin fixture, but it does not establish a ResearchRun-bound research dataset or `BACKTEST_GRADE` data asset; those remain separate readiness evidence.
 
 ## Cross-level invariants
 
@@ -142,8 +151,8 @@ Deferral is accepted only while unsupported dates fail closed, excluded dates an
 | P2-06 KRX normalization/session manifest | `PASS` | PR #31 merged; Foundation CI Run 81; 292 tests; PostgreSQL integration; bounded synthetic/evidence contract |
 | P2-07 OpenDART provenance | `PASS` | PR #33 merged; Run 85 / 352 tests; PostgreSQL integration; bounded synthetic provenance contract; see closeout below |
 | P2-08 financial PIT | `PASS` | PR #35 merged; Foundation CI Run 90 / 460 tests; PostgreSQL integration; no new Alembic upgrade operations; synthetic/evidence-fixture boundary; see closeout below |
-| P2-09 publication/replay | `IN_PROGRESS` | P2-09A contract layer `PASS`; P2-09B runtime/publication authority `NOT_STARTED` |
-| P2-10 research fixture acceptance | `NOT_STARTED` | bounded grade and known-gap reporting |
+| P2-09 publication/replay | `PASS` | P2-09A contracts accepted; P2-09B runtime accepted in PR #39 / Foundation CI Run 100 |
+| P2-10 research fixture acceptance | `PASS` | exact-pinned `BOUNDED_RESEARCH` fixture acceptance; restrictions and known gaps preserved |
 
 ## P2-01 acceptance closeout
 
@@ -270,7 +279,7 @@ Rights are evaluated with a trusted UTC operation clock before retry lookup, raw
 
 Quarantine and rejection are logical, evidence-preserving dispositions: raw bytes, artifact identity and capture lineage are not moved, renamed, rewritten or deleted. Findings are append-only deterministic UUID5 records with exact-retry verification, partial/conflict fail-closed behavior and one database transaction for a configured execution. P2-04 persists no arbitrary observed summary/value, payload excerpt, exception text or generic JSON/details metadata.
 
-At the P2-04 closeout, the next engineering review was `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-05 and P2-06 were subsequently accepted in PRs #29 and #31. P2-07 was later accepted in PR #33. At that historical closeout, `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT` was next; P2-08 was subsequently accepted in PR #35. The current next engineering review is `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT`; it does not approve implementation.
+At the P2-04 closeout, the next engineering review was `P2_05_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-05 and P2-06 were subsequently accepted in PRs #29 and #31. P2-07 was later accepted in PR #33. At that historical closeout, `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT` was next; P2-08 was subsequently accepted in PR #35. Later, after P2-09A acceptance, `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT` became the next review; P2-09B and P2-10 were subsequently accepted in the closeout below.
 
 ## P2-05 KRX bounded adapter acceptance closeout
 
@@ -317,7 +326,7 @@ Accepted boundaries and behavior:
 - Raw and parsed payloads are excluded from diagnostic `repr`; logical raw/capture evidence is preserved; `source_revision=None` is used when unavailable.
 - Licensed provider raw storage and durable raw storage are not approved. Encryption-at-rest implementation is deferred.
 
-This records the P2-05 closeout state: synthetic fixture/fake-transport acceptance only, not actual KRX authenticated ingestion. `P2_BOUNDED_INGEST_READY=NO` remains because real provider transport/storage are not approved. At that closeout P2-06 was not started; it was later accepted in PR #31. P2-07's read-only implementation audit became next at the later P2-06 closeout; PR #33 subsequently accepted P2-07. At that historical closeout, `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT` became next; P2-08 was later accepted in PR #35. The current next engineering review is `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT`.
+This records the P2-05 closeout state: synthetic fixture/fake-transport acceptance only, not actual KRX authenticated ingestion. `P2_BOUNDED_INGEST_READY=NO` remains because real provider transport/storage are not approved. At that closeout P2-06 was not started; it was later accepted in PR #31. P2-07's read-only implementation audit became next at the later P2-06 closeout; PR #33 subsequently accepted P2-07. At that historical closeout, `P2_08_READ_ONLY_IMPLEMENTATION_AUDIT` became next; P2-08 was later accepted in PR #35. Later, after P2-09A acceptance, `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT` became the next review; P2-09B and P2-10 were subsequently accepted in the closeout below.
 
 
 ## P2-06 KRX normalization/session manifest acceptance closeout - 2026-09-24
@@ -377,7 +386,7 @@ NEXT_WORK=P2_07_READ_ONLY_IMPLEMENTATION_AUDIT
 
 ### Deferred scope and readiness
 
-P2-06 uses synthetic/evidence fixtures and deterministic in-memory normalized representations only. It does not implement financial PIT, OpenDART, adjusted-price series, corporate-action adjustment, historical-universe completion, a full historical calendar, Parquet, normalized durable storage, dataset or ResearchRun publication, Factor/Ranking/Strategy, PAPER or LIVE. At the P2-06 historical closeout, P2-07 remained `NOT_STARTED` and `P2_07_READ_ONLY_IMPLEMENTATION_AUDIT` was next; P2-07 was subsequently accepted in PR #33 below. At the P2-06 closeout, the next engineering review was `P2_07_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-07 and P2-08 were subsequently accepted in PRs #33 and #35. The current next engineering review is `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT`; it does not approve implementation. `P2_BOUNDED_INGEST_READY=NO` remains because real KRX/OpenDART provider transport and licensed/durable storage remain unapproved. `P2_FOUNDATION_READY=PASS` does not change `P2_PIT_DATASET_READY=NO`, `P2_RESEARCH_DATASET_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO` or `LIVE_READY=NO`.
+P2-06 uses synthetic/evidence fixtures and deterministic in-memory normalized representations only. It does not implement financial PIT, OpenDART, adjusted-price series, corporate-action adjustment, historical-universe completion, a full historical calendar, Parquet, normalized durable storage, dataset or ResearchRun publication, Factor/Ranking/Strategy, PAPER or LIVE. At the P2-06 historical closeout, P2-07 remained `NOT_STARTED` and `P2_07_READ_ONLY_IMPLEMENTATION_AUDIT` was next; P2-07 was subsequently accepted in PR #33 below. At the P2-06 closeout, the next engineering review was `P2_07_READ_ONLY_IMPLEMENTATION_AUDIT`; P2-07 and P2-08 were subsequently accepted in PRs #33 and #35. Later, after P2-09A acceptance, `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT` became the next review; P2-09B and P2-10 were subsequently accepted in the closeout below. `P2_BOUNDED_INGEST_READY=NO` remains because real KRX/OpenDART provider transport and licensed/durable storage remain unapproved. `P2_FOUNDATION_READY=PASS` does not change `P2_PIT_DATASET_READY=NO`, `P2_RESEARCH_DATASET_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO` or `LIVE_READY=NO`.
 
 ## P2-07 OpenDART provenance closeout
 
@@ -595,7 +604,7 @@ WITHDRAWAL_EVIDENCE_DEBT=OPEN
 
 The accepted behavior is synthetic/evidence-fixture-only. It does not implement durable normalized financial publication, a financial observation table, real provider ingestion or real correction/withdrawal-chain authority. Acceptance does not imply broad/full historical financial coverage.
 
-At the P2-08 closeout, P2-09 had not started and its read-only implementation audit was next. P2-09A was subsequently implemented and accepted below. P2_PIT_DATASET_READY=NO remains: P2-09A is a contract layer only; runtime publication authority, durable normalized financial publication, withdrawal evidence and broader provider/session coverage remain unresolved. No Gate is promoted by this closeout.
+At the P2-08 closeout, P2-09 had not started and its read-only implementation audit was next. P2-09A was subsequently implemented and accepted below. P2_PIT_DATASET_READY=NO remained at that historical closeout because P2-09A was a contract layer only. P2-09B runtime authority was subsequently accepted below; no separately accepted PIT dataset asset has been designated ready, and withdrawal evidence and broader provider/session coverage remain unresolved. No Gate was promoted by that closeout.
 
 ## P2-09A Dataset Publication / Replay Contracts acceptance closeout
 
@@ -677,15 +686,15 @@ P2-09A used no real provider payload and did not mutate shared Supabase. P2-09 o
 
 `README_PROGRESS_BOARD_POLICY=ACCEPTED_STATE_ONLY`. The README board reflects accepted Source-of-Truth state. A merged implementation PR alone does not promote a package to accepted when a closeout is required; status-changing acceptance closeouts update the board, while ordinary bugfix/review-fix commits that do not change project state need not. Detailed evidence stays in Phase docs. The board links the Phase 0 roadmap and Phase 2 plan and acceptance records.
 
-At the P2-09A closeout, `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT` was next in the `WORK` environment. The implementation candidate and current next step are recorded below.
+At the P2-09A closeout, `P2_09B_READ_ONLY_IMPLEMENTATION_AUDIT` was next in the `WORK` environment. The implementation candidate and its later accepted outcome are recorded below.
 
-## P2-09B / P2-10 implementation candidate — 2026-09-25
+## P2-09B / P2-10 implementation candidate submission snapshot — 2026-09-25
 
 Branch: `feat/p2-09b-p2-10-phase2-completion`
 
 Source baseline: `main@fe131421959667704208abd2730abffceb238eb0`
 
-Foundation CI and acceptance closeout: pending.
+At candidate submission, Foundation CI and acceptance were pending; the accepted outcome is recorded in the closeout section below.
 
 ```text
 P2_09B_IMPLEMENTATION=PASS_LOCAL_CANDIDATE
@@ -730,3 +739,60 @@ Research acceptance accepts an exact dataset/version plus manifest SHA pin, relo
 The disposable PostgreSQL integration test was added for authoritative resolution, real replay-derived results, rights revocation, idempotency/conflicts, atomic rollback, exact pinning and DB immutability. It skipped locally because the environment had no `TEST_DATABASE_URL` or local PostgreSQL service. The full local pytest suite passed 383 tests and skipped 113 tests; the skip set includes the DB integration coverage. Ruff, formatting, mypy and git diff checks passed; the wheel was built and installed-wheel smoke tests passed. Foundation CI must provide PostgreSQL evidence before this candidate is accepted.
 
 P2-09B and P2-10 implementation do not promote `P2_BOUNDED_INGEST_READY`, PIT/research readiness, `MARKET_DATA_GATE`, `PAPER_READY` or `LIVE_READY`. No real KRX/OpenDART transport or licensed payload, shared Supabase mutation, Factor, Ranking, Strategy, backtest engine or order execution was used or added. Exact replay depends on the raw synthetic fixture bytes remaining available in the supplied temporary artifact store.
+
+
+## P2-09B publication runtime and P2-10 exact-pin fixture acceptance closeout — 2026-09-25
+
+```text
+P2_09A_DATASET_PUBLICATION_REPLAY_CONTRACTS=PASS
+P2_09A_STATUS=PASS
+P2_09A_ACCEPTANCE=PASS_WITH_FOLLOWUP
+P2_09A_FOLLOWUP=RESOLVED_BY_P2_09B
+P2_09B_IMPLEMENTATION=PASS
+P2_09B_ACCEPTANCE=PASS
+P2_09B_STATUS=PASS
+P2_09_STATUS=PASS
+P2_09_OVERALL_COMPLETE=YES
+P2_10_IMPLEMENTATION=PASS
+P2_10_ACCEPTANCE=PASS
+P2_10_STATUS=PASS
+PHASE_2_IMPLEMENTATION=COMPLETE_BOUNDED
+PHASE_2_IMPLEMENTATION_COMPLETE=YES
+PR #39=ACCEPTANCE_PASS
+IMPLEMENTATION_HEAD=b05092a7e30124d10d024e57342be9aad1a42d7a
+FOUNDATION_CI=PASS_RUN_100
+PYTHON=3.12
+PYTEST=PASS_496_TESTS
+POSTGRESQL_PUBLICATION_INTEGRATION=PASS
+MIGRATION_0004=PASS
+ALEMBIC_UPGRADE_HEAD=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_OPERATIONS
+WHEEL_SDIST_BUILD=PASS
+BUILT_WHEEL_SMOKE=PASS
+DEPENDENCY_AUDIT=PASS
+MIGRATION_CHANGED=true
+DEPENDENCY_CHANGED=false
+CONFIG_CHANGED=false
+PYPROJECT_CHANGED=false
+REAL_PROVIDER_PAYLOAD_USED=false
+SUPABASE_MUTATED=false
+P2_FOUNDATION_READY=PASS
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=NO
+FINANCIAL_PIT_GATE=CONDITIONAL_PASS
+WITHDRAWAL_CHAIN=NOT_PROVEN
+WITHDRAWAL_EVIDENCE_DEBT=OPEN
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+PHASE_3_STATUS=NOT_STARTED
+NEXT_WORK=PHASE_3_UNIVERSE_READ_ONLY_IMPLEMENTATION_AUDIT
+NEXT_ENVIRONMENT=WORK
+```
+
+The PR #39 Foundation CI used Python 3.12 and a disposable PostgreSQL 17 service. All 496 tests passed, including the publication runtime integration test; the CI did not skip PostgreSQL tests. Alembic applied migration `0004_p2_09_runtime` and `alembic check` reported no new upgrade operations. The integration test verified authoritative capture/run/policy/finding resolution, current-rights revocation, replay-derived counts/hash, exact manifest pinning, idempotent and conflicting retries, rollback of replay-generated finding writes after a failed manifest check, P2-01 row-shape compatibility, and PostgreSQL rejection of mutations to published versions and linked lineage/authority. Wheel/sdist build, installed-wheel smoke, and backend/frontend dependency audits passed.
+
+P2-09B atomically publishes replay-verified canonical manifest, recipe, capture/finding lineage and derived counts into the existing dataset registry. P2-10 reloads an exact version and manifest digest, replays current authoritative evidence, checks current rights, and returns only `BOUNDED_RESEARCH` with restrictions and known gaps intact. There is no Factor, Ranking, Strategy, or backtest implementation. Temporary synthetic artifact bytes remain necessary for replay.
+
+Phase 2 bounded implementation completion is not data readiness. `P2_BOUNDED_INGEST_READY=NO` because real provider transport and licensed/durable raw storage remain unapproved. `P2_PIT_DATASET_READY=NO` because no separately accepted PIT dataset asset with the complete required bounded market/financial lineage is designated ready; withdrawal-chain evidence also remains unresolved. `P2_RESEARCH_DATASET_READY=NO` because the accepted fixture path is not a ResearchRun-bound research dataset. `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO` remain unchanged.
