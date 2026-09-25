@@ -8,7 +8,23 @@ Phase 5 v1 is a bounded research ranking over the exact Phase 4 raw factors:
 - `LIQUIDITY_TRADING_VALUE_RAW`
 - `ACTIVITY_VOLUME_RAW`
 
-The ranking policy is not an empirical alpha claim or a return forecast. A local implementation result remains `PHASE_5_STATUS=IN_PROGRESS_PENDING_CI` until Foundation CI and PostgreSQL acceptance complete. A Phase 5 pass does not make the research fixture backtest-grade.
+The ranking policy is not an empirical alpha claim or a return forecast. Phase 5 acceptance is complete on Foundation CI Run #117; a pass does not make the research fixture backtest-grade.
+
+```text
+PHASE_5_RANKING_IMPLEMENTATION=PASS
+PHASE_5_RANKING_ACCEPTANCE=PASS
+PHASE_5_RANKING_STATUS=PASS
+PHASE_5_STATUS=PASS
+PHASE_5_IMPLEMENTATION_COMPLETE=YES
+PR #42=ACCEPTED
+CI_HEAD=3d741086b000028de8e0d0f916933f1889ba212e
+FOUNDATION_CI=PASS_RUN_117
+PYTEST=PASS_535_TESTS_NO_SKIPS
+POSTGRES_RANKING_INTEGRATION=PASS
+MIGRATION_0007=PASS
+ALEMBIC_CHECK=PASS
+NEXT_WORK=PHASE_6_BACKTESTING_BOUNDED_IMPLEMENTATION
+```
 
 ## Input authority and provenance
 
