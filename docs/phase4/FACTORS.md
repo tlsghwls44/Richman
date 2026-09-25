@@ -1,17 +1,18 @@
 # Phase 4 — Raw Factors
 
-Status: implementation rework required after acceptance review
+Status: accepted bounded raw-factor implementation
 Acceptance baseline: `main@6bd905d5252c69427226b42dded7cb1f40ae3a26`
-PR: #41 (open; not merged)
-Implementation HEAD reviewed: `a7437530874f546bd343c6cadf1e37cd9b158665`
-Foundation CI: Run #109 — PASS; Phase 4 acceptance — FAIL
+PR: #41
+Implementation HEAD accepted: `c3877a02e3eb120382cff6289a8a986c598dd1c2`
+Foundation CI: Run #112 — PASS; Phase 4 acceptance — PASS
 
 ```text
-PHASE_4_FACTORS_IMPLEMENTATION=REWORK_REQUIRED
-PHASE_4_FACTORS_ACCEPTANCE=FAIL
-PHASE_4_FACTORS_STATUS=IN_PROGRESS
-PHASE_4_STATUS=IN_PROGRESS
-PHASE_4_IMPLEMENTATION_COMPLETE=NO
+PHASE_4_FACTORS_IMPLEMENTATION=PASS
+PHASE_4_FACTORS_ACCEPTANCE=PASS
+PHASE_4_FACTORS_STATUS=PASS
+PHASE_4_STATUS=PASS
+PHASE_4_IMPLEMENTATION_COMPLETE=YES
+FACTOR_SET_VALIDATION_BLOCKER=RESOLVED
 P2_RESEARCH_DATASET_READY=YES
 RESEARCH_DATASET_SCOPE=EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH
 P2_PIT_DATASET_READY=NO
@@ -19,12 +20,12 @@ P2_BOUNDED_INGEST_READY=NO
 MARKET_DATA_GATE=NO_GO
 PAPER_READY=NO
 LIVE_READY=NO
-NEXT_WORK=PHASE_4_REWORK
+NEXT_WORK=PHASE_5_RANKING_BOUNDED_IMPLEMENTATION
 ```
 
 ## Contract and authority
 
-The public entry point is `build_factor_snapshot(engine, store, research_run_id, factor_set=FACTOR_SET_V1)`. It accepts no caller-supplied security list, Universe object, materialization, source row, or observation list. It requires a persisted `ResearchRunInputPin` and resolves that row from PostgreSQL.
+The public entry point is `build_factor_snapshot(engine, store, research_run_id, factor_set=FACTOR_SET_V1)`. It accepts no caller-supplied security list, Universe object, materialization, source row, or observation list. It requires a persisted `ResearchRunInputPin` and resolves that row from PostgreSQL. Before opening the database transaction, the builder serializes a supplied `FactorSetDefinition` in Python mode and reconstructs it through `FactorSetDefinition.model_validate`; only this newly validated object is used for advisory-lock identity, factor derivation, and persistence. This closes the `model_copy(update=...)` validator bypass.
 
 For each build, the implementation verifies the persisted input-pin digest, exact dataset/version/manifest, exact published Universe ID/version/date/hash, and the ResearchRun-to-Universe binding. It replays the dataset on the same transaction connection using `replay_published_dataset`, which rechecks current source rights. The exact persisted Universe definition is decoded, the accepted Phase 3 derivation is rerun, and every stored decision and evidence hash is compared with the replay. A different dataset, date, Universe, mutable alias, missing pin, changed persisted evidence, or denied current rights fails closed.
 
@@ -67,12 +68,16 @@ Cross-sectional normalization, percentile, z-score, winsorization, composite sco
 ## CI evidence and acceptance finding
 
 ```text
-FOUNDATION_CI_RUN=109
-CI_HEAD=a7437530874f546bd343c6cadf1e37cd9b158665
-PHASE_4_FACTORS_ACCEPTANCE=FAIL
+FOUNDATION_CI_RUN=112
+CI_HEAD=c3877a02e3eb120382cff6289a8a986c598dd1c2
+PHASE_4_FACTORS_ACCEPTANCE=PASS
+PHASE_4_FACTORS_STATUS=PASS
+PHASE_4_STATUS=PASS
+PHASE_4_IMPLEMENTATION_COMPLETE=YES
+FACTOR_SET_VALIDATION_BLOCKER=RESOLVED
 BACKEND_FOUNDATION=PASS
 FRONTEND_FOUNDATION=PASS
-PYTEST=518_PASSED_0_SKIPPED
+PYTEST=522_PASSED_0_SKIPPED
 POSTGRES_FACTOR_INTEGRATION=PASS
 MIGRATION_0006=PASS
 ALEMBIC_CHECK=PASS_NO_NEW_OPERATIONS
@@ -83,10 +88,18 @@ RUFF_CHECK=PASS
 RUFF_FORMAT=PASS
 MYPY=PASS
 REPOSITORY_GUARD=PASS
+P2_RESEARCH_DATASET_READY=YES
+RESEARCH_DATASET_SCOPE=EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=PHASE_5_RANKING_BOUNDED_IMPLEMENTATION
 ```
 
-Run #109 executed disposable PostgreSQL: 518 passed, no skips. Migration 0006, Alembic check, wheel/sdist build, installed-wheel smoke, dependency audits, repository guard, and Frontend foundation passed. Run #108's reused Universe fixture ID was corrected by a test-only change.
+The initial acceptance review identified that Pydantic's `FactorSetDefinition.model_copy(update=...)` bypasses validators. Rework commit `c3877a02e3eb120382cff6289a8a986c598dd1c2` closes the finding: `build_factor_snapshot` reconstructs and revalidates the supplied set before database access, then uses only the validated instance for the advisory-lock key, derivation, and persistence. The regression suite proves incomplete copies, duplicate copies, and nested-invalid factor definitions fail with `ValidationError` before any SQL statement executes. The accepted `FACTOR_SET_V1` remains valid; the PostgreSQL integration test publishes the normal v1 set with exactly three observations per included member and exercises deterministic exact retry.
 
-Acceptance nevertheless fails because `FactorSetDefinition.model_copy(update=...)` can create an instance with an incomplete factors tuple without running Pydantic validators. The public `build_factor_snapshot` checks only `isinstance(factor_set, FactorSetDefinition)` and then derives from the supplied tuple. A copied one-factor set can therefore be persisted under the normal factor-set ID/version, bypassing exact v1 coverage. Rework must revalidate the factor set at the public boundary and test incomplete copied sets fail before any write. This is an implementation contract blocker; CI passing does not close it.
+Foundation CI Run #112 executed on Python 3.12.14 with a disposable PostgreSQL 17 service and `TEST_DATABASE_URL`. The full pytest suite passed 522 tests with no skips, including Factor publication integration. Migration 0006, Alembic check, wheel/sdist build, installed-wheel smoke, dependency audit, repository guard, Ruff, formatting, mypy, and Frontend foundation all passed. The correction changed only FactorSet boundary validation and regression coverage; raw-factor semantics are unchanged. No real provider payload or shared Supabase resource was used.
 
-Local checks were 403 passed and 115 PostgreSQL-gated skips; CI, not that local run, is the PostgreSQL evidence. No real KRX/OpenDART payload or shared Supabase mutation was used. The previously accepted `P2_RESEARCH_DATASET_READY=YES` remains bounded synthetic/evidence research; PIT, provider ingestion, Market Data, PAPER, and LIVE gates remain closed.
+The accepted Phase 4 scope is the bounded raw-factor snapshot layer only. `P2_RESEARCH_DATASET_READY=YES` remains limited to `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`; it is not backtest-grade. `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO` remain unchanged. Momentum remains deferred pending corporate-action/adjusted-price evidence; Value and Quality remain deferred pending canonical issuer mapping. Next: `PHASE_5_RANKING_BOUNDED_IMPLEMENTATION`.
