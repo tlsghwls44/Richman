@@ -614,23 +614,17 @@ def test_materialization_hash_changes_for_market_value_and_financial_value() -> 
 
 def test_materialization_hash_distinguishes_high_precision_decimal_values() -> None:
     left = DatasetMaterialization(
-        financial_pit=(
-            _financial_selection(value=Decimal("12345678901234567890123456789")),
-        )
+        financial_pit=(_financial_selection(value=Decimal("12345678901234567890123456789")),)
     )
     right = DatasetMaterialization(
-        financial_pit=(
-            _financial_selection(value=Decimal("12345678901234567890123456788")),
-        )
+        financial_pit=(_financial_selection(value=Decimal("12345678901234567890123456788")),)
     )
     assert dataset_materialization_sha256(left) != dataset_materialization_sha256(right)
 
 
 def test_materialization_decimal_identity_is_independent_of_decimal_context() -> None:
     materialization = DatasetMaterialization(
-        financial_pit=(
-            _financial_selection(value=Decimal("12345678901234567890123456789")),
-        )
+        financial_pit=(_financial_selection(value=Decimal("12345678901234567890123456789")),)
     )
     with localcontext() as context:
         context.prec = 6
