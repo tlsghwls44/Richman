@@ -55,6 +55,9 @@ EXPECTED_TABLES = {
     "dataset_versions",
     "ingestion_runs",
     "raw_artifacts",
+    "research_run_input_pins",
+    "universe_membership_decisions",
+    "universe_snapshots",
     "validation_findings",
 }
 NOW = datetime(2026, 9, 20, 1, 2, 3, tzinfo=UTC)

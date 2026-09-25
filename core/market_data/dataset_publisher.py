@@ -888,28 +888,43 @@ def replay_published_dataset(
     engine: Engine,
     store: TemporaryLocalArtifactStore,
     pinned_dataset: PinnedDatasetRef,
+    connection: Connection | None = None,
 ) -> tuple[DatasetPublicationManifest, DatasetMaterialization]:
-    """Replay one exact published dataset/version/manifest digest."""
+    """Replay one exact published dataset/version/manifest digest.
+
+    ``connection`` lets a downstream immutable publication compose replay and
+    persistence in one transaction. It must belong to ``engine``; callers
+    cannot provide materialization or publication authority through it.
+    """
 
     if not isinstance(pinned_dataset, PinnedDatasetRef):
         raise TypeError("pinned_dataset must be an exact PinnedDatasetRef")
-    with engine.begin() as connection:
+
+    def replay(connection: Connection) -> tuple[DatasetPublicationManifest, DatasetMaterialization]:
         row = _load_registry_row(connection, pinned_dataset.dataset, for_update=True)
         if row is None or row["publication_state"] != "PUBLISHED":
             raise DatasetPublicationIntegrityError("exact published dataset version was not found")
         manifest = _manifest_from_registry_row(connection, row)
         if row["manifest_sha256"] != pinned_dataset.manifest_sha256:
             raise DatasetPublicationIntegrityError("pinned manifest digest does not match registry")
-        replay = _replay_recipe(
+        replayed = _replay_recipe(
             connection,
             engine=engine,
             store=store,
             recipe=manifest.replay_recipe,
         )
-        _verify_manifest_against_replay(manifest, replay)
-        if replay.quarantine_count != 0:
+        _verify_manifest_against_replay(manifest, replayed)
+        if replayed.quarantine_count != 0:
             raise DatasetPublicationIntegrityError("published dataset replay contains quarantine")
-        return manifest, replay.materialization
+        return manifest, replayed.materialization
+
+    if connection is not None:
+        if not isinstance(connection, Connection) or connection.engine is not engine:
+            raise TypeError("connection must be an active connection from engine")
+        return replay(connection)
+
+    with engine.begin() as owned_connection:
+        return replay(owned_connection)
 
 
 def accept_research_dataset(
