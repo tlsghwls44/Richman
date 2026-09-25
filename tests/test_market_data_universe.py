@@ -9,7 +9,7 @@ from decimal import Decimal
 from hashlib import sha256
 from inspect import signature
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
@@ -22,6 +22,13 @@ from sqlalchemy.exc import DBAPIError
 from core.config import Settings
 from core.database import create_database_engine
 from core.market_data.artifact_store import TemporaryLocalArtifactStore
+from core.market_data.backtesting import (
+    BacktestAuthorityError,
+    BacktestConflictError,
+    BacktestDefinition,
+    RankingSnapshotRef,
+    build_backtest,
+)
 from core.market_data.canonical import canonical_sha256
 from core.market_data.capture import capture_raw_artifact, request_set_sha256
 from core.market_data.contracts import DatasetVersionRef, PinnedDatasetRef
@@ -61,6 +68,9 @@ from core.market_data.krx_normalization import (
     KrxTradeActivity,
 )
 from core.market_data.persistence import (
+    backtest_fills,
+    backtest_runs,
+    backtest_steps,
     data_source_policy_versions,
     factor_observations,
     factor_snapshots,
@@ -508,13 +518,23 @@ def _payload(rows: list[dict[str, str]]) -> bytes:
 def _persisted_dataset(
     engine: Engine,
     store: TemporaryLocalArtifactStore,
+    *,
+    business_dates: tuple[date, ...] = (AS_OF,),
 ) -> tuple[PinnedDatasetRef, str]:
-    daily_request = krx_request_identity("kospi_daily_trading", AS_OF)
-    master_request = krx_request_identity("kospi_security_master", AS_OF)
-    request_set = (daily_request, master_request)
+    if not business_dates or len(set(business_dates)) != len(business_dates):
+        raise ValueError("fixture dates must be non-empty and unique")
+    daily_requests = tuple(
+        krx_request_identity("kospi_daily_trading", business_date)
+        for business_date in business_dates
+    )
+    master_requests = tuple(
+        krx_request_identity("kospi_security_master", business_date)
+        for business_date in business_dates
+    )
+    request_set = (*daily_requests, *master_requests)
     run_id = uuid4()
-    daily_capture_id = uuid4()
-    master_capture_id = uuid4()
+    daily_capture_ids = tuple(uuid4() for _ in business_dates)
+    master_capture_ids = tuple(uuid4() for _ in business_dates)
     policy_version = f"synthetic.p3.{uuid4().hex}"
     with engine.begin() as connection:
         connection.execute(
@@ -548,41 +568,50 @@ def _persisted_dataset(
                 request_set_sha256=request_set_sha256(request_set),
             )
         )
-    daily_row = {
-        "BAS_DD": "20250306",
-        "ISU_CD": "000001",
-        "ISU_NM": "Synthetic Security",
-        "MKT_NM": "Provider Label",
-        "SECT_TP_NM": "Provider Sector",
-        "TDD_CLSPRC": "101",
-        "CMPPREVDD_PRC": "-2",
-        "FLUC_RT": "-1.92",
-        "TDD_OPNPRC": "100",
-        "TDD_HGPRC": "103",
-        "TDD_LWPRC": "98",
-        "ACC_TRDVOL": "1000",
-        "ACC_TRDVAL": "101000",
-        "MKTCAP": "5000000",
-        "LIST_SHRS": "50000",
-    }
-    master_row = {
-        "ISU_CD": "STANDARD-000001",
-        "ISU_SRT_CD": "000001",
-        "ISU_NM": "Synthetic Security",
-        "ISU_ABBRV": "Synthetic",
-        "ISU_ENG_NM": "Synthetic Security",
-        "LIST_DD": "20200102",
-        "MKT_TP_NM": "Provider market label",
-        "SECUGRP_NM": "Provider security group",
-        "SECT_TP_NM": "Provider sector",
-        "KIND_STKCERT_TP_NM": "COMMON",
-        "PARVAL": "opaque source text",
-        "LIST_SHRS": "50000",
-    }
-    for capture_id, request, rows in (
-        (daily_capture_id, daily_request, [daily_row]),
-        (master_capture_id, master_request, [master_row]),
+    captures: list[tuple[UUID, object, list[dict[str, str]]]] = []
+    for index, (business_date, daily_request, master_request) in enumerate(
+        zip(business_dates, daily_requests, master_requests, strict=True)
     ):
+        opening = 100 + 10 * index
+        closing = opening + 10
+        daily_row = {
+            "BAS_DD": business_date.strftime("%Y%m%d"),
+            "ISU_CD": "000001",
+            "ISU_NM": "Synthetic Security",
+            "MKT_NM": "Provider Label",
+            "SECT_TP_NM": "Provider Sector",
+            "TDD_CLSPRC": str(closing),
+            "CMPPREVDD_PRC": "-2",
+            "FLUC_RT": "-1.92",
+            "TDD_OPNPRC": str(opening),
+            "TDD_HGPRC": str(closing + 2),
+            "TDD_LWPRC": str(opening - 2),
+            "ACC_TRDVOL": "1000",
+            "ACC_TRDVAL": "101000",
+            "MKTCAP": "5000000",
+            "LIST_SHRS": "50000",
+        }
+        master_row = {
+            "ISU_CD": "STANDARD-000001",
+            "ISU_SRT_CD": "000001",
+            "ISU_NM": "Synthetic Security",
+            "ISU_ABBRV": "Synthetic",
+            "ISU_ENG_NM": "Synthetic Security",
+            "LIST_DD": "20200102",
+            "MKT_TP_NM": "Provider market label",
+            "SECUGRP_NM": "Provider security group",
+            "SECT_TP_NM": "Provider sector",
+            "KIND_STKCERT_TP_NM": "COMMON",
+            "PARVAL": "opaque source text",
+            "LIST_SHRS": "50000",
+        }
+        captures.extend(
+            (
+                (daily_capture_ids[index], daily_request, [daily_row]),
+                (master_capture_ids[index], master_request, [master_row]),
+            )
+        )
+    for capture_id, request, rows in captures:
         capture_raw_artifact(
             engine=engine,
             store=store,
@@ -599,21 +628,23 @@ def _persisted_dataset(
         )
 
     recipe = DatasetReplayRecipe(
-        krx_daily_inputs=(
+        krx_daily_inputs=tuple(
             KrxDailyReplayInput(
-                capture_id=daily_capture_id,
+                capture_id=capture_id,
                 resource_key="kospi_daily_trading",
-                business_date=AS_OF,
+                business_date=business_date,
                 validation_evaluation_token=uuid4(),
-            ),
+            )
+            for capture_id, business_date in zip(daily_capture_ids, business_dates, strict=True)
         ),
-        krx_master_inputs=(
+        krx_master_inputs=tuple(
             KrxMasterReplayInput(
-                capture_id=master_capture_id,
+                capture_id=capture_id,
                 resource_key="kospi_security_master",
-                business_date=AS_OF,
+                business_date=business_date,
                 validation_evaluation_token=uuid4(),
-            ),
+            )
+            for capture_id, business_date in zip(master_capture_ids, business_dates, strict=True)
         ),
     )
     spec = DatasetPublicationSpec(
@@ -621,8 +652,8 @@ def _persisted_dataset(
         git_sha="1" * 40,
         dependency_lock_sha256="2" * 64,
         replay_recipe=recipe,
-        coverage_start=AS_OF,
-        coverage_end=AS_OF,
+        coverage_start=min(business_dates),
+        coverage_end=max(business_dates),
     )
     publication = build_and_publish_dataset(engine=engine, store=store, spec=spec)
     return (
@@ -1060,7 +1091,7 @@ def test_ranking_migration_publish_retry_immutability_binding_and_rollback(
                 connection.execute(
                     text("SELECT version_num FROM public.alembic_version")
                 ).scalar_one()
-                == "0007_phase5_ranking"
+                == "0008_phase6_backtesting"
             )
 
         pin, policy_version = _persisted_dataset(engine, store)
@@ -1337,5 +1368,238 @@ def test_ranking_migration_publish_retry_immutability_binding_and_rollback(
                 store=store,
                 research_run_id=run_pin.research_run_id,
             )
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.integration
+def test_backtest_migration_authority_publication_retry_immutability_rollback_and_rights(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from core.market_data import backtesting as backtesting_module
+
+    engine = _disposable_engine(monkeypatch)
+    monkeypatch.setattr("core.market_data.capture._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.validation._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.dataset_publisher._utc_now", lambda: TRUSTED_NOW)
+    store = TemporaryLocalArtifactStore(tmp_path / "backtest-artifacts")
+    dates = (AS_OF, FUTURE_DATE, date(2025, 3, 10))
+    try:
+        with engine.begin() as connection:
+            assert (
+                connection.execute(
+                    text("SELECT version_num FROM public.alembic_version")
+                ).scalar_one()
+                == "0008_phase6_backtesting"
+            )
+        pinned_dataset, policy_version = _persisted_dataset(
+            engine,
+            store,
+            business_dates=dates,
+        )
+        ranking_snapshots_for_test = []
+        for index, business_date in enumerate(dates):
+            universe_definition = _definition(
+                pin=pinned_dataset,
+                universe_id=f"phase6-universe-{index}-{uuid4().hex}",
+                as_of_date=business_date,
+                allowed_security_type_labels=("COMMON",),
+            )
+            universe = build_research_universe(
+                engine=engine,
+                store=store,
+                definition=universe_definition,
+            )
+            input_pin = ResearchRunInputPin(
+                research_run_id=uuid4(),
+                pinned_dataset=pinned_dataset,
+                universe=UniverseRef(
+                    universe_id=universe_definition.universe_id,
+                    universe_version=universe_definition.universe_version,
+                    as_of_date=business_date,
+                    universe_sha256=universe.snapshot.universe_sha256,
+                ),
+                code_git_sha="3" * 40,
+                research_config_version="phase6-input-v1",
+                research_config_sha256="4" * 64,
+            )
+            pin_research_run(engine=engine, store=store, input_pin=input_pin)
+            build_factor_snapshot(
+                engine=engine,
+                store=store,
+                research_run_id=input_pin.research_run_id,
+            )
+            ranking = build_ranking_snapshot(
+                engine=engine,
+                store=store,
+                research_run_id=input_pin.research_run_id,
+            )
+            ranking_snapshots_for_test.append(ranking.snapshot)
+
+        definition = BacktestDefinition(
+            backtest_id=f"phase6-{uuid4().hex}",
+            backtest_version="v1",
+            ranking_sequence=tuple(
+                RankingSnapshotRef(
+                    ranking_snapshot_sha256=snapshot.ranking_snapshot_sha256,
+                    as_of_date=snapshot.as_of_date,
+                )
+                for snapshot in ranking_snapshots_for_test
+            ),
+            top_k=1,
+            entry_cost_bps=5,
+            exit_cost_bps=5,
+            oos_start_signal_date=FUTURE_DATE,
+        )
+        published = build_backtest(engine=engine, store=store, definition=definition)
+        assert published.reused is False
+        assert published.result.result_grade == "BOUNDED_SYNTHETIC_BACKTEST"
+        assert [step.split.value for step in published.result.steps] == [
+            "IN_SAMPLE",
+            "OUT_OF_SAMPLE",
+        ]
+        assert [step.execution_date for step in published.result.steps] == dates[1:]
+        assert len(published.result.steps) == 2
+        assert sum(len(step.fills) for step in published.result.steps) == 2
+
+        retry = build_backtest(engine=engine, store=store, definition=definition)
+        assert retry.reused is True
+        assert retry.result.backtest_result_sha256 == published.result.backtest_result_sha256
+
+        conflicting_definition = definition.model_copy(
+            update={"entry_cost_bps": definition.entry_cost_bps + 1}
+        )
+        with pytest.raises(BacktestConflictError):
+            build_backtest(engine=engine, store=store, definition=conflicting_definition)
+
+        with engine.begin() as connection:
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(backtest_runs)
+                    .where(backtest_runs.c.backtest_id == definition.backtest_id)
+                ).scalar_one()
+                == 1
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(backtest_steps)
+                    .where(
+                        backtest_steps.c.backtest_result_sha256
+                        == published.result.backtest_result_sha256
+                    )
+                ).scalar_one()
+                == 2
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(backtest_fills)
+                    .where(
+                        backtest_fills.c.backtest_result_sha256
+                        == published.result.backtest_result_sha256
+                    )
+                ).scalar_one()
+                == 2
+            )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(backtest_runs)
+                        .where(
+                            backtest_runs.c.backtest_result_sha256
+                            == published.result.backtest_result_sha256
+                        )
+                        .values(result_grade="BACKTEST_GRADE")
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(backtest_steps)
+                        .where(
+                            backtest_steps.c.backtest_result_sha256
+                            == published.result.backtest_result_sha256
+                        )
+                        .values(split="OUT_OF_SAMPLE")
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(backtest_fills)
+                        .where(
+                            backtest_fills.c.backtest_result_sha256
+                            == published.result.backtest_result_sha256
+                        )
+                        .values(entry_open="999")
+                    )
+            partial_sha = canonical_sha256(("partial-backtest", uuid4()))
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        insert(backtest_runs).values(
+                            backtest_result_sha256=partial_sha,
+                            backtest_id=f"phase6-partial-{uuid4().hex}",
+                            backtest_version="v1",
+                            definition_sha256=canonical_sha256(("partial-definition", partial_sha)),
+                            canonical_definition=b"{}",
+                            ranking_sequence_sha256=canonical_sha256(
+                                ("partial-sequence", partial_sha)
+                            ),
+                            canonical_ranking_sequence=b"[]",
+                            result_grade="BOUNDED_SYNTHETIC_BACKTEST",
+                            step_count=2,
+                            canonical_result=b"{}",
+                            overall_metrics_sha256=canonical_sha256(("overall", partial_sha)),
+                            is_metrics_sha256=canonical_sha256(("is", partial_sha)),
+                            oos_metrics_sha256=canonical_sha256(("oos", partial_sha)),
+                            publication_state="DRAFT",
+                            created_at=TRUSTED_NOW,
+                            published_at=None,
+                        )
+                    )
+                    connection.execute(
+                        update(backtest_runs)
+                        .where(backtest_runs.c.backtest_result_sha256 == partial_sha)
+                        .values(publication_state="PUBLISHED", published_at=TRUSTED_NOW)
+                    )
+
+        rollback_definition = definition.model_copy(update={"backtest_id": "phase6-rollback"})
+
+        def fail_fill_persistence(*_args: object, **_kwargs: object) -> dict[str, object]:
+            raise RuntimeError("synthetic Backtest fill persistence failure")
+
+        with monkeypatch.context() as patch_context:
+            patch_context.setattr(backtesting_module, "_fill_values", fail_fill_persistence)
+            with pytest.raises(RuntimeError, match="fill persistence"):
+                build_backtest(
+                    engine=engine,
+                    store=store,
+                    definition=rollback_definition,
+                )
+        with engine.begin() as connection:
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(backtest_runs)
+                    .where(backtest_runs.c.backtest_id == "phase6-rollback")
+                ).scalar_one()
+                == 0
+            )
+            assert (
+                connection.execute(select(func.count()).select_from(ranking_snapshots)).scalar_one()
+                >= 3
+            )
+            connection.execute(
+                update(data_source_policy_versions)
+                .where(
+                    data_source_policy_versions.c.source_key == KRX_SOURCE_KEY,
+                    data_source_policy_versions.c.policy_version == policy_version,
+                )
+                .values(license_status="REVOKED")
+            )
+        with pytest.raises(BacktestAuthorityError):
+            build_backtest(engine=engine, store=store, definition=definition)
     finally:
         engine.dispose()

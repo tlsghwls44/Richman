@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 raw Factors accepted / Phase 5 Ranking accepted. Research-fixture readiness remains bounded, PIT/provider/trading gates remain closed
+As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 raw Factors accepted / Phase 5 Ranking accepted / Phase 6 bounded simulator locally implemented and pending Foundation CI. Research-fixture readiness remains bounded, PIT/provider/trading gates remain closed
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -483,3 +483,43 @@ NEXT_ENVIRONMENT=WORK
 The accepted v1 set contains exactly `SIZE_MARKET_CAP_RAW`, `LIQUIDITY_TRADING_VALUE_RAW`, and `ACTIVITY_VOLUME_RAW`; each INCLUDED Universe security receives exactly these three observations. The public builder reconstructs a fresh `FactorSetDefinition` from Python data and runs Pydantic validation before opening the database transaction. The revalidated value is used for lock identity, factor derivation, and persistence. Regression tests reject incomplete copies, duplicate copies, and nested-invalid `FactorDefinition` copies before database access; the PostgreSQL integration test confirms the valid v1 set still publishes and retries deterministically.
 
 Run #112 used the disposable PostgreSQL 17 service and Python 3.12.14. The full suite passed 522 tests with no skips; Factor publication integration, migration 0006, Alembic check, wheel/sdist build and installed-wheel smoke, dependency audits, repository guard, and both Foundation jobs passed. No Factor semantics changed in the rework. The initial FactorSet finding is closed; Phase 4 accepts only the exact-pinned raw-factor layer. No real provider payload or shared Supabase resource was used. Research readiness remains limited to the accepted exact-pinned synthetic/evidence fixture and does not mean backtest-grade. PIT/provider ingestion and Market Data, PAPER, and LIVE gates remain closed.
+
+## Phase 6 Backtesting bounded implementation candidate — 2026-09-25
+
+```text
+PHASE_6_BACKTESTING_IMPLEMENTATION=PASS
+PHASE_6_STATUS=IN_PROGRESS_PENDING_CI
+BASELINE_MAIN_SHA=4197a4b7e341fe6cba648962b3c27954c1b7e0a0
+BRANCH=feat/phase6-backtesting
+START_HEAD=4197a4b7e341fe6cba648962b3c27954c1b7e0a0
+WORKTREE=C:/Users/hojinshin/source/repos/Richman_Phase6_Backtesting
+MIGRATION_0008=ADDED
+POSTGRESQL_INTEGRATION=SKIPPED_LOCAL_NO_TEST_DATABASE_URL
+LOCAL_PYTEST=PASS_443_TESTS_117_DATABASE_GATED_SKIPS
+RUFF_CHECK=PASS
+RUFF_FORMAT=PASS
+MYPY=PASS
+ALEMBIC_HISTORY=PASS
+MIGRATION_OFFLINE_SQL=PASS
+BACKTEST_RESULT_GRADE=BOUNDED_SYNTHETIC_BACKTEST
+BACKTEST_GRADE_READY=NO
+ADJUSTED_PRICE_AUTHORITY=NO
+CORPORATE_ACTION_AUTHORITY=NO
+FULL_SESSION_CALENDAR=NO
+P2_RESEARCH_DATASET_READY=YES
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+PR_CREATED=NO
+NEXT_WORK=PHASE_6_FOUNDATION_CI_AND_ACCEPTANCE
+```
+
+Phase 6 v1 accepts only an ordered sequence of exact persisted Ranking snapshot references. Each Ranking is reconstructed from its ResearchRun pin, exact dataset/Universe/Factor chain, and current-rights replay. A signal at date `T` selects `rank <= top_k` with every cutoff tie retained and exact equal fractional weights. Execution is from the following supplied Ranking's dataset at its exact `T2` date using `T2` Daily OPEN and CLOSE; `T2` is `NEXT_PINNED_DATE`, not an inferred next trading session, and its score never affects selection at `T`.
+
+The versioned fill and cost assumptions use exact rational arithmetic. Definitions pin `NEXT_PINNED_DATE_OPEN_CLOSE_V1`, `FIXED_ENTRY_EXIT_BPS_V1`, integer entry/exit bps, and an explicit OOS signal-date boundary. Overall, IS, and OOS outputs retain exact gross/net returns, costs, equity, and drawdown. Migration `0008_phase6_backtesting` stores the canonical run, ordered steps, and fills with Ranking foreign keys, result hashes, single-transaction publication, exact retry/conflict behavior, and database immutability/completeness guards.
+
+This is a simulator-correctness/PIT-mechanics/fill-cost-reproducibility fixture only. PIT completeness, adjusted prices, corporate-action authority, and full calendar coverage remain absent; no `BACKTEST_GRADE` or strategy-performance claim is made. Sharpe, CAGR, alpha, beta, annualized volatility, optimizer, realistic order execution, PAPER, and LIVE remain outside this phase. Local Foundation checks passed with 443 tests and 117 expected skips because `TEST_DATABASE_URL` was unset. The PostgreSQL integration package is committed as required acceptance evidence but remains pending execution in Foundation CI. See [Phase 6 Backtesting](../phase6/BACKTESTING.md).
+
+Next: PR review, Foundation CI with disposable PostgreSQL, Phase 6 acceptance, final documentation update, and merge.

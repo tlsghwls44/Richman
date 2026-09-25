@@ -49,6 +49,9 @@ from core.market_data.persistence import (
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_TABLES = {
     "artifact_captures",
+    "backtest_fills",
+    "backtest_runs",
+    "backtest_steps",
     "data_source_policy_versions",
     "dataset_version_captures",
     "dataset_version_findings",
@@ -184,10 +187,18 @@ def test_market_data_schema_constraints_and_lineage(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0007_phase5_ranking"
+                == "0008_phase6_backtesting"
             )
 
             expected_primary_keys = {
+                "backtest_runs": {"backtest_result_sha256"},
+                "backtest_steps": {"backtest_result_sha256", "step_index"},
+                "backtest_fills": {
+                    "backtest_result_sha256",
+                    "step_index",
+                    "market",
+                    "short_code",
+                },
                 "data_source_policy_versions": {"source_key", "policy_version"},
                 "ingestion_runs": {"run_id"},
                 "raw_artifacts": {"content_sha256", "content_length"},
