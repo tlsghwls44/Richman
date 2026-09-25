@@ -179,7 +179,7 @@ def test_market_data_schema_constraints_and_lineage(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0004_p2_09_runtime"
+                == "0005_phase3_universe"
             )
 
             expected_primary_keys = {
@@ -511,7 +511,7 @@ def test_market_data_downgrade_preserves_public_and_reupgrades(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0004_p2_09_runtime"
+                == "0005_phase3_universe"
             )
     finally:
         engine.dispose()
