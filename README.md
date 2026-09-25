@@ -3,12 +3,13 @@
 Personal Autonomous Quant Trading Platform — 한국 주식 Quant Platform의 안전한 개발 기반.
 
 Source of Truth: `main`<br>
-Acceptance base before PR #39: `main@fe131421959667704208abd2730abffceb238eb0`<br>
-Implementation HEAD: `b05092a7e30124d10d024e57342be9aad1a42d7a` | PR #39
+Acceptance base before Phase 3 PR #40: `main@4db6dd5090cfb3d2ff998e2a201a48112dcf4932`<br>
+P2-09B/P2-10 implementation HEAD: `b05092a7e30124d10d024e57342be9aad1a42d7a` | PR #39<br>
+Phase 3 implementation HEAD: `e77e135df096c5c833b284474bcc0f3d78a69b06` | PR #40
 
-Phase 1 Foundation and P2-00 through P2-10 bounded implementation packages are accepted. P2-09B publication/replay runtime and P2-10 exact-pin fixture acceptance passed Foundation CI Run #100 on the implementation HEAD above. This completes Phase 2 bounded implementation; PIT/research dataset readiness and Market Data, PAPER and LIVE gates remain closed. No real KRX/OpenDART payload or shared Supabase write was used. Evidence and limitations are in the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md) and [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md).
+Phase 1 Foundation and P2-00 through P2-10 bounded implementation packages are accepted. P2-09B and P2-10 passed Foundation CI Run #100. Phase 2 bounded implementation is complete. Phase 3 now accepts a bounded ResearchRun-pinned research fixture; PIT readiness, provider ingestion, Market Data, PAPER and LIVE gates remain closed. No real KRX/OpenDART payload or shared Supabase write was used. Evidence and limitations are in the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md), [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md), and [Phase 3 Universe](docs/phase3/UNIVERSE.md).
 
-The Phase 3 point-in-time Universe candidate is implemented on `feat/phase3-universe`, based on `main@4db6dd5090cfb3d2ff998e2a201a48112dcf4932`. It requires an exact P2-09 dataset/version/manifest pin, derives included and excluded decisions from exact as-of KRX Daily/Master evidence, and persists immutable snapshots. Local unit tests, Ruff and mypy pass; PostgreSQL integration is pending Foundation CI. Phase 3 does not promote P2 research/PIT readiness or Market Data, PAPER or LIVE gates. See [Phase 3 Universe](docs/phase3/UNIVERSE.md).
+Phase 3 point-in-time Universe was accepted with PR #40 on `e77e135df096c5c833b284474bcc0f3d78a69b06`. Foundation CI Run #105 passed: 508 tests, including disposable PostgreSQL Universe integration; migration 0005, Alembic check, wheel/sdist build, installed-wheel smoke, and dependency audit passed. This accepts only bounded exact-pin Universe and ResearchRun input-pin behavior. `P2_RESEARCH_DATASET_READY=YES` is limited to the `BOUNDED_RESEARCH` fixture with restrictions and known gaps; it is not backtest-grade. PIT/provider ingestion and Market Data, PAPER and LIVE gates remain closed. See [Phase 3 Universe](docs/phase3/UNIVERSE.md).
 
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
@@ -16,14 +17,15 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 
 ### Current Position
 
-- Current Phase: Phase 3 - Universe (local implementation candidate; CI pending)
-- Current accepted packages: P2-00 through P2-10
+- Current Phase: Phase 3 — Universe (accepted)
+- Current accepted packages: P2-00 through P2-10; Phase 3 Universe
 - P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
 - P2-10: `PASS` (bounded exact-pin research fixture acceptance)
 - Phase 2 bounded implementation: `COMPLETE`
-- Next work: `PHASE_3_FOUNDATION_CI_AND_ACCEPTANCE`
+- Phase 3 Universe: `PASS`
+- Next work: `PHASE_4_FACTORS_BOUNDED_IMPLEMENTATION`
 
-PR #39 implements P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: backend and frontend passed; PostgreSQL integration ran; pytest reported 496 passed; migration, Alembic check, package build, wheel smoke and dependency audits passed. P2-09 acceptance is a bounded runtime/fixture acceptance, not broad provider readiness. `P2_PIT_DATASET_READY=NO` and `P2_RESEARCH_DATASET_READY=NO` remain: no separately accepted PIT dataset or ResearchRun-bound research dataset is ready. Real provider transport/storage remains unapproved; Market Data, PAPER and LIVE gates remain closed.
+PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
 
 ### Overall Lifecycle
 
@@ -32,7 +34,7 @@ PR #39 implements P2-09B authoritative replay/publication and P2-10 exact-pinned
 | Phase 0 | Research / Architecture | ✅ ACCEPTED |
 | Phase 1 | Project Foundation | ✅ ACCEPTED |
 | Phase 2 | Market Data | ✅ BOUNDED IMPLEMENTATION COMPLETE / DATA GATES CLOSED |
-| Phase 3 | Universe | IN PROGRESS - LOCAL IMPLEMENTATION CANDIDATE / CI PENDING |
+| Phase 3 | Universe | ✅ PASS — BOUNDED POINT-IN-TIME UNIVERSE |
 | Phase 4 | Factors | ⬜ NOT_STARTED |
 | Phase 5 | Ranking | ⬜ NOT_STARTED |
 | Phase 6 | Backtesting | ⬜ NOT_STARTED |
@@ -61,7 +63,7 @@ PR #39 implements P2-09B authoritative replay/publication and P2-10 exact-pinned
 | P2-09 | Dataset Publication / Replay | ✅ PASS — P2-09A CONTRACTS + P2-09B RUNTIME |
 | P2-10 | Research Fixture Acceptance | ✅ PASS — BOUNDED EXACT-PIN FIXTURE |
 
-P2-09B and P2-10 were accepted with Foundation CI Run #100, including PostgreSQL 17 integration against the workflow's disposable service. The run reported 496 passed; Alembic upgrade/check, wheel/sdist build, installed-wheel smoke and dependency audits passed. No source API or real provider payload was used. The package acceptance completes bounded Phase 2 implementation only; P2_BOUNDED_INGEST_READY, P2_PIT_DATASET_READY, P2_RESEARCH_DATASET_READY, MARKET_DATA_GATE, PAPER and LIVE remain closed.
+At the Phase 2 closeout, P2-09B and P2-10 passed Foundation CI Run #100, including disposable PostgreSQL integration (496 tests passed). Phase 3 subsequently added and accepted exact ResearchRun pinning for the bounded research fixture. Provider ingestion, PIT dataset readiness, Market Data, PAPER and LIVE remain closed; no source API or real provider payload was used.
 
 ### Current Gates
 
@@ -84,17 +86,22 @@ P2_10_STATUS=PASS
 PHASE_2_IMPLEMENTATION_COMPLETE=YES
 P2_BOUNDED_INGEST_READY=NO
 P2_PIT_DATASET_READY=NO
-P2_RESEARCH_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=YES
+P2_RESEARCH_DATASET_SCOPE=BOUNDED_RESEARCH_FIXTURE_WITH_RESTRICTIONS_AND_KNOWN_GAPS
+BACKTEST_GRADE=NO
 FINANCIAL_PIT_GATE=CONDITIONAL_PASS
 WITHDRAWAL_CHAIN=NOT_PROVEN
 MARKET_DATA_GATE=NO_GO
 PAPER_READY=NO
 LIVE_READY=NO
-NEXT_WORK=PHASE_3_FOUNDATION_CI_AND_ACCEPTANCE
-NEXT_ENVIRONMENT=WORK
 PHASE_3_UNIVERSE_IMPLEMENTATION=PASS
-PHASE_3_STATUS=IN_PROGRESS_PENDING_CI
+PHASE_3_UNIVERSE_ACCEPTANCE=PASS
+PHASE_3_UNIVERSE_STATUS=PASS
+PHASE_3_STATUS=PASS
+PHASE_3_IMPLEMENTATION_COMPLETE=YES
 RESEARCH_RUN_PINNING=PASS
+NEXT_WORK=PHASE_4_FACTORS_BOUNDED_IMPLEMENTATION
+NEXT_ENVIRONMENT=WORK
 ```
 
 ### Source Documents
@@ -235,6 +242,6 @@ Vercel Preview 프로젝트 연결과 Supabase 비운영 연결은 [외부 설�
 
 ## Next Work
 
-Phase 3 implements an exact-pinned `BOUNDED_RESEARCH_UNIVERSE` with immutable membership decisions and a minimum ResearchRun input pin. Local validation passed for unit behavior, Ruff, formatting and mypy. PostgreSQL integration was skipped locally because no disposable PostgreSQL URL was configured; Foundation CI and acceptance are next. Phase 3 does not implement factors, ranking, backtesting, strategy logic or execution, and does not promote any Phase 2 or trading readiness gate. See [Phase 3 Universe](docs/phase3/UNIVERSE.md).
+PR #40 accepts the bounded point-in-time Universe and immutable ResearchRun input pin on HEAD `e77e135df096c5c833b284474bcc0f3d78a69b06`. Foundation CI Run #105 passed on that head: 508 passed, including PostgreSQL Universe integration; migration 0005, Alembic check, wheel/sdist build and install smoke, and dependency audit passed. The Research dataset gate is YES only for the exact-pinned `BOUNDED_RESEARCH` fixture with restrictions/known gaps; PIT remains NO. Phase 3 does not add Factors, Ranking, Backtesting, strategy or execution. `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO`. Next: `PHASE_4_FACTORS_BOUNDED_IMPLEMENTATION`.
 
 [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md) · [ADR Index](docs/decisions/README.md)

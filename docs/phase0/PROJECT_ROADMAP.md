@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete (P2-00 through P2-10 accepted; Foundation Ready; downstream data gates remain closed)
+As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted; research-fixture readiness is bounded, PIT/provider/trading gates remain closed
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -292,25 +292,46 @@ NEXT_ENVIRONMENT=WORK
 
 P2-09B now resolves capture, ingestion-run, policy and validation-finding authority from PostgreSQL, rechecks current rights, replays accepted P2-06/P2-08 paths, recomputes counts and the exact materialization digest, and publishes immutable registry metadata and lineage in one transaction. Exact retries are idempotent; conflicting retries fail closed. Migration 0004 preserves P2-01 rows and adds append-only P2-09 registry/lineage guards. Run 100 used disposable PostgreSQL; the integration test verified exact pin/replay, rights revocation, idempotent/conflicting retry, rollback of replay-generated finding writes on failed manifest verification, and mutation rejection for published records and their capture/finding/run lineage.
 
-P2-10 accepts only exact dataset-version plus manifest-digest pins, replays the bounded synthetic/evidence fixture, preserves required restrictions and known gaps, and labels the result `BOUNDED_RESEARCH`. This package acceptance does not establish a ready PIT dataset or ResearchRun-bound research dataset; both readiness gates remain `NO`. Real KRX/OpenDART transport and licensed/durable provider storage remain unapproved. No real provider payload or shared Supabase write was used. Phase 2 bounded implementation completion is distinct from `MARKET_DATA_GATE=NO_GO`, and does not enable PAPER or LIVE. Phase 3 remains `NOT_STARTED`; the next candidate is a separate Phase 3 Universe read-only audit.
+P2-10 accepts only exact dataset-version plus manifest-digest pins, replays the bounded synthetic/evidence fixture, preserves required restrictions and known gaps, and labels the result `BOUNDED_RESEARCH`. At this P2-09B/P2-10 closeout, the PIT and ResearchRun-bound research readiness gates were `NO`; Phase 3 was then `NOT_STARTED`. The Phase 3 Universe closeout below subsequently accepts the ResearchRun pin for the bounded research fixture and sets `P2_RESEARCH_DATASET_READY=YES`, while PIT remains `NO`. Real KRX/OpenDART transport and licensed/durable provider storage remain unapproved. No real provider payload or shared Supabase write was used. Phase 2 bounded implementation completion is distinct from `MARKET_DATA_GATE=NO_GO`, and does not enable PAPER or LIVE.
 
-## Phase 3 Universe bounded implementation candidate - 2026-09-25
+## Phase 3 Universe acceptance closeout — 2026-09-25
 
 ```text
 PHASE_3_UNIVERSE_IMPLEMENTATION=PASS
-PHASE_3_STATUS=IN_PROGRESS_PENDING_CI
-RESEARCH_RUN_PINNING=PASS
-LOCAL_PYTEST=394_PASSED_114_SKIPPED
-POSTGRES_INTEGRATION=SKIPPED_LOCAL
-P2_RESEARCH_DATASET_READY=NO
+PHASE_3_UNIVERSE_ACCEPTANCE=PASS
+PHASE_3_UNIVERSE_STATUS=PASS
+PHASE_3_STATUS=PASS
+PHASE_3_IMPLEMENTATION_COMPLETE=YES
+PR #40=ACCEPTANCE_PASS
+ACCEPTANCE_BASELINE=main@4db6dd5090cfb3d2ff998e2a201a48112dcf4932
+IMPLEMENTATION_HEAD=e77e135df096c5c833b284474bcc0f3d78a69b06
+FOUNDATION_CI=PASS_RUN_105
+BACKEND_FOUNDATION=PASS
+FRONTEND_FOUNDATION=PASS
+PYTEST=PASS_508_TESTS
+POSTGRESQL_UNIVERSE_INTEGRATION=PASS
+MIGRATION_0005=PASS
+ALEMBIC_CHECK=PASS
+WHEEL_SDIST_BUILD=PASS
+BUILT_WHEEL_SMOKE=PASS
+DEPENDENCY_AUDIT=PASS
+P2_RESEARCH_DATASET_READY=YES
+P2_RESEARCH_DATASET_SCOPE=BOUNDED_RESEARCH_FIXTURE_WITH_RESTRICTIONS_AND_KNOWN_GAPS
 P2_PIT_DATASET_READY=NO
 P2_BOUNDED_INGEST_READY=NO
 MARKET_DATA_GATE=NO_GO
 PAPER_READY=NO
 LIVE_READY=NO
-NEXT_WORK=PHASE_3_FOUNDATION_CI_AND_ACCEPTANCE
+NEXT_WORK=PHASE_4_FACTORS_BOUNDED_IMPLEMENTATION
+NEXT_ENVIRONMENT=WORK
 ```
 
-The local candidate is on `feat/phase3-universe`, based on the required `main@4db6dd5090cfb3d2ff998e2a201a48112dcf4932`. It builds a `BOUNDED_RESEARCH_UNIVERSE` only from P2-10 exact dataset/version/manifest replay and exact-as-of P2-06 KRX Daily/Master observations. Membership decisions preserve included and excluded outcomes, machine-readable reasons, and bounded source evidence. Exact source rights are rechecked in the same transaction that publishes the immutable Universe snapshot.
+PR #40 accepts a point-in-time `BOUNDED_RESEARCH_UNIVERSE` built only from the exact P2-09/P2-10 published dataset and manifest pin and exact-as-of P2-06 KRX Daily/Master evidence. Every observed security receives an included or excluded decision with structured reasons and bounded evidence. Future listings are excluded; future snapshots cannot change past membership; current-universe lists are not an input. Universe identity is deterministic over the exact dataset pin, manifest/materialization identity, as-of date, markets, rule/configuration and sorted decisions. Current rights are rechecked during authoritative replay and ResearchRun pinning.
 
-Migration `0005_phase3_universe` adds immutable Universe snapshot/decision persistence and a minimum ResearchRun input pin for exact dataset/manifest, Universe hash, code SHA, and config version/hash. The local suite reports 394 passed and 114 skipped. Ruff, formatting, mypy, diff checks, Alembic history, and offline SQL generation pass. PostgreSQL integration is written but skipped locally without `TEST_DATABASE_URL`; Foundation CI must run it before acceptance. ResearchRun pinning does not establish P2_RESEARCH_DATASET_READY because the existing dataset/rights/coverage acceptance evidence is still incomplete. Phase 3 does not add Factors, Ranking, backtesting, strategy or execution. See [Phase 3 Universe](../phase3/UNIVERSE.md).
+Foundation CI Run #105 ran on `e77e135df096c5c833b284474bcc0f3d78a69b06`. The disposable PostgreSQL suite reported 508 passed with no skipped database tests. Migration 0005 upgrade, Alembic check, wheel/sdist build, installed-wheel smoke and dependency audit passed. The earlier local run had 394 passed and 114 PostgreSQL-gated skips; CI supplied the required database evidence.
+
+Migration `0005_phase3_universe` persists immutable Universe snapshots, membership decisions and ResearchRun input pins. Exact retries are idempotent; semantic conflicts fail closed. PostgreSQL integration verified exact pinned replay, membership decisions, ResearchRun pin creation/retry/conflict, current-rights revocation and immutability guards. The ResearchRun pin binds exact dataset/version/manifest, Universe/date/hash, code SHA and research config version/hash.
+
+`P2_RESEARCH_DATASET_READY=YES` is limited to the accepted synthetic/evidence-backed `BOUNDED_RESEARCH` fixture, exact manifest pin, deterministic replay and ResearchRun input pin with restrictions and known gaps explicit. It does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO` remains because no separately accepted complete PIT dataset asset is established and withdrawal-chain evidence remains unresolved. `P2_BOUNDED_INGEST_READY=NO` because real provider transport/storage remains unapproved. `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO` remain.
+
+Phase 3 does not implement Factors, Ranking, Backtesting, strategy logic, broker connectivity, PAPER/LIVE or real provider transport/payload. No shared Supabase resource was mutated. Next bounded work is `PHASE_4_FACTORS_BOUNDED_IMPLEMENTATION`; this does not authorize backtest-grade claims or open any market/trading gate.

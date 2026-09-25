@@ -1,19 +1,32 @@
 # Phase 3 — Point-in-Time Research Universe
 
-Status: local implementation candidate complete; Foundation CI and acceptance pending.<br>
-Baseline: `main@4db6dd5090cfb3d2ff998e2a201a48112dcf4932`<br>
-Branch: `feat/phase3-universe`
+Status: accepted bounded Phase 3 Universe<br>
+Acceptance baseline: `main@4db6dd5090cfb3d2ff998e2a201a48112dcf4932`<br>
+PR #40 implementation HEAD: `e77e135df096c5c833b284474bcc0f3d78a69b06`
 
 ```text
 PHASE_3_UNIVERSE_IMPLEMENTATION=PASS
-PHASE_3_STATUS=IN_PROGRESS_PENDING_CI
+PHASE_3_UNIVERSE_ACCEPTANCE=PASS
+PHASE_3_UNIVERSE_STATUS=PASS
+PHASE_3_STATUS=PASS
+PHASE_3_IMPLEMENTATION_COMPLETE=YES
 RESEARCH_RUN_PINNING=PASS
-P2_RESEARCH_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=YES
+P2_RESEARCH_DATASET_SCOPE=BOUNDED_RESEARCH_FIXTURE_WITH_RESTRICTIONS_AND_KNOWN_GAPS
+BACKTEST_GRADE=NO
 P2_PIT_DATASET_READY=NO
 P2_BOUNDED_INGEST_READY=NO
 MARKET_DATA_GATE=NO_GO
 PAPER_READY=NO
 LIVE_READY=NO
+FOUNDATION_CI=PASS_RUN_105
+PYTEST=PASS_508_TESTS
+POSTGRESQL_UNIVERSE_INTEGRATION=PASS
+MIGRATION_0005=PASS
+ALEMBIC_CHECK=PASS
+WHEEL_SDIST_BUILD=PASS
+BUILT_WHEEL_SMOKE=PASS
+DEPENDENCY_AUDIT=PASS
 ```
 
 ## Contract and authority
@@ -62,12 +75,12 @@ Migration `0005_phase3_universe` adds:
 
 Universe writes use a draft-to-published transaction. Exact retries replay current rights and are idempotent. A conflicting retry at the same Universe ID/version/as-of fails closed. Database triggers prevent mutation after publication; ResearchRun input pins are append-only. Pinning a ResearchRun replays current source authority and confirms that it reproduces the exact persisted Universe before writing the run pin.
 
-`RESEARCH_RUN_PINNING=PASS` means this identity/persistence contract exists; it is not a backtest engine and does not satisfy the complete P2 research-dataset acceptance. Phase 2 remains synthetic/evidence-fixture scoped, uses temporary raw storage, and retains its PIT, withdrawal, calendar, provider-coverage, and rights evidence debts.
+`RESEARCH_RUN_PINNING=PASS` records an immutable exact dataset/manifest, Universe, code and configuration input pin. Together with P2-10 exact replay and the `BOUNDED_RESEARCH` grade, this satisfies `P2_RESEARCH_DATASET_READY=YES` only for the accepted synthetic/evidence fixture with restrictions and known gaps explicit. It does not establish `BACKTEST_GRADE` or PIT dataset readiness. Phase 2 remains synthetic/evidence-fixture scoped, uses temporary raw storage, and retains PIT, withdrawal, calendar, provider-coverage, and rights evidence debts.
 
 ## Scope boundary and validation
 
 This package does not add Factors, normalization, Ranking, a backtest engine, portfolio construction, strategy logic, broker/KIS integration, PAPER/LIVE, real provider transport, real provider payload acquisition, or current-universe historical backfill. Market Data readiness and trading gates remain closed.
 
-Local validation covers exact pins and aliases, exact as-of selection, future listing defense, market and no-trade exclusions, missing/pairing evidence, opaque security labels, explicit thresholds, deterministic hashes, input-order invariance, future snapshot isolation, changed rule/pin identity, and duplicate-decision rejection. The disposable PostgreSQL integration test covers exact replay, idempotent/conflicting retries, immutable snapshot/decision/run records, ResearchRun pinning, and rights revocation. It is skipped locally when `TEST_DATABASE_URL` is unavailable and must run in Foundation CI.
+Local validation covers exact pins and aliases, exact as-of selection, future listing defense, market and no-trade exclusions, missing/pairing evidence, opaque security labels, explicit thresholds, deterministic hashes, input-order invariance, future snapshot isolation, changed rule/pin identity, and duplicate-decision rejection. The disposable PostgreSQL integration test covers exact replay, idempotent/conflicting retries, immutable snapshot/decision/run records, ResearchRun pinning, and rights revocation. It ran in Foundation CI Run #105 against the workflow's disposable PostgreSQL service.
 
-The final local run reported 394 passed and 114 skipped; skips were PostgreSQL-gated checks because no disposable `TEST_DATABASE_URL` was configured. Ruff, Ruff format check, mypy, `git diff --check`, Alembic history, and offline Alembic SQL generation passed. One existing FastAPI/Starlette test-client deprecation warning remains.
+Final CI on implementation HEAD `e77e135df096c5c833b284474bcc0f3d78a69b06` reported 508 passed and no skipped database tests. Backend and frontend Foundation jobs passed, including migration 0005 upgrade, Alembic check, wheel/sdist build, installed-wheel smoke, and dependency audits. The earlier local run reported 394 passed and 114 skipped because no local disposable `TEST_DATABASE_URL` was configured.
