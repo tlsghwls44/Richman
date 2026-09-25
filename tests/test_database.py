@@ -20,6 +20,9 @@ EXPECTED_MARKET_DATA_TABLES = {
     "dataset_versions",
     "ingestion_runs",
     "raw_artifacts",
+    "research_run_input_pins",
+    "universe_membership_decisions",
+    "universe_snapshots",
     "validation_findings",
 }
 
