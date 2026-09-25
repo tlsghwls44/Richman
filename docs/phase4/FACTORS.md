@@ -1,7 +1,7 @@
 # Phase 4 — Raw Factors
 
-Status: local bounded implementation candidate; Foundation CI and Phase 4 acceptance pending  
-Baseline: `main@6bd905d5252c69427226b42dded7cb1f40ae3a26`  
+Status: local bounded implementation candidate; Foundation CI and Phase 4 acceptance pending
+Baseline: `main@6bd905d5252c69427226b42dded7cb1f40ae3a26`
 Branch: `feat/phase4-factors`
 
 ```text
@@ -59,6 +59,17 @@ Publication writes the draft snapshot, all observations, and published state in 
 Cross-sectional normalization, percentile, z-score, winsorization, composite score, ranking, weighting, portfolio construction, and backtesting remain outside Phase 4. They are downstream work, beginning with the Phase 5 Ranking contract.
 
 ## Validation and remaining work
+
+```text
+LOCAL_PYTEST=PASS_403_TESTS
+POSTGRESQL_INTEGRATION=SKIPPED_LOCAL_NO_TEST_DATABASE_URL
+RUFF_CHECK=PASS
+RUFF_FORMAT=PASS
+MYPY=PASS
+ALEMBIC_HISTORY=PASS
+ALEMBIC_OFFLINE_SQL=PASS
+GIT_DIFF_CHECK=PASS
+```
 
 The local contract suite covers exact raw values, included-only membership, missing-evidence failure, float rejection, mutable dataset aliases, row-injection API absence, duplicate rejection, deterministic observation/snapshot identity, order invariance, and identity changes from Universe, factor definition/version, and source values. The PostgreSQL integration test covers migration 0006, publication and exact persistence, idempotent/conflicting retry, immutable records, exact ResearchRun/Universe binding, current-rights revocation, and rollback with no partial factor publication.
 
