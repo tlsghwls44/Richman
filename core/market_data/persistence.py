@@ -1152,6 +1152,319 @@ Index(
     ranking_entries.c.rank,
 )
 
+sector_regime_snapshots = Table(
+    "sector_regime_snapshots",
+    market_data_metadata,
+    Column("sector_regime_snapshot_sha256", Text, nullable=False),
+    Column("ranking_snapshot_sha256", Text, nullable=False),
+    Column("research_run_id", Uuid(as_uuid=True), nullable=False),
+    Column("input_pin_sha256", Text, nullable=False),
+    Column("dataset_id", Text, nullable=False),
+    Column("dataset_version", Text, nullable=False),
+    Column("manifest_sha256", Text, nullable=False),
+    Column("materialization_sha256", Text, nullable=False),
+    Column("universe_id", Text, nullable=False),
+    Column("universe_version", Text, nullable=False),
+    Column("universe_sha256", Text, nullable=False),
+    Column("as_of_date", Date, nullable=False),
+    Column("definition_id", Text, nullable=False),
+    Column("definition_version", Text, nullable=False),
+    Column("definition_sha256", Text, nullable=False),
+    Column("canonical_definition", LargeBinary, nullable=False),
+    Column("ranking_policy_version", Text, nullable=False),
+    Column("sector_assignment_version", Text, nullable=False),
+    Column("exposure_policy_version", Text, nullable=False),
+    Column("max_sector_share_numerator", Text, nullable=False),
+    Column("max_sector_share_denominator", Text, nullable=False),
+    Column("breadth_policy_version", Text, nullable=False),
+    Column("positive_threshold_numerator", Text, nullable=False),
+    Column("positive_threshold_denominator", Text, nullable=False),
+    Column("negative_threshold_numerator", Text, nullable=False),
+    Column("negative_threshold_denominator", Text, nullable=False),
+    Column("assignment_count", BigInteger, nullable=False),
+    Column("exposure_count", BigInteger, nullable=False),
+    Column("advancing_count", BigInteger, nullable=False),
+    Column("unchanged_count", BigInteger, nullable=False),
+    Column("declining_count", BigInteger, nullable=False),
+    Column("net_breadth_numerator", Text, nullable=False),
+    Column("net_breadth_denominator", Text, nullable=False),
+    Column("regime_classification", Text, nullable=False),
+    Column("result_grade", Text, nullable=False),
+    Column("canonical_snapshot", LargeBinary, nullable=False),
+    Column("publication_state", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("published_at", DateTime(timezone=True), nullable=True),
+    PrimaryKeyConstraint("sector_regime_snapshot_sha256", name="pk_sector_regime_snapshots"),
+    UniqueConstraint(
+        "ranking_snapshot_sha256",
+        "definition_id",
+        "definition_version",
+        name="uq_sector_regime_snapshots_ranking_definition",
+    ),
+    UniqueConstraint(
+        "sector_regime_snapshot_sha256",
+        "ranking_snapshot_sha256",
+        "as_of_date",
+        name="uq_sector_regime_snapshots_exact_ranking_date",
+    ),
+    ForeignKeyConstraint(
+        ["ranking_snapshot_sha256"],
+        ["market_data.ranking_snapshots.ranking_snapshot_sha256"],
+        name="fk_sector_regime_snapshots_ranking",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "sector_regime_snapshot_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND ranking_snapshot_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND input_pin_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND manifest_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND materialization_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND universe_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND definition_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_sector_regime_snapshots_hashes",
+    ),
+    CheckConstraint(
+        "btrim(dataset_id) <> '' AND btrim(dataset_version) <> '' "
+        "AND btrim(universe_id) <> '' AND btrim(universe_version) <> '' "
+        "AND btrim(definition_id) <> '' AND btrim(definition_version) <> ''",
+        name="ck_sector_regime_snapshots_identity",
+    ),
+    CheckConstraint(
+        "ranking_policy_version = 'p5-ranking-snapshot-v1' "
+        "AND sector_assignment_version = 'p7-source-sector-assignment-v1' "
+        "AND exposure_policy_version = 'RANKING_MEMBER_SHARE_V1' "
+        "AND breadth_policy_version = 'SOURCE_BREADTH_THRESHOLD_V1'",
+        name="ck_sector_regime_snapshots_policy_versions",
+    ),
+    CheckConstraint(
+        "max_sector_share_numerator ~ '^(0|[1-9][0-9]*)$' "
+        "AND max_sector_share_denominator ~ '^[1-9][0-9]*$' "
+        "AND positive_threshold_numerator ~ '^(0|[1-9][0-9]*|-[1-9][0-9]*)$' "
+        "AND positive_threshold_denominator ~ '^[1-9][0-9]*$' "
+        "AND negative_threshold_numerator ~ '^(0|[1-9][0-9]*|-[1-9][0-9]*)$' "
+        "AND negative_threshold_denominator ~ '^[1-9][0-9]*$' "
+        "AND net_breadth_numerator ~ '^(0|[1-9][0-9]*|-[1-9][0-9]*)$' "
+        "AND net_breadth_denominator ~ '^[1-9][0-9]*$'",
+        name="ck_sector_regime_snapshots_rational_syntax",
+    ),
+    CheckConstraint(
+        "max_sector_share_numerator::numeric <= max_sector_share_denominator::numeric "
+        "AND positive_threshold_numerator::numeric BETWEEN "
+        "-positive_threshold_denominator::numeric AND positive_threshold_denominator::numeric "
+        "AND negative_threshold_numerator::numeric BETWEEN "
+        "-negative_threshold_denominator::numeric AND negative_threshold_denominator::numeric "
+        "AND negative_threshold_numerator::numeric * positive_threshold_denominator::numeric "
+        "< positive_threshold_numerator::numeric * negative_threshold_denominator::numeric "
+        "AND net_breadth_numerator::numeric BETWEEN "
+        "-net_breadth_denominator::numeric AND net_breadth_denominator::numeric",
+        name="ck_sector_regime_snapshots_rational_bounds",
+    ),
+    CheckConstraint(
+        "assignment_count > 0 AND exposure_count > 0 "
+        "AND advancing_count >= 0 AND unchanged_count >= 0 AND declining_count >= 0",
+        name="ck_sector_regime_snapshots_counts",
+    ),
+    CheckConstraint(
+        "regime_classification IN ('POSITIVE_BREADTH', 'MIXED_BREADTH', 'NEGATIVE_BREADTH') "
+        "AND result_grade = 'BOUNDED_SECTOR_REGIME_RESEARCH'",
+        name="ck_sector_regime_snapshots_restricted_result",
+    ),
+    CheckConstraint(
+        "octet_length(canonical_definition) > 0 AND octet_length(canonical_snapshot) > 0",
+        name="ck_sector_regime_snapshots_canonical_nonempty",
+    ),
+    CheckConstraint(
+        "(publication_state = 'DRAFT' AND published_at IS NULL) OR "
+        "(publication_state = 'PUBLISHED' AND published_at IS NOT NULL)",
+        name="ck_sector_regime_snapshots_publication_state",
+    ),
+)
+
+sector_exposures = Table(
+    "sector_exposures",
+    market_data_metadata,
+    Column("sector_regime_snapshot_sha256", Text, nullable=False),
+    Column("source_sector_label", Text, nullable=False),
+    Column("member_count", BigInteger, nullable=False),
+    Column("share_numerator", Text, nullable=False),
+    Column("share_denominator", Text, nullable=False),
+    Column("threshold_numerator", Text, nullable=False),
+    Column("threshold_denominator", Text, nullable=False),
+    Column("threshold_status", Text, nullable=False),
+    Column("exposure_sha256", Text, nullable=False),
+    Column("canonical_exposure", LargeBinary, nullable=False),
+    PrimaryKeyConstraint(
+        "sector_regime_snapshot_sha256", "source_sector_label", name="pk_sector_exposures"
+    ),
+    ForeignKeyConstraint(
+        ["sector_regime_snapshot_sha256"],
+        ["market_data.sector_regime_snapshots.sector_regime_snapshot_sha256"],
+        name="fk_sector_exposures_snapshot",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "btrim(source_sector_label) <> '' AND member_count > 0",
+        name="ck_sector_exposures_source_and_count",
+    ),
+    CheckConstraint(
+        "share_numerator ~ '^[1-9][0-9]*$' AND share_denominator ~ '^[1-9][0-9]*$' "
+        "AND threshold_numerator ~ '^(0|[1-9][0-9]*)$' "
+        "AND threshold_denominator ~ '^[1-9][0-9]*$' "
+        "AND share_numerator::numeric <= share_denominator::numeric "
+        "AND threshold_numerator::numeric <= threshold_denominator::numeric",
+        name="ck_sector_exposures_exact_shares",
+    ),
+    CheckConstraint(
+        "threshold_status IN ('AT_OR_BELOW_THRESHOLD', 'ABOVE_THRESHOLD') "
+        "AND exposure_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_sector_exposures_status_hash",
+    ),
+    CheckConstraint("octet_length(canonical_exposure) > 0", name="ck_sector_exposures_canonical"),
+)
+
+sector_assignments = Table(
+    "sector_assignments",
+    market_data_metadata,
+    Column("sector_regime_snapshot_sha256", Text, nullable=False),
+    Column("ranking_snapshot_sha256", Text, nullable=False),
+    Column("as_of_date", Date, nullable=False),
+    Column("market", Text, nullable=False),
+    Column("short_code", Text, nullable=False),
+    Column("standard_code", Text, nullable=False),
+    Column("source_sector_label", Text, nullable=False),
+    Column("ranking_entry_sha256", Text, nullable=False),
+    Column("master_capture_id", Uuid(as_uuid=True), nullable=False),
+    Column("master_content_sha256", Text, nullable=False),
+    Column("master_capture_identity_sha256", Text, nullable=False),
+    Column("master_evidence_sha256", Text, nullable=False),
+    Column("assignment_sha256", Text, nullable=False),
+    Column("canonical_assignment", LargeBinary, nullable=False),
+    PrimaryKeyConstraint(
+        "sector_regime_snapshot_sha256", "market", "short_code", name="pk_sector_assignments"
+    ),
+    ForeignKeyConstraint(
+        ["sector_regime_snapshot_sha256", "ranking_snapshot_sha256", "as_of_date"],
+        [
+            "market_data.sector_regime_snapshots.sector_regime_snapshot_sha256",
+            "market_data.sector_regime_snapshots.ranking_snapshot_sha256",
+            "market_data.sector_regime_snapshots.as_of_date",
+        ],
+        name="fk_sector_assignments_snapshot_ranking_date",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["ranking_snapshot_sha256", "market", "short_code"],
+        [
+            "market_data.ranking_entries.ranking_snapshot_sha256",
+            "market_data.ranking_entries.market",
+            "market_data.ranking_entries.short_code",
+        ],
+        name="fk_sector_assignments_exact_ranking_entry",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["sector_regime_snapshot_sha256", "source_sector_label"],
+        [
+            "market_data.sector_exposures.sector_regime_snapshot_sha256",
+            "market_data.sector_exposures.source_sector_label",
+        ],
+        name="fk_sector_assignments_exposure",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "market IN ('KOSPI', 'KOSDAQ') AND btrim(short_code) <> '' "
+        "AND btrim(standard_code) <> '' AND btrim(source_sector_label) <> ''",
+        name="ck_sector_assignments_identity",
+    ),
+    CheckConstraint(
+        "ranking_entry_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND master_content_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND master_capture_identity_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND master_evidence_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND assignment_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_sector_assignments_hashes",
+    ),
+    CheckConstraint(
+        "octet_length(canonical_assignment) > 0",
+        name="ck_sector_assignments_canonical",
+    ),
+)
+
+sector_breadth_observations = Table(
+    "sector_breadth_observations",
+    market_data_metadata,
+    Column("sector_regime_snapshot_sha256", Text, nullable=False),
+    Column("ranking_snapshot_sha256", Text, nullable=False),
+    Column("as_of_date", Date, nullable=False),
+    Column("market", Text, nullable=False),
+    Column("short_code", Text, nullable=False),
+    Column("ranking_entry_sha256", Text, nullable=False),
+    Column("previous_day_difference", Text, nullable=False),
+    Column("direction", Text, nullable=False),
+    Column("daily_capture_id", Uuid(as_uuid=True), nullable=False),
+    Column("daily_content_sha256", Text, nullable=False),
+    Column("daily_capture_identity_sha256", Text, nullable=False),
+    Column("daily_evidence_sha256", Text, nullable=False),
+    Column("observation_sha256", Text, nullable=False),
+    Column("canonical_observation", LargeBinary, nullable=False),
+    PrimaryKeyConstraint(
+        "sector_regime_snapshot_sha256",
+        "market",
+        "short_code",
+        name="pk_sector_breadth_observations",
+    ),
+    ForeignKeyConstraint(
+        ["sector_regime_snapshot_sha256", "ranking_snapshot_sha256", "as_of_date"],
+        [
+            "market_data.sector_regime_snapshots.sector_regime_snapshot_sha256",
+            "market_data.sector_regime_snapshots.ranking_snapshot_sha256",
+            "market_data.sector_regime_snapshots.as_of_date",
+        ],
+        name="fk_sector_breadth_observations_snapshot_ranking_date",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["ranking_snapshot_sha256", "market", "short_code"],
+        [
+            "market_data.ranking_entries.ranking_snapshot_sha256",
+            "market_data.ranking_entries.market",
+            "market_data.ranking_entries.short_code",
+        ],
+        name="fk_sector_breadth_observations_exact_ranking_entry",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "market IN ('KOSPI', 'KOSDAQ') AND btrim(short_code) <> '' "
+        "AND previous_day_difference ~ '^(0|[1-9][0-9]*|-[1-9][0-9]*)$' "
+        "AND direction IN ('ADVANCING', 'UNCHANGED', 'DECLINING')",
+        name="ck_sector_breadth_observations_source_state",
+    ),
+    CheckConstraint(
+        "ranking_entry_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND daily_content_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND daily_capture_identity_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND daily_evidence_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND observation_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_sector_breadth_observations_hashes",
+    ),
+    CheckConstraint(
+        "(direction = 'ADVANCING' AND previous_day_difference::numeric > 0) OR "
+        "(direction = 'UNCHANGED' AND previous_day_difference = '0') OR "
+        "(direction = 'DECLINING' AND previous_day_difference::numeric < 0)",
+        name="ck_sector_breadth_observations_sign_direction",
+    ),
+    CheckConstraint(
+        "octet_length(canonical_observation) > 0",
+        name="ck_sector_breadth_observations_canonical",
+    ),
+)
+
+Index(
+    "ix_sector_regime_snapshots_ranking_date",
+    sector_regime_snapshots.c.ranking_snapshot_sha256,
+    sector_regime_snapshots.c.as_of_date,
+)
+
 backtest_runs = Table(
     "backtest_runs",
     market_data_metadata,
@@ -1401,6 +1714,10 @@ __all__ = [
     "ranking_entries",
     "ranking_factor_contributions",
     "ranking_snapshots",
+    "sector_assignments",
+    "sector_breadth_observations",
+    "sector_exposures",
+    "sector_regime_snapshots",
     "ingestion_runs",
     "market_data_metadata",
     "raw_artifacts",
