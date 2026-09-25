@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 raw Factors accepted; Phase 5 has not started. Research-fixture readiness remains bounded, PIT/provider/trading gates remain closed
+As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 raw Factors accepted / Phase 5 Ranking accepted. Research-fixture readiness remains bounded, PIT/provider/trading gates remain closed
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -11,7 +11,7 @@ As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation com
 | 2 | Market data | 이용권한·이력 coverage·calendar·validation |
 | 3 | Universe | 포함/제외 이유·시점 재현성 |
 | 4 | Factors | Version·계산·입력 provenance |
-| 5 | Ranking | 정규화·결측·기여도 설명 |
+| 5 | Ranking | 정규화·결측·기여도 설명; exact FactorSnapshot pin과 immutable publication |
 | 6 | Backtesting | Cost/fill/PIT/bias/OOS 재현성 |
 | 7 | Sector / Regime | 과거 구성·threshold·exposure 검증 |
 | 8 | Portfolio | 제약·정수 수량·turnover·cash |
@@ -38,7 +38,7 @@ Backtest, OOS, walk-forward 또는 동등 검증, 장기 PAPER, reconnect, worke
 
 ## 지금 만들지 않는 것
 
-Factor/Ranking/Full Backtest, KIS 주문, 자동매매, 최적화, AI agent, advanced UI, LIVE deploy, Kubernetes/복잡한 Event Bus, 유료 데이터 수집과 Valley scraping을 하지 않는다.
+Full Backtest, KIS 주문, 자동매매, 최적화, AI agent, advanced UI, LIVE deploy, Kubernetes/복잡한 Event Bus, 유료 데이터 수집과 Valley scraping을 하지 않는다.
 
 이번 초기화에는 실행 workflow를 만들지 않는다. Phase 1에서 실제 Backend/Frontend·lockfile·tests가 존재할 때 GitHub Actions를 추가한다. [CI 설계](CI_CD_ARCHITECTURE.md).
 
@@ -335,6 +335,45 @@ Migration `0005_phase3_universe` persists immutable Universe snapshots, membersh
 `P2_RESEARCH_DATASET_READY=YES` is limited to the accepted synthetic/evidence-backed `BOUNDED_RESEARCH` fixture, exact manifest pin, deterministic replay and ResearchRun input pin with restrictions and known gaps explicit. It does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO` remains because no separately accepted complete PIT dataset asset is established and withdrawal-chain evidence remains unresolved. `P2_BOUNDED_INGEST_READY=NO` because real provider transport/storage remains unapproved. `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO` remain.
 
 At the Phase 3 acceptance point, the next bounded work was `PHASE_4_FACTORS_BOUNDED_IMPLEMENTATION`. Phase 3 did not implement Factors, Ranking, Backtesting, strategy logic, broker connectivity, PAPER/LIVE or real provider transport/payload. No shared Supabase resource was mutated; its acceptance did not authorize backtest-grade claims or open any market/trading gate.
+
+## Phase 5 Ranking final acceptance — 2026-09-25
+
+```text
+PHASE_5_RANKING_IMPLEMENTATION=PASS
+PHASE_5_RANKING_ACCEPTANCE=PASS
+PHASE_5_RANKING_STATUS=PASS
+PHASE_5_STATUS=PASS
+PHASE_5_IMPLEMENTATION_COMPLETE=YES
+PR #42=ACCEPTED
+ACCEPTANCE_BASELINE=main@abfbf51c1034075fe42587b217de3552213e41cd
+IMPLEMENTATION_HEAD=3d741086b000028de8e0d0f916933f1889ba212e
+FOUNDATION_CI=PASS_RUN_117
+CI_HEAD=3d741086b000028de8e0d0f916933f1889ba212e
+BACKEND_FOUNDATION=PASS
+FRONTEND_FOUNDATION=PASS
+PYTEST=PASS_535_TESTS_NO_SKIPS
+POSTGRES_RANKING_INTEGRATION=PASS
+MIGRATION_0007=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+WHEEL_SDIST_BUILD=PASS
+BUILT_WHEEL_SMOKE=PASS
+DEPENDENCY_AUDIT=PASS
+P2_RESEARCH_DATASET_READY=YES
+RESEARCH_DATASET_SCOPE=EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=PHASE_6_BACKTESTING_BOUNDED_IMPLEMENTATION
+NEXT_ENVIRONMENT=WORK
+```
+
+Phase 5 v1 ranks only the exact Phase 4 raw market-cap, trading-value, and volume factors. `PERCENTILE_MIDRANK_V1` uses `(2 × strictly_lower + tied_count) / (2 × N)`, with exact reduced rational arithmetic; equal raw values receive equal scores and the singleton policy assigns `1/2`. The accepted default definition uses `HIGHER_IS_BETTER` and integer weight `1` for each factor. Missing coverage fails the full build. Every contribution records raw value, normalized score, direction, weight, exact product, and source FactorObservation SHA; the composite is their exact sum. `COMPETITION_RANK_V1` gives equal scores equal ranks with gaps after ties.
+
+The public builder resolves the persisted ResearchRun input pin and published exact FactorSnapshot, replays accepted authority paths with a current-rights check, reconstructs the exact Universe and raw factors, and verifies persisted Phase 4 records. Migration `0007_phase5_ranking` adds exact FactorSnapshot binding, immutable canonical entry/contribution persistence, one-transaction publication, idempotent exact retries, conflict rejection, and published-record mutation guards. CI Run #117's PostgreSQL suite executed Ranking publication integration and passed migration 0007 and Alembic validation. Phase 5 is a deterministic raw-factor ranking layer only: it makes no empirical alpha or return-prediction claim and does not implement portfolios, backtests, strategy signals, broker connectivity, PAPER, or LIVE. See [Phase 5 Ranking](../phase5/RANKING.md).
+
+The local run had 419 passed and 116 database-gated skips; Foundation CI used disposable PostgreSQL and passed all 535 tests with no skips. The current accepted research fixture remains `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`; PIT/provider ingestion and Market Data, PAPER, and LIVE gates remain closed.
 
 ## Phase 4 Factors pre-CI implementation candidate — 2026-09-25 (historical submission snapshot)
 

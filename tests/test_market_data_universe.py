@@ -15,7 +15,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from pydantic import ValidationError
-from sqlalchemy import Engine, func, insert, select, update
+from sqlalchemy import Engine, func, insert, select, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 
@@ -65,9 +65,18 @@ from core.market_data.persistence import (
     factor_observations,
     factor_snapshots,
     ingestion_runs,
+    ranking_entries,
+    ranking_factor_contributions,
+    ranking_snapshots,
     research_run_input_pins,
     universe_membership_decisions,
     universe_snapshots,
+)
+from core.market_data.ranking import (
+    RANKING_DEFINITION_V1,
+    RankingConflictError,
+    RankingDefinition,
+    build_ranking_snapshot,
 )
 from core.market_data.universe import (
     ResearchRunConflictError,
@@ -1027,6 +1036,303 @@ def test_factor_publication_is_exact_idempotent_immutable_and_atomic(
             )
         with pytest.raises(DatasetPublicationRightsError):
             build_factor_snapshot(
+                engine=engine,
+                store=store,
+                research_run_id=run_pin.research_run_id,
+            )
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.integration
+def test_ranking_migration_publish_retry_immutability_binding_and_rollback(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    engine = _disposable_engine(monkeypatch)
+    monkeypatch.setattr("core.market_data.capture._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.validation._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.dataset_publisher._utc_now", lambda: TRUSTED_NOW)
+    store = TemporaryLocalArtifactStore(tmp_path / "ranking-artifacts")
+    try:
+        with engine.begin() as connection:
+            assert (
+                connection.execute(
+                    text("SELECT version_num FROM public.alembic_version")
+                ).scalar_one()
+                == "0007_phase5_ranking"
+            )
+
+        pin, policy_version = _persisted_dataset(engine, store)
+        definition = _definition(
+            pin=pin,
+            universe_id=f"ranking-universe-{uuid4().hex}",
+            allowed_security_type_labels=("COMMON",),
+        )
+        universe_publication = build_research_universe(
+            engine=engine,
+            store=store,
+            definition=definition,
+        )
+        run_pin = ResearchRunInputPin(
+            research_run_id=uuid4(),
+            pinned_dataset=pin,
+            universe=UniverseRef(
+                universe_id=definition.universe_id,
+                universe_version=definition.universe_version,
+                as_of_date=definition.as_of_date,
+                universe_sha256=universe_publication.snapshot.universe_sha256,
+            ),
+            code_git_sha="3" * 40,
+            research_config_version="phase5-input-v1",
+            research_config_sha256="4" * 64,
+        )
+        pin_research_run(engine=engine, store=store, input_pin=run_pin)
+
+        with pytest.raises(FactorIntegrityError, match="persisted FactorSnapshot"):
+            build_ranking_snapshot(
+                engine=engine,
+                store=store,
+                research_run_id=run_pin.research_run_id,
+            )
+        factor_publication = build_factor_snapshot(
+            engine=engine,
+            store=store,
+            research_run_id=run_pin.research_run_id,
+        )
+        ranking_publication = build_ranking_snapshot(
+            engine=engine,
+            store=store,
+            research_run_id=run_pin.research_run_id,
+        )
+        assert ranking_publication.reused is False
+        assert ranking_publication.snapshot.entry_count == 1
+        assert ranking_publication.snapshot.factor_snapshot_sha256 == (
+            factor_publication.snapshot.factor_snapshot_sha256
+        )
+        assert ranking_publication.snapshot.entries[0].rank == 1
+        assert ranking_publication.snapshot.entries[0].composite_score.numerator == 3
+        assert ranking_publication.snapshot.entries[0].composite_score.denominator == 2
+
+        retry = build_ranking_snapshot(
+            engine=engine,
+            store=store,
+            research_run_id=run_pin.research_run_id,
+        )
+        assert retry.reused is True
+        assert (
+            retry.snapshot.ranking_snapshot_sha256
+            == ranking_publication.snapshot.ranking_snapshot_sha256
+        )
+        changed_definition_data = RANKING_DEFINITION_V1.model_dump(mode="python")
+        changed_definition_data["factors"] = tuple(
+            {**factor, "weight": 2 if factor["factor_id"].value == "SIZE_MARKET_CAP_RAW" else 1}
+            for factor in changed_definition_data["factors"]
+        )
+        changed_definition = RankingDefinition.model_validate(changed_definition_data)
+        with pytest.raises(RankingConflictError, match="conflicting semantics"):
+            build_ranking_snapshot(
+                engine=engine,
+                store=store,
+                research_run_id=run_pin.research_run_id,
+                ranking_definition=changed_definition,
+            )
+
+        from core.market_data import ranking as ranking_module
+
+        original_contribution_values = ranking_module._contribution_values
+
+        def fail_while_writing_contributions(
+            *_args: object, **_kwargs: object
+        ) -> dict[str, object]:
+            raise RuntimeError("synthetic ranking contribution persistence failure")
+
+        rollback_definition = RankingDefinition.model_validate(
+            {
+                **RANKING_DEFINITION_V1.model_dump(mode="python"),
+                "ranking_id": "ranking-rollback-test",
+            }
+        )
+        expected_rollback_sha256 = ranking_module._derive_ranking_snapshot(
+            factor_snapshot=factor_publication.snapshot,
+            ranking_definition=rollback_definition,
+        ).ranking_snapshot_sha256
+        with monkeypatch.context() as patch_context:
+            patch_context.setattr(
+                ranking_module,
+                "_contribution_values",
+                fail_while_writing_contributions,
+            )
+            with pytest.raises(RuntimeError, match="contribution persistence"):
+                build_ranking_snapshot(
+                    engine=engine,
+                    store=store,
+                    research_run_id=run_pin.research_run_id,
+                    ranking_definition=rollback_definition,
+                )
+        monkeypatch.setattr(
+            ranking_module,
+            "_contribution_values",
+            original_contribution_values,
+        )
+
+        with engine.begin() as connection:
+            factor_rows = (
+                connection.execute(
+                    select(factor_observations).where(
+                        factor_observations.c.factor_snapshot_sha256
+                        == factor_publication.snapshot.factor_snapshot_sha256
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            assert len(factor_rows) == 3
+            stored_snapshot = (
+                connection.execute(
+                    select(ranking_snapshots).where(
+                        ranking_snapshots.c.ranking_snapshot_sha256
+                        == ranking_publication.snapshot.ranking_snapshot_sha256
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            entry_rows = (
+                connection.execute(
+                    select(ranking_entries).where(
+                        ranking_entries.c.ranking_snapshot_sha256
+                        == ranking_publication.snapshot.ranking_snapshot_sha256
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            contribution_rows = (
+                connection.execute(
+                    select(ranking_factor_contributions).where(
+                        ranking_factor_contributions.c.ranking_snapshot_sha256
+                        == ranking_publication.snapshot.ranking_snapshot_sha256
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            assert stored_snapshot["publication_state"] == "PUBLISHED"
+            assert stored_snapshot["factor_snapshot_sha256"] == (
+                factor_publication.snapshot.factor_snapshot_sha256
+            )
+            assert len(entry_rows) == 1
+            assert len(contribution_rows) == 3
+            assert {row["source_factor_observation_sha256"] for row in contribution_rows} == {
+                row["observation_sha256"] for row in factor_rows
+            }
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(ranking_snapshots)
+                    .where(ranking_snapshots.c.ranking_id == "ranking-rollback-test")
+                ).scalar_one()
+                == 0
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(ranking_entries)
+                    .where(ranking_entries.c.ranking_snapshot_sha256 == expected_rollback_sha256)
+                ).scalar_one()
+                == 0
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(ranking_factor_contributions)
+                    .where(
+                        ranking_factor_contributions.c.ranking_snapshot_sha256
+                        == expected_rollback_sha256
+                    )
+                ).scalar_one()
+                == 0
+            )
+
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(ranking_snapshots)
+                        .where(
+                            ranking_snapshots.c.ranking_snapshot_sha256
+                            == ranking_publication.snapshot.ranking_snapshot_sha256
+                        )
+                        .values(ranking_version="tampered")
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        ranking_snapshots.delete().where(
+                            ranking_snapshots.c.ranking_snapshot_sha256
+                            == ranking_publication.snapshot.ranking_snapshot_sha256
+                        )
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(ranking_entries)
+                        .where(
+                            ranking_entries.c.ranking_snapshot_sha256
+                            == ranking_publication.snapshot.ranking_snapshot_sha256
+                        )
+                        .values(rank=2)
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        ranking_entries.delete().where(
+                            ranking_entries.c.ranking_snapshot_sha256
+                            == ranking_publication.snapshot.ranking_snapshot_sha256
+                        )
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(ranking_factor_contributions)
+                        .where(
+                            ranking_factor_contributions.c.ranking_snapshot_sha256
+                            == ranking_publication.snapshot.ranking_snapshot_sha256
+                        )
+                        .values(weight_integer="99")
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        ranking_factor_contributions.delete().where(
+                            ranking_factor_contributions.c.ranking_snapshot_sha256
+                            == ranking_publication.snapshot.ranking_snapshot_sha256
+                        )
+                    )
+
+            bad_binding = dict(stored_snapshot)
+            bad_binding.update(
+                ranking_snapshot_sha256="9" * 64,
+                factor_snapshot_sha256="8" * 64,
+                ranking_id="bad-factor-binding",
+                publication_state="DRAFT",
+                created_at=TRUSTED_NOW,
+                published_at=None,
+            )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(insert(ranking_snapshots).values(**bad_binding))
+
+            connection.execute(
+                update(data_source_policy_versions)
+                .where(
+                    data_source_policy_versions.c.source_key == KRX_SOURCE_KEY,
+                    data_source_policy_versions.c.policy_version == policy_version,
+                )
+                .values(license_status="REVOKED")
+            )
+        with pytest.raises(DatasetPublicationRightsError):
+            build_ranking_snapshot(
                 engine=engine,
                 store=store,
                 research_run_id=run_pin.research_run_id,
