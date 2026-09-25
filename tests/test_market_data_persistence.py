@@ -53,6 +53,8 @@ EXPECTED_TABLES = {
     "dataset_version_captures",
     "dataset_version_findings",
     "dataset_versions",
+    "factor_observations",
+    "factor_snapshots",
     "ingestion_runs",
     "raw_artifacts",
     "research_run_input_pins",
@@ -179,7 +181,7 @@ def test_market_data_schema_constraints_and_lineage(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0005_phase3_universe"
+                == "0006_phase4_factors"
             )
 
             expected_primary_keys = {
@@ -198,6 +200,14 @@ def test_market_data_schema_constraints_and_lineage(
                     "dataset_id",
                     "dataset_version",
                     "finding_id",
+                },
+                "factor_snapshots": {"factor_snapshot_sha256"},
+                "factor_observations": {
+                    "factor_snapshot_sha256",
+                    "market",
+                    "short_code",
+                    "factor_id",
+                    "factor_version",
                 },
             }
             for table_name, columns in expected_primary_keys.items():
@@ -511,7 +521,7 @@ def test_market_data_downgrade_preserves_public_and_reupgrades(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0005_phase3_universe"
+                == "0006_phase4_factors"
             )
     finally:
         engine.dispose()

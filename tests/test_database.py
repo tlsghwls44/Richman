@@ -18,6 +18,8 @@ EXPECTED_MARKET_DATA_TABLES = {
     "dataset_version_captures",
     "dataset_version_findings",
     "dataset_versions",
+    "factor_observations",
+    "factor_snapshots",
     "ingestion_runs",
     "raw_artifacts",
     "research_run_input_pins",
@@ -51,7 +53,7 @@ def test_postgres_connection_session_and_migration(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0005_phase3_universe"
+                == "0006_phase4_factors"
             )
             inspector = inspect(connection)
             assert "alembic_version" in inspector.get_table_names(schema="public")

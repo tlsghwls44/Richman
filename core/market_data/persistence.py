@@ -547,6 +547,16 @@ universe_membership_decisions = Table(
         "short_code",
         name="pk_universe_membership_decisions",
     ),
+    UniqueConstraint(
+        "universe_id",
+        "universe_version",
+        "as_of_date",
+        "market",
+        "short_code",
+        "decision_sha256",
+        "evidence_sha256",
+        name="uq_universe_membership_decisions_exact_evidence",
+    ),
     ForeignKeyConstraint(
         ["universe_id", "universe_version", "as_of_date"],
         [
@@ -604,6 +614,18 @@ research_run_input_pins = Table(
     Column("created_at", DateTime(timezone=True), nullable=False),
     PrimaryKeyConstraint("research_run_id", name="pk_research_run_input_pins"),
     UniqueConstraint("input_pin_sha256", name="uq_research_run_input_pins_sha256"),
+    UniqueConstraint(
+        "research_run_id",
+        "input_pin_sha256",
+        "dataset_id",
+        "dataset_version",
+        "manifest_sha256",
+        "universe_id",
+        "universe_version",
+        "as_of_date",
+        "universe_sha256",
+        name="uq_research_run_input_pins_exact_binding",
+    ),
     ForeignKeyConstraint(
         ["dataset_id", "dataset_version"],
         ["market_data.dataset_versions.dataset_id", "market_data.dataset_versions.dataset_version"],
@@ -650,6 +672,237 @@ research_run_input_pins = Table(
     ),
 )
 
+factor_snapshots = Table(
+    "factor_snapshots",
+    market_data_metadata,
+    Column("factor_snapshot_sha256", Text, nullable=False),
+    Column("factor_set_id", Text, nullable=False),
+    Column("factor_set_version", Text, nullable=False),
+    Column("factor_contract_version", Text, nullable=False),
+    Column("research_run_id", Uuid(as_uuid=True), nullable=False),
+    Column("input_pin_sha256", Text, nullable=False),
+    Column("dataset_id", Text, nullable=False),
+    Column("dataset_version", Text, nullable=False),
+    Column("manifest_sha256", Text, nullable=False),
+    Column("universe_id", Text, nullable=False),
+    Column("universe_version", Text, nullable=False),
+    Column("as_of_date", Date, nullable=False),
+    Column("universe_sha256", Text, nullable=False),
+    Column("factor_set_sha256", Text, nullable=False),
+    Column("canonical_factor_set", LargeBinary, nullable=False),
+    Column("observation_count", BigInteger, nullable=False),
+    Column("publication_state", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("published_at", DateTime(timezone=True), nullable=True),
+    PrimaryKeyConstraint("factor_snapshot_sha256", name="pk_factor_snapshots"),
+    UniqueConstraint(
+        "research_run_id",
+        "factor_set_id",
+        "factor_set_version",
+        name="uq_factor_snapshots_run_factor_set",
+    ),
+    UniqueConstraint(
+        "factor_snapshot_sha256",
+        "research_run_id",
+        "input_pin_sha256",
+        "universe_id",
+        "universe_version",
+        "as_of_date",
+        "universe_sha256",
+        name="uq_factor_snapshots_exact_observation_binding",
+    ),
+    ForeignKeyConstraint(
+        [
+            "research_run_id",
+            "input_pin_sha256",
+            "dataset_id",
+            "dataset_version",
+            "manifest_sha256",
+            "universe_id",
+            "universe_version",
+            "as_of_date",
+            "universe_sha256",
+        ],
+        [
+            "market_data.research_run_input_pins.research_run_id",
+            "market_data.research_run_input_pins.input_pin_sha256",
+            "market_data.research_run_input_pins.dataset_id",
+            "market_data.research_run_input_pins.dataset_version",
+            "market_data.research_run_input_pins.manifest_sha256",
+            "market_data.research_run_input_pins.universe_id",
+            "market_data.research_run_input_pins.universe_version",
+            "market_data.research_run_input_pins.as_of_date",
+            "market_data.research_run_input_pins.universe_sha256",
+        ],
+        name="fk_factor_snapshots_exact_research_run_binding",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        [
+            "universe_id",
+            "universe_version",
+            "as_of_date",
+            "dataset_id",
+            "dataset_version",
+            "manifest_sha256",
+            "universe_sha256",
+        ],
+        [
+            "market_data.universe_snapshots.universe_id",
+            "market_data.universe_snapshots.universe_version",
+            "market_data.universe_snapshots.as_of_date",
+            "market_data.universe_snapshots.source_dataset_id",
+            "market_data.universe_snapshots.source_dataset_version",
+            "market_data.universe_snapshots.source_manifest_sha256",
+            "market_data.universe_snapshots.universe_sha256",
+        ],
+        name="fk_factor_snapshots_exact_universe_binding",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "btrim(factor_set_id) <> '' AND btrim(factor_set_version) <> ''",
+        name="ck_factor_snapshots_factor_set_identity",
+    ),
+    CheckConstraint(
+        "factor_contract_version = 'p4-raw-factor-v1'",
+        name="ck_factor_snapshots_contract_version",
+    ),
+    CheckConstraint(
+        "input_pin_sha256 ~ '^[0-9a-f]{64}$' AND manifest_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND universe_sha256 ~ '^[0-9a-f]{64}$' AND factor_set_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND factor_snapshot_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_factor_snapshots_hashes",
+    ),
+    CheckConstraint(
+        "octet_length(canonical_factor_set) > 0",
+        name="ck_factor_snapshots_factor_set_nonempty",
+    ),
+    CheckConstraint("observation_count >= 0", name="ck_factor_snapshots_observation_count"),
+    CheckConstraint(
+        "(publication_state = 'DRAFT' AND published_at IS NULL) OR "
+        "(publication_state = 'PUBLISHED' AND published_at IS NOT NULL)",
+        name="ck_factor_snapshots_publication_state",
+    ),
+)
+
+factor_observations = Table(
+    "factor_observations",
+    market_data_metadata,
+    Column("factor_snapshot_sha256", Text, nullable=False),
+    Column("research_run_id", Uuid(as_uuid=True), nullable=False),
+    Column("input_pin_sha256", Text, nullable=False),
+    Column("universe_id", Text, nullable=False),
+    Column("universe_version", Text, nullable=False),
+    Column("as_of_date", Date, nullable=False),
+    Column("universe_sha256", Text, nullable=False),
+    Column("market", Text, nullable=False),
+    Column("short_code", Text, nullable=False),
+    Column("standard_code", Text, nullable=True),
+    Column("factor_id", Text, nullable=False),
+    Column("factor_version", Text, nullable=False),
+    Column("factor_definition_sha256", Text, nullable=False),
+    Column("source_metric", Text, nullable=False),
+    Column("raw_value_integer", Text, nullable=False),
+    Column("universe_decision_sha256", Text, nullable=False),
+    Column("source_evidence_sha256", Text, nullable=False),
+    Column("observation_sha256", Text, nullable=False),
+    Column("canonical_observation", LargeBinary, nullable=False),
+    PrimaryKeyConstraint(
+        "factor_snapshot_sha256",
+        "market",
+        "short_code",
+        "factor_id",
+        "factor_version",
+        name="pk_factor_observations",
+    ),
+    ForeignKeyConstraint(
+        [
+            "factor_snapshot_sha256",
+            "research_run_id",
+            "input_pin_sha256",
+            "universe_id",
+            "universe_version",
+            "as_of_date",
+            "universe_sha256",
+        ],
+        [
+            "market_data.factor_snapshots.factor_snapshot_sha256",
+            "market_data.factor_snapshots.research_run_id",
+            "market_data.factor_snapshots.input_pin_sha256",
+            "market_data.factor_snapshots.universe_id",
+            "market_data.factor_snapshots.universe_version",
+            "market_data.factor_snapshots.as_of_date",
+            "market_data.factor_snapshots.universe_sha256",
+        ],
+        name="fk_factor_observations_exact_snapshot_binding",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        [
+            "universe_id",
+            "universe_version",
+            "as_of_date",
+            "market",
+            "short_code",
+            "universe_decision_sha256",
+            "source_evidence_sha256",
+        ],
+        [
+            "market_data.universe_membership_decisions.universe_id",
+            "market_data.universe_membership_decisions.universe_version",
+            "market_data.universe_membership_decisions.as_of_date",
+            "market_data.universe_membership_decisions.market",
+            "market_data.universe_membership_decisions.short_code",
+            "market_data.universe_membership_decisions.decision_sha256",
+            "market_data.universe_membership_decisions.evidence_sha256",
+        ],
+        name="fk_factor_observations_exact_universe_evidence",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "btrim(market) <> '' AND btrim(short_code) <> '' "
+        "AND (standard_code IS NULL OR btrim(standard_code) <> '')",
+        name="ck_factor_observations_security_identity",
+    ),
+    CheckConstraint(
+        "factor_id IN ('SIZE_MARKET_CAP_RAW', 'LIQUIDITY_TRADING_VALUE_RAW', "
+        "'ACTIVITY_VOLUME_RAW')",
+        name="ck_factor_observations_factor_id",
+    ),
+    CheckConstraint(
+        "source_metric IN ('MARKET_CAP', 'TRADING_VALUE', 'VOLUME')",
+        name="ck_factor_observations_source_metric",
+    ),
+    CheckConstraint(
+        "(factor_id = 'SIZE_MARKET_CAP_RAW' AND source_metric = 'MARKET_CAP') OR "
+        "(factor_id = 'LIQUIDITY_TRADING_VALUE_RAW' AND source_metric = 'TRADING_VALUE') OR "
+        "(factor_id = 'ACTIVITY_VOLUME_RAW' AND source_metric = 'VOLUME')",
+        name="ck_factor_observations_factor_source_pair",
+    ),
+    CheckConstraint(
+        "raw_value_integer ~ '^(0|[1-9][0-9]*)$'",
+        name="ck_factor_observations_raw_value_integer",
+    ),
+    CheckConstraint(
+        "input_pin_sha256 ~ '^[0-9a-f]{64}$' AND universe_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND factor_definition_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND universe_decision_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND source_evidence_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND observation_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_factor_observations_hashes",
+    ),
+    CheckConstraint(
+        "octet_length(canonical_observation) > 0",
+        name="ck_factor_observations_canonical_nonempty",
+    ),
+)
+Index(
+    "ix_factor_observations_security_factor",
+    factor_observations.c.market,
+    factor_observations.c.short_code,
+    factor_observations.c.factor_id,
+)
+
 __all__ = [
     "MARKET_DATA_SCHEMA",
     "artifact_captures",
@@ -657,6 +910,8 @@ __all__ = [
     "dataset_version_captures",
     "dataset_version_findings",
     "dataset_versions",
+    "factor_observations",
+    "factor_snapshots",
     "ingestion_runs",
     "market_data_metadata",
     "raw_artifacts",
