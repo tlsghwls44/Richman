@@ -1,0 +1,726 @@
+"""Deterministic Phase 3 Universe semantics and persistence acceptance."""
+
+from __future__ import annotations
+
+import json
+import os
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from hashlib import sha256
+from inspect import signature
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Engine, func, select, update
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError
+
+from core.config import Settings
+from core.database import create_database_engine
+from core.market_data.artifact_store import TemporaryLocalArtifactStore
+from core.market_data.canonical import canonical_sha256
+from core.market_data.capture import capture_raw_artifact, request_set_sha256
+from core.market_data.contracts import DatasetVersionRef, PinnedDatasetRef
+from core.market_data.dataset_publication import (
+    DatasetPublicationManifest,
+    DatasetReplayRecipe,
+    KrxDailyReplayInput,
+    KrxMasterReplayInput,
+    dataset_materialization_sha256,
+)
+from core.market_data.dataset_publisher import (
+    DatasetPublicationRightsError,
+    DatasetPublicationSpec,
+    build_and_publish_dataset,
+)
+from core.market_data.krx import (
+    KRX_CAPTURE_PURPOSE,
+    KRX_CAPTURE_STORAGE,
+    KRX_SOURCE_KEY,
+    krx_request_identity,
+)
+from core.market_data.krx_normalization import (
+    KrxDailyNormalizationResult,
+    KrxDailyObservation,
+    KrxMarket,
+    KrxMasterNormalizationResult,
+    KrxMasterObservation,
+    KrxNormalizationLineage,
+    KrxTradability,
+    KrxTradeActivity,
+)
+from core.market_data.persistence import (
+    data_source_policy_versions,
+    ingestion_runs,
+    research_run_input_pins,
+    universe_membership_decisions,
+    universe_snapshots,
+)
+from core.market_data.universe import (
+    ResearchRunConflictError,
+    ResearchRunInputPin,
+    UniverseConflictError,
+    UniverseDecisionStatus,
+    UniverseDefinition,
+    UniverseEvidenceError,
+    UniverseReasonCode,
+    UniverseRef,
+    UniverseSnapshot,
+    _definition_from_bytes,
+    _derive_snapshot,
+    build_research_universe,
+    pin_research_run,
+)
+from core.market_data.validation import (
+    SYNTHETIC_NORMALIZATION_PURPOSE,
+    SYNTHETIC_NORMALIZATION_STORAGE,
+    SYNTHETIC_VALIDATION_PURPOSE,
+    SYNTHETIC_VALIDATION_STORAGE,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+AS_OF = date(2025, 3, 6)
+FUTURE_DATE = date(2025, 3, 7)
+TRUSTED_NOW = datetime(2026, 9, 25, 0, 0, tzinfo=UTC)
+RUN_STARTED_AT = datetime(2025, 3, 6, 0, 0, tzinfo=UTC)
+FETCHED_AT = datetime(2025, 3, 6, 0, 1, tzinfo=UTC)
+
+
+def _daily_observation(
+    code: str,
+    *,
+    session_date: date = AS_OF,
+    no_trade: bool = False,
+    market_cap: int = 5_000_000,
+    trading_value: int = 101_000,
+    volume: int = 1_000,
+) -> KrxDailyObservation:
+    return KrxDailyObservation(
+        session_date=session_date,
+        short_code=code,
+        source_name=f"Synthetic {code}",
+        provider_market_label="opaque provider market text",
+        provider_sector_label="opaque provider sector text",
+        close=101 if not no_trade else 101,
+        previous_day_difference=-2 if not no_trade else 0,
+        fluctuation_rate=Decimal("0"),
+        open=100 if not no_trade else 0,
+        high=103 if not no_trade else 0,
+        low=98 if not no_trade else 0,
+        volume=volume if not no_trade else 0,
+        trading_value=trading_value if not no_trade else 0,
+        market_cap=market_cap,
+        listed_shares=50_000,
+        trade_activity=KrxTradeActivity.NO_TRADE if no_trade else KrxTradeActivity.TRADED,
+        status_annotation=("NO_TRADE_OR_SUSPENSION_CANDIDATE" if no_trade else None),
+        tradability=KrxTradability.UNKNOWN,
+    )
+
+
+def _master_observation(
+    code: str,
+    *,
+    listing_date: date = date(2020, 1, 2),
+    standard_code: str | None = None,
+    security_type: str = "COMMON",
+) -> KrxMasterObservation:
+    return KrxMasterObservation(
+        standard_code=standard_code or f"STANDARD-{code}",
+        short_code=code,
+        source_name=f"Synthetic {code}",
+        source_abbreviation=f"S{code}",
+        source_english_name=f"Synthetic {code}",
+        listing_date=listing_date,
+        provider_market_label="opaque provider market text",
+        source_security_group_label="opaque security group",
+        source_sector_label="opaque sector",
+        source_security_type_label=security_type,
+        par_value_source_text="opaque par value text",
+        listed_shares=50_000,
+    )
+
+
+def _lineage(kind: str, market: KrxMarket, business_date: date) -> KrxNormalizationLineage:
+    market_name = "kospi" if market is KrxMarket.KOSPI else "kosdaq"
+    resource = f"{market_name}_{'daily_trading' if kind == 'daily' else 'security_master'}"
+    return KrxNormalizationLineage(
+        capture_id=uuid4(),
+        content_sha256=sha256(f"{resource}:{business_date}".encode()).hexdigest(),
+        content_length=100,
+        resource=resource,
+        requested_business_date=business_date,
+        normalization_version="p2-06-v1",
+        validation_evaluation_token=uuid4(),
+        validation_rule_set_fingerprint=canonical_sha256({"resource": resource}),
+    )
+
+
+def _daily_result(
+    *codes: str,
+    market: KrxMarket = KrxMarket.KOSPI,
+    business_date: date = AS_OF,
+    observations: tuple[KrxDailyObservation, ...] | None = None,
+) -> KrxDailyNormalizationResult:
+    rows = observations or tuple(
+        _daily_observation(code, session_date=business_date) for code in codes
+    )
+    return KrxDailyNormalizationResult(
+        market=market,
+        lineage=_lineage("daily", market, business_date),
+        observations=rows,
+    )
+
+
+def _master_result(
+    *codes: str,
+    market: KrxMarket = KrxMarket.KOSPI,
+    business_date: date = AS_OF,
+    observations: tuple[KrxMasterObservation, ...] | None = None,
+) -> KrxMasterNormalizationResult:
+    rows = observations or tuple(_master_observation(code) for code in codes)
+    return KrxMasterNormalizationResult(
+        market=market,
+        lineage=_lineage("master", market, business_date),
+        observations=rows,
+    )
+
+
+def _materialization(
+    *,
+    daily: tuple[KrxDailyNormalizationResult, ...] = (),
+    master: tuple[KrxMasterNormalizationResult, ...] = (),
+) -> object:
+    from core.market_data.dataset_publication import DatasetMaterialization
+
+    return DatasetMaterialization(krx_daily=daily, krx_master=master)
+
+
+def _definition(
+    *,
+    pin: PinnedDatasetRef | None = None,
+    **overrides: object,
+) -> UniverseDefinition:
+    values: dict[str, object] = {
+        "universe_id": "krx-bounded-research",
+        "universe_version": "v1",
+        "pinned_dataset": pin
+        or PinnedDatasetRef(
+            dataset=DatasetVersionRef(dataset_id="synthetic.krx", dataset_version="v1"),
+            manifest_sha256="a" * 64,
+        ),
+        "as_of_date": AS_OF,
+        "selected_markets": (KrxMarket.KOSPI,),
+        "rule_version": "p3-bounded-v1",
+    }
+    values.update(overrides)
+    return UniverseDefinition(**values)  # type: ignore[arg-type]
+
+
+def _manifest(
+    materialization: object, definition: UniverseDefinition
+) -> DatasetPublicationManifest:
+    return DatasetPublicationManifest.model_construct(
+        dataset=definition.pinned_dataset.dataset,
+        coverage_start=AS_OF,
+        coverage_end=FUTURE_DATE,
+        markets=(KrxMarket.KOSPI, KrxMarket.KOSDAQ),
+        materialization_sha256=dataset_materialization_sha256(materialization),
+    )
+
+
+def _derive(
+    materialization: object,
+    definition: UniverseDefinition | None = None,
+) -> UniverseSnapshot:
+    actual_definition = definition or _definition()
+    return _derive_snapshot(
+        definition=actual_definition,
+        manifest=_manifest(materialization, actual_definition),
+        materialization=materialization,
+    )
+
+
+def test_definition_requires_exact_published_pin_and_rejects_mutable_aliases() -> None:
+    with pytest.raises(ValueError):
+        UniverseDefinition.model_validate(
+            {
+                "universe_id": "u",
+                "universe_version": "v1",
+                "as_of_date": AS_OF,
+                "selected_markets": (KrxMarket.KOSPI,),
+                "rule_version": "v1",
+            }
+        )
+    for alias in ("latest", "current", "head", "default"):
+        with pytest.raises(ValueError):
+            PinnedDatasetRef(
+                dataset=DatasetVersionRef(dataset_id="synthetic.krx", dataset_version=alias),
+                manifest_sha256="a" * 64,
+            )
+
+
+def test_build_api_does_not_accept_caller_rows_or_current_universe() -> None:
+    parameters = set(signature(build_research_universe).parameters)
+    assert parameters == {"engine", "store", "definition"}
+
+
+def test_persisted_definition_decodes_as_exact_canonical_contract() -> None:
+    from core.market_data.canonical import canonical_json_bytes
+
+    definition = _definition(
+        allowed_security_type_labels=("COMMON", "PREFERRED"),
+        min_market_cap=123,
+    )
+    decoded = _definition_from_bytes(canonical_json_bytes(definition))
+    assert decoded == definition
+
+
+def test_only_exact_as_of_daily_and_master_evidence_is_used() -> None:
+    old_daily = _daily_result("A", business_date=AS_OF - timedelta(days=1))
+    future_daily = _daily_result("B", business_date=FUTURE_DATE)
+    exact_master = _master_result("A")
+    snapshot = _derive(_materialization(daily=(old_daily, future_daily), master=(exact_master,)))
+    assert [(item.short_code, item.status, item.reason_codes) for item in snapshot.decisions] == [
+        (
+            "A",
+            UniverseDecisionStatus.EXCLUDED,
+            (UniverseReasonCode.MISSING_DAILY_EVIDENCE,),
+        )
+    ]
+    with pytest.raises(UniverseEvidenceError) as error:
+        _derive(_materialization(daily=(future_daily,), master=()))
+    assert set(error.value.reason_codes) == {
+        UniverseReasonCode.MISSING_DAILY_EVIDENCE,
+        UniverseReasonCode.MISSING_MASTER_EVIDENCE,
+    }
+
+
+def test_future_listing_is_excluded_with_a_machine_reason() -> None:
+    from core.market_data.dataset_publication import DatasetMaterialization
+
+    future_master_row = _master_observation("A", listing_date=FUTURE_DATE)
+    future_master_result = KrxMasterNormalizationResult.model_construct(
+        market=KrxMarket.KOSPI,
+        lineage=_lineage("master", KrxMarket.KOSPI, AS_OF),
+        observations=(future_master_row,),
+    )
+    materialization = DatasetMaterialization.model_construct(
+        krx_daily=(_daily_result("A"),),
+        krx_master=(future_master_result,),
+        financial_pit=(),
+        financial_reconstructions=(),
+    )
+    snapshot = _derive(materialization)
+    assert snapshot.decisions[0].status is UniverseDecisionStatus.EXCLUDED
+    assert snapshot.decisions[0].reason_codes == (UniverseReasonCode.LISTING_AFTER_AS_OF,)
+
+
+def test_market_exclusion_is_explicit_and_unknown_tradability_is_not_executable() -> None:
+    materialization = _materialization(
+        daily=(
+            _daily_result("A"),
+            _daily_result("Q", market=KrxMarket.KOSDAQ),
+        ),
+        master=(
+            _master_result("A"),
+            _master_result("Q", market=KrxMarket.KOSDAQ),
+        ),
+    )
+    snapshot = _derive(materialization)
+    by_code = {item.short_code: item for item in snapshot.decisions}
+    assert by_code["A"].status is UniverseDecisionStatus.INCLUDED
+    assert by_code["A"].reason_codes == (UniverseReasonCode.INCLUDED_BOUNDED_RESEARCH_ELIGIBLE,)
+    assert by_code["A"].evidence.tradability is KrxTradability.UNKNOWN
+    assert by_code["Q"].status is UniverseDecisionStatus.EXCLUDED
+    assert by_code["Q"].reason_codes == (UniverseReasonCode.MARKET_NOT_ALLOWED,)
+    assert snapshot.universe_type == "BOUNDED_RESEARCH_UNIVERSE"
+
+
+def test_missing_daily_or_master_pairing_is_excluded_with_explicit_reasons() -> None:
+    materialization = _materialization(
+        daily=(_daily_result("A", "DAILY_ONLY"),),
+        master=(_master_result("A", "MASTER_ONLY"),),
+    )
+    snapshot = _derive(materialization)
+    by_code = {item.short_code: item for item in snapshot.decisions}
+    assert by_code["A"].status is UniverseDecisionStatus.INCLUDED
+    assert set(by_code["DAILY_ONLY"].reason_codes) == {
+        UniverseReasonCode.MISSING_MASTER_EVIDENCE,
+        UniverseReasonCode.DAILY_MASTER_PAIRING_MISMATCH,
+    }
+    assert set(by_code["MASTER_ONLY"].reason_codes) == {
+        UniverseReasonCode.MISSING_DAILY_EVIDENCE,
+        UniverseReasonCode.DAILY_MASTER_PAIRING_MISMATCH,
+    }
+    assert by_code["DAILY_ONLY"].evidence.master_capture_id is None
+    assert by_code["MASTER_ONLY"].evidence.daily_capture_id is None
+
+
+def test_no_trade_label_and_bounded_thresholds_have_structured_reasons() -> None:
+    daily_rows = (
+        _daily_observation("NO_TRADE", no_trade=True),
+        _daily_observation("SMALL", market_cap=10, trading_value=20, volume=30),
+        _daily_observation("OTHER_TYPE"),
+    )
+    master_rows = (
+        _master_observation("NO_TRADE"),
+        _master_observation("SMALL"),
+        _master_observation("OTHER_TYPE", security_type="PROVIDER LABEL"),
+    )
+    snapshot = _derive(
+        _materialization(
+            daily=(_daily_result(observations=daily_rows),),
+            master=(_master_result(observations=master_rows),),
+        ),
+        _definition(
+            allowed_security_type_labels=("COMMON",),
+            min_market_cap=100,
+            min_trading_value=200,
+            min_volume=300,
+        ),
+    )
+    by_code = {item.short_code: item for item in snapshot.decisions}
+    assert UniverseReasonCode.NO_TRADE_OR_SUSPENSION_CANDIDATE in by_code["NO_TRADE"].reason_codes
+    assert set(by_code["SMALL"].reason_codes) == {
+        UniverseReasonCode.BELOW_MIN_MARKET_CAP,
+        UniverseReasonCode.BELOW_MIN_TRADING_VALUE,
+        UniverseReasonCode.BELOW_MIN_VOLUME,
+    }
+    assert by_code["OTHER_TYPE"].reason_codes == (UniverseReasonCode.SECURITY_TYPE_NOT_ALLOWED,)
+    assert by_code["OTHER_TYPE"].evidence.source_security_type_label == "PROVIDER LABEL"
+
+
+def test_input_order_does_not_change_decisions_or_identity() -> None:
+    daily_rows = (_daily_observation("A"), _daily_observation("B", no_trade=True))
+    master_rows = (_master_observation("A"), _master_observation("B"))
+    first = _materialization(
+        daily=(_daily_result(observations=daily_rows),),
+        master=(_master_result(observations=master_rows),),
+    )
+    reversed_order = _materialization(
+        daily=(_daily_result(observations=tuple(reversed(daily_rows))),),
+        master=(_master_result(observations=tuple(reversed(master_rows))),),
+    )
+    # Hold the authoritative source IDs constant when testing presentation order only.
+    first_daily = first.krx_daily[0]  # type: ignore[attr-defined]
+    first_master = first.krx_master[0]  # type: ignore[attr-defined]
+    reversed_daily = reversed_order.krx_daily[0].model_copy(  # type: ignore[attr-defined]
+        update={"lineage": first_daily.lineage}
+    )
+    reversed_master = reversed_order.krx_master[0].model_copy(  # type: ignore[attr-defined]
+        update={"lineage": first_master.lineage}
+    )
+    reversed_order = _materialization(daily=(reversed_daily,), master=(reversed_master,))
+    a = _derive(first)
+    b = _derive(reversed_order)
+    assert dataset_materialization_sha256(first) == dataset_materialization_sha256(reversed_order)
+    assert [item.decision_sha256 for item in a.decisions] == [
+        item.decision_sha256 for item in b.decisions
+    ]
+    assert a.universe_sha256 == b.universe_sha256
+
+
+def test_future_snapshots_do_not_change_past_membership_and_pin_or_rules_change_identity() -> None:
+    past = _materialization(
+        daily=(_daily_result("A"),),
+        master=(_master_result("A"),),
+    )
+    future = _materialization(
+        daily=(_daily_result("A"), _daily_result("A", business_date=FUTURE_DATE)),
+        master=(_master_result("A"), _master_result("A", business_date=FUTURE_DATE)),
+    )
+    base = _derive(past)
+    extended = _derive(future)
+    base_membership = [
+        (item.market, item.short_code, item.status, item.reason_codes) for item in base.decisions
+    ]
+    extended_membership = [
+        (item.market, item.short_code, item.status, item.reason_codes)
+        for item in extended.decisions
+    ]
+    assert base_membership == extended_membership
+    assert base.universe_sha256 != extended.universe_sha256
+
+    threshold_variant = _derive(past, _definition(min_market_cap=1))
+    rule_variant = _derive(past, _definition(rule_version="p3-bounded-v2"))
+    different_pin = PinnedDatasetRef(
+        dataset=DatasetVersionRef(dataset_id="synthetic.krx", dataset_version="v2"),
+        manifest_sha256="b" * 64,
+    )
+    pin_variant = _derive(past, _definition(pin=different_pin))
+    assert threshold_variant.universe_sha256 != base.universe_sha256
+    assert rule_variant.universe_sha256 != base.universe_sha256
+    assert pin_variant.universe_sha256 != base.universe_sha256
+
+
+def test_duplicate_decision_identity_is_rejected() -> None:
+    decision = _derive(
+        _materialization(daily=(_daily_result("A"),), master=(_master_result("A"),))
+    ).decisions[0]
+    with pytest.raises(ValueError, match="duplicate security decision"):
+        UniverseSnapshot(
+            definition=_definition(),
+            source_materialization_sha256="c" * 64,
+            decisions=(decision, decision),
+        )
+
+
+def _disposable_engine(monkeypatch: pytest.MonkeyPatch) -> Engine:
+    dsn = os.environ.get("TEST_DATABASE_URL")
+    if not dsn:
+        pytest.skip("Set TEST_DATABASE_URL to a disposable non-production PostgreSQL database")
+    if "supabase" in (make_url(dsn).host or "").casefold():
+        pytest.fail("Universe integration tests must not target shared Supabase")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    monkeypatch.setenv("APP_ENV", "DEVELOPMENT")
+    engine = create_database_engine(Settings())
+    assert engine is not None
+    command.upgrade(Config(str(ROOT / "alembic.ini")), "head")
+    return engine
+
+
+def _payload(rows: list[dict[str, str]]) -> bytes:
+    return json.dumps({"OutBlock_1": rows}, separators=(",", ":")).encode()
+
+
+def _persisted_dataset(
+    engine: Engine,
+    store: TemporaryLocalArtifactStore,
+) -> tuple[PinnedDatasetRef, str]:
+    daily_request = krx_request_identity("kospi_daily_trading", AS_OF)
+    master_request = krx_request_identity("kospi_security_master", AS_OF)
+    request_set = (daily_request, master_request)
+    run_id = uuid4()
+    daily_capture_id = uuid4()
+    master_capture_id = uuid4()
+    policy_version = f"synthetic.p3.{uuid4().hex}"
+    with engine.begin() as connection:
+        connection.execute(
+            data_source_policy_versions.insert().values(
+                source_key=KRX_SOURCE_KEY,
+                policy_version=policy_version,
+                license_status="ACTIVE",
+                valid_from=RUN_STARTED_AT - timedelta(days=1),
+                valid_until=TRUSTED_NOW + timedelta(days=365),
+                permitted_purposes=[
+                    KRX_CAPTURE_PURPOSE,
+                    SYNTHETIC_VALIDATION_PURPOSE,
+                    SYNTHETIC_NORMALIZATION_PURPOSE,
+                ],
+                permitted_storage=[
+                    KRX_CAPTURE_STORAGE,
+                    SYNTHETIC_VALIDATION_STORAGE,
+                    SYNTHETIC_NORMALIZATION_STORAGE,
+                ],
+                retention_class="synthetic.temporary",
+                purge_dependency="synthetic.test_end",
+                created_at=RUN_STARTED_AT,
+            )
+        )
+        connection.execute(
+            ingestion_runs.insert().values(
+                run_id=run_id,
+                source_key=KRX_SOURCE_KEY,
+                policy_version=policy_version,
+                started_at=RUN_STARTED_AT,
+                request_set_sha256=request_set_sha256(request_set),
+            )
+        )
+    daily_row = {
+        "BAS_DD": "20250306",
+        "ISU_CD": "000001",
+        "ISU_NM": "Synthetic Security",
+        "MKT_NM": "Provider Label",
+        "SECT_TP_NM": "Provider Sector",
+        "TDD_CLSPRC": "101",
+        "CMPPREVDD_PRC": "-2",
+        "FLUC_RT": "-1.92",
+        "TDD_OPNPRC": "100",
+        "TDD_HGPRC": "103",
+        "TDD_LWPRC": "98",
+        "ACC_TRDVOL": "1000",
+        "ACC_TRDVAL": "101000",
+        "MKTCAP": "5000000",
+        "LIST_SHRS": "50000",
+    }
+    master_row = {
+        "ISU_CD": "STANDARD-000001",
+        "ISU_SRT_CD": "000001",
+        "ISU_NM": "Synthetic Security",
+        "ISU_ABBRV": "Synthetic",
+        "ISU_ENG_NM": "Synthetic Security",
+        "LIST_DD": "20200102",
+        "MKT_TP_NM": "Provider market label",
+        "SECUGRP_NM": "Provider security group",
+        "SECT_TP_NM": "Provider sector",
+        "KIND_STKCERT_TP_NM": "COMMON",
+        "PARVAL": "opaque source text",
+        "LIST_SHRS": "50000",
+    }
+    for capture_id, request, rows in (
+        (daily_capture_id, daily_request, [daily_row]),
+        (master_capture_id, master_request, [master_row]),
+    ):
+        capture_raw_artifact(
+            engine=engine,
+            store=store,
+            run_id=run_id,
+            capture_id=capture_id,
+            request=request,
+            request_set=request_set,
+            payload=_payload(rows),
+            fetched_at=FETCHED_AT,
+            purpose=KRX_CAPTURE_PURPOSE,
+            storage=KRX_CAPTURE_STORAGE,
+            source_revision=None,
+            artifact_format="json",
+        )
+
+    recipe = DatasetReplayRecipe(
+        krx_daily_inputs=(
+            KrxDailyReplayInput(
+                capture_id=daily_capture_id,
+                resource_key="kospi_daily_trading",
+                business_date=AS_OF,
+                validation_evaluation_token=uuid4(),
+            ),
+        ),
+        krx_master_inputs=(
+            KrxMasterReplayInput(
+                capture_id=master_capture_id,
+                resource_key="kospi_security_master",
+                business_date=AS_OF,
+                validation_evaluation_token=uuid4(),
+            ),
+        ),
+    )
+    spec = DatasetPublicationSpec(
+        dataset=DatasetVersionRef(dataset_id=f"synthetic.p3.{uuid4().hex}", dataset_version="v1"),
+        git_sha="1" * 40,
+        dependency_lock_sha256="2" * 64,
+        replay_recipe=recipe,
+        coverage_start=AS_OF,
+        coverage_end=AS_OF,
+    )
+    publication = build_and_publish_dataset(engine=engine, store=store, spec=spec)
+    return (
+        PinnedDatasetRef(
+            dataset=publication.manifest.dataset,
+            manifest_sha256=publication.manifest_sha256,
+        ),
+        policy_version,
+    )
+
+
+@pytest.mark.integration
+def test_exact_replay_universe_publication_run_pinning_rights_and_immutability(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    engine = _disposable_engine(monkeypatch)
+    monkeypatch.setattr("core.market_data.capture._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.validation._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.dataset_publisher._utc_now", lambda: TRUSTED_NOW)
+    store = TemporaryLocalArtifactStore(tmp_path / "artifacts")
+    try:
+        pin, policy_version = _persisted_dataset(engine, store)
+        definition = _definition(pin=pin, allowed_security_type_labels=("COMMON",))
+        publication = build_research_universe(
+            engine=engine,
+            store=store,
+            definition=definition,
+        )
+        assert publication.reused is False
+        assert publication.snapshot.included_count == 1
+        assert publication.snapshot.decisions[0].evidence.daily_capture_id is not None
+        retried = build_research_universe(engine=engine, store=store, definition=definition)
+        assert retried.reused is True
+        assert retried.snapshot.universe_sha256 == publication.snapshot.universe_sha256
+
+        conflict = definition.model_copy(update={"min_market_cap": 1})
+        with pytest.raises(UniverseConflictError):
+            build_research_universe(engine=engine, store=store, definition=conflict)
+
+        run_pin = ResearchRunInputPin(
+            research_run_id=uuid4(),
+            pinned_dataset=pin,
+            universe=UniverseRef(
+                universe_id=definition.universe_id,
+                universe_version=definition.universe_version,
+                as_of_date=definition.as_of_date,
+                universe_sha256=publication.snapshot.universe_sha256,
+            ),
+            code_git_sha="3" * 40,
+            research_config_version="phase4-input-v1",
+            research_config_sha256="4" * 64,
+        )
+        pinned = pin_research_run(engine=engine, store=store, input_pin=run_pin)
+        assert not pinned.reused
+        assert pin_research_run(engine=engine, store=store, input_pin=run_pin).reused
+        with pytest.raises(ResearchRunConflictError):
+            pin_research_run(
+                engine=engine,
+                store=store,
+                input_pin=run_pin.model_copy(update={"code_git_sha": "5" * 40}),
+            )
+
+        with engine.begin() as connection:
+            assert (
+                connection.execute(
+                    select(func.count()).select_from(universe_snapshots)
+                ).scalar_one()
+                == 1
+            )
+            assert (
+                connection.execute(
+                    select(func.count()).select_from(universe_membership_decisions)
+                ).scalar_one()
+                == 1
+            )
+            assert (
+                connection.execute(
+                    select(func.count()).select_from(research_run_input_pins)
+                ).scalar_one()
+                == 1
+            )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(universe_membership_decisions)
+                        .values(status="EXCLUDED")
+                        .where(
+                            universe_membership_decisions.c.universe_id == definition.universe_id
+                        )
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(universe_snapshots)
+                        .values(rule_version="tampered")
+                        .where(universe_snapshots.c.universe_id == definition.universe_id)
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(research_run_input_pins)
+                        .values(code_git_sha="6" * 40)
+                        .where(research_run_input_pins.c.research_run_id == run_pin.research_run_id)
+                    )
+
+            connection.execute(
+                update(data_source_policy_versions)
+                .where(
+                    data_source_policy_versions.c.source_key == KRX_SOURCE_KEY,
+                    data_source_policy_versions.c.policy_version == policy_version,
+                )
+                .values(license_status="REVOKED")
+            )
+        with pytest.raises(DatasetPublicationRightsError):
+            build_research_universe(engine=engine, store=store, definition=definition)
+        with pytest.raises(DatasetPublicationRightsError):
+            pin_research_run(engine=engine, store=store, input_pin=run_pin)
+    finally:
+        engine.dispose()

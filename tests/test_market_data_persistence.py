@@ -55,6 +55,9 @@ EXPECTED_TABLES = {
     "dataset_versions",
     "ingestion_runs",
     "raw_artifacts",
+    "research_run_input_pins",
+    "universe_membership_decisions",
+    "universe_snapshots",
     "validation_findings",
 }
 NOW = datetime(2026, 9, 20, 1, 2, 3, tzinfo=UTC)
@@ -176,7 +179,7 @@ def test_market_data_schema_constraints_and_lineage(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0004_p2_09_runtime"
+                == "0005_phase3_universe"
             )
 
             expected_primary_keys = {
@@ -508,7 +511,7 @@ def test_market_data_downgrade_preserves_public_and_reupgrades(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0004_p2_09_runtime"
+                == "0005_phase3_universe"
             )
     finally:
         engine.dispose()
