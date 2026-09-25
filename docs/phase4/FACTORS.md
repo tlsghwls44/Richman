@@ -1,12 +1,17 @@
 # Phase 4 — Raw Factors
 
-Status: local bounded implementation candidate; Foundation CI and Phase 4 acceptance pending
-Baseline: `main@6bd905d5252c69427226b42dded7cb1f40ae3a26`
-Branch: `feat/phase4-factors`
+Status: accepted bounded raw-factor snapshot implementation
+Acceptance baseline: `main@6bd905d5252c69427226b42dded7cb1f40ae3a26`
+PR: #41
+Implementation HEAD: `a7437530874f546bd343c6cadf1e37cd9b158665`
+Foundation CI: Run #109 — PASS
 
 ```text
 PHASE_4_FACTORS_IMPLEMENTATION=PASS
-PHASE_4_STATUS=IN_PROGRESS_PENDING_CI
+PHASE_4_FACTORS_ACCEPTANCE=PASS
+PHASE_4_FACTORS_STATUS=PASS
+PHASE_4_STATUS=PASS
+PHASE_4_IMPLEMENTATION_COMPLETE=YES
 P2_RESEARCH_DATASET_READY=YES
 RESEARCH_DATASET_SCOPE=EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH
 P2_PIT_DATASET_READY=NO
@@ -14,6 +19,7 @@ P2_BOUNDED_INGEST_READY=NO
 MARKET_DATA_GATE=NO_GO
 PAPER_READY=NO
 LIVE_READY=NO
+NEXT_WORK=PHASE_5_RANKING_BOUNDED_IMPLEMENTATION
 ```
 
 ## Contract and authority
@@ -58,19 +64,26 @@ Publication writes the draft snapshot, all observations, and published state in 
 
 Cross-sectional normalization, percentile, z-score, winsorization, composite score, ranking, weighting, portfolio construction, and backtesting remain outside Phase 4. They are downstream work, beginning with the Phase 5 Ranking contract.
 
-## Validation and remaining work
+## Acceptance evidence
 
 ```text
-LOCAL_PYTEST=PASS_403_TESTS
-POSTGRESQL_INTEGRATION=SKIPPED_LOCAL_NO_TEST_DATABASE_URL
+FOUNDATION_CI_RUN=109
+CI_HEAD=a7437530874f546bd343c6cadf1e37cd9b158665
+BACKEND_FOUNDATION=PASS
+FRONTEND_FOUNDATION=PASS
+PYTEST=518_PASSED_0_SKIPPED
+POSTGRES_FACTOR_INTEGRATION=PASS
+MIGRATION_0006=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_OPERATIONS
+WHEEL_SDIST_BUILD=PASS
+BUILT_WHEEL_SMOKE=PASS
+DEPENDENCY_AUDIT=PASS
 RUFF_CHECK=PASS
 RUFF_FORMAT=PASS
 MYPY=PASS
-ALEMBIC_HISTORY=PASS
-ALEMBIC_OFFLINE_SQL=PASS
-GIT_DIFF_CHECK=PASS
+REPOSITORY_GUARD=PASS
 ```
 
-The local contract suite covers exact raw values, included-only membership, missing-evidence failure, float rejection, mutable dataset aliases, row-injection API absence, duplicate rejection, deterministic observation/snapshot identity, order invariance, and identity changes from Universe, factor definition/version, and source values. The PostgreSQL integration test covers migration 0006, publication and exact persistence, idempotent/conflicting retry, immutable records, exact ResearchRun/Universe binding, current-rights revocation, and rollback with no partial factor publication.
+Run #109 executed the disposable PostgreSQL integration rather than skipping it. The test verified exact ResearchRun and Universe binding, full included-member coverage, canonical integer persistence, exact retry and conflicting retry behavior, immutability, current-rights revalidation, and rollback without partial publication. The complete suite reported 518 passed and no skips. Migration 0006 upgraded successfully and `alembic check` reported no new upgrade operations. Wheel/sdist build, installed-wheel smoke, dependency audit, frontend checks, and repository guard passed. Run #108 had one PostgreSQL fixture collision due to a reused Universe ID; a test-only unique-ID fix was included in this PR and Run #109 passed.
 
-The local environment has no `TEST_DATABASE_URL`, so PostgreSQL integration is skipped locally. Foundation CI must run the database suite and migration check before `PHASE_4_STATUS` can move beyond `IN_PROGRESS_PENDING_CI`. This candidate does not change PIT readiness, bounded-ingest readiness, Market Data Gate, PAPER, or LIVE.
+The local run reported 403 passed and 115 PostgreSQL-gated skips. That local result is not used as PostgreSQL acceptance evidence. No real KRX/OpenDART transport or payload was used, and no shared Supabase resource was mutated. `P2_RESEARCH_DATASET_READY=YES` remains bounded to exact-pinned synthetic/evidence research; PIT, provider ingestion, Market Data, PAPER, and LIVE gates remain closed.
