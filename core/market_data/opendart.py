@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ElementTree
 import zipfile
 import zlib
 from collections.abc import Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from enum import StrEnum
@@ -26,7 +27,7 @@ from uuid import UUID, uuid4
 
 from pydantic import Field, ValidationInfo, field_validator, model_validator
 from sqlalchemy import select
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from core.market_data.artifact_store import TemporaryLocalArtifactStore
 from core.market_data.canonical import canonical_sha256
@@ -1109,6 +1110,7 @@ def _read_authoritative_capture(
     capture_id: UUID,
     request: SanitizedRequestIdentity,
     expected_run_id: UUID | None = None,
+    connection: Connection | None = None,
 ) -> ValidationSubject:
     """Reload lineage, recheck current provenance rights, and verified-read bytes.
 
@@ -1127,6 +1129,7 @@ def _read_authoritative_capture(
         capture_id=capture_id,
         request=request,
         expected_run_id=expected_run_id,
+        connection=connection,
     )
     if operation_at < capture.fetched_at:
         raise OpenDartLineageError("authoritative read time precedes capture time")
@@ -1152,13 +1155,17 @@ def _load_authoritative_capture_lineage(
     capture_id: UUID,
     request: SanitizedRequestIdentity,
     expected_run_id: UUID | None = None,
+    connection: Connection | None = None,
 ) -> tuple[ArtifactCaptureRef, RightsPolicy]:
     """Load persisted capture lineage and require exact source request binding."""
 
     if not isinstance(engine, Engine):
         raise TypeError("engine must be a SQLAlchemy Engine")
     try:
-        with engine.connect() as connection:
+        if connection is None:
+            with engine.connect() as active_connection:
+                capture, policy = _load_capture_and_policy(active_connection, capture_id)
+        else:
             capture, policy = _load_capture_and_policy(connection, capture_id)
     except ValidationLineageError:
         raise OpenDartLineageError("authoritative capture lineage is unavailable") from None
@@ -1180,6 +1187,7 @@ def _require_authoritative_capture_binding(
     engine: Engine,
     capture_id: UUID,
     request: SanitizedRequestIdentity,
+    connection: Connection | None = None,
 ) -> ArtifactCaptureRef:
     """Check persisted request/capture binding before exact validation replay."""
 
@@ -1187,6 +1195,7 @@ def _require_authoritative_capture_binding(
         engine=engine,
         capture_id=capture_id,
         request=request,
+        connection=connection,
     )
     return capture
 
@@ -1349,10 +1358,12 @@ def _prior_content_drift_exists(
     engine: Engine,
     *,
     capture: ArtifactCaptureRef,
+    connection: Connection | None = None,
 ) -> bool:
     expected_rule_ids = set(OPENDART_CONTENT_VALIDATION_RULE_IDS)
-    with engine.connect() as connection:
-        rows = connection.execute(
+    transaction = engine.connect() if connection is None else nullcontext(connection)
+    with transaction as active_connection:
+        rows = active_connection.execute(
             select(
                 artifact_captures.c.content_sha256,
                 artifact_captures.c.content_length,
@@ -1627,6 +1638,7 @@ def read_opendart_financial_authority(
     reprt_code: str,
     content_capture_id: UUID,
     content_evaluation_token: UUID,
+    connection: Connection | None = None,
 ) -> OpenDartFinancialAuthority:
     """Replay P2-07 authority for one discovered FINANCIAL_XBRL capture.
 
@@ -1641,6 +1653,8 @@ def read_opendart_financial_authority(
         content_evaluation_token, UUID
     ):
         raise TypeError("validation evaluation tokens must be UUID values")
+    if connection is not None and not isinstance(connection, Connection):
+        raise TypeError("connection must be a SQLAlchemy Connection")
 
     discovery_query = _discovery_query(
         discovery_corp_code,
@@ -1658,6 +1672,7 @@ def read_opendart_financial_authority(
         engine=engine,
         capture_id=discovery_capture_id,
         request=discovery_request,
+        connection=connection,
     )
     discovery_validation = validate_capture(
         engine=engine,
@@ -1670,6 +1685,7 @@ def read_opendart_financial_authority(
             end_de=discovery_end_de,
             pblntf_detail_ty=discovery_pblntf_detail_ty,
         ),
+        connection=connection,
     )
     if (
         discovery_validation.aggregate_disposition is not ValidationDisposition.VALID
@@ -1683,6 +1699,7 @@ def read_opendart_financial_authority(
         capture_id=discovery_capture_id,
         request=discovery_request,
         expected_run_id=discovery_capture.run.run_id,
+        connection=connection,
     )
     parsed_discovery = parse_opendart_search_response(
         discovery_subject.payload,
@@ -1711,6 +1728,7 @@ def read_opendart_financial_authority(
         engine=engine,
         capture_id=content_capture_id,
         request=content_request,
+        connection=connection,
     )
     if content_capture.run.run_id == discovery_subject.capture.run.run_id:
         raise OpenDartLineageError("discovery and content require separate immutable runs")
@@ -1720,6 +1738,7 @@ def read_opendart_financial_authority(
         capture_id=content_capture_id,
         evaluation_token=content_evaluation_token,
         rules=opendart_content_validation_rules(content_request),
+        connection=connection,
     )
     if (
         content_validation.aggregate_disposition is not ValidationDisposition.VALID
@@ -1733,13 +1752,14 @@ def read_opendart_financial_authority(
         capture_id=content_capture_id,
         request=content_request,
         expected_run_id=content_capture.run.run_id,
+        connection=connection,
     )
     if (
         _content_classification(content_subject.payload)
         is not OpenDartResponseClassification.VALID_CONTENT
     ):
         raise OpenDartLineageError("authoritative financial content is not structurally valid")
-    if _prior_content_drift_exists(engine, capture=content_subject.capture):
+    if _prior_content_drift_exists(engine, capture=content_subject.capture, connection=connection):
         raise OpenDartLineageError("receipt financial content drift was detected")
 
     return OpenDartFinancialAuthority(

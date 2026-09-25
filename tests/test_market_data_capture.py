@@ -54,7 +54,7 @@ def database_engine(monkeypatch: pytest.MonkeyPatch) -> Engine:
     if not dsn:
         pytest.skip("Set TEST_DATABASE_URL to a disposable non-production PostgreSQL database")
     host = (make_url(dsn).host or "").casefold()
-    if "supabase.co" in host:
+    if "supabase" in host:
         pytest.fail("P2-03 tests must not target a shared Supabase project")
     monkeypatch.setenv("DATABASE_URL", dsn)
     monkeypatch.setenv("APP_ENV", "DEVELOPMENT")

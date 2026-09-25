@@ -81,7 +81,7 @@ def _disposable_test_dsn() -> str | None:
     if dsn is None:
         return None
     host = (make_url(dsn).host or "").casefold()
-    if "supabase.co" in host:
+    if "supabase" in host:
         raise RuntimeError("P2-06 tests must not target a shared Supabase project")
     return dsn
 
@@ -303,7 +303,7 @@ def test_public_normalizers_accept_authoritative_ids_not_caller_payloads() -> No
         session_entry_from_daily_capture,
     ):
         parameters = set(inspect.signature(normalizer).parameters)
-        assert parameters == {
+        expected_parameters = {
             "engine",
             "store",
             "capture_id",
@@ -311,6 +311,10 @@ def test_public_normalizers_accept_authoritative_ids_not_caller_payloads() -> No
             "business_date",
             "validation_evaluation_token",
         }
+        if normalizer is session_entry_from_daily_capture:
+            assert parameters == expected_parameters
+        else:
+            assert parameters == expected_parameters | {"connection"}
         assert {
             "payload",
             "raw_bytes",
@@ -669,6 +673,7 @@ def test_normalization_read_helper_has_fixed_rights_and_no_db_write(
         "capture_id",
         "resource_key",
         "business_date",
+        "connection",
     }
     monkeypatch.setattr("core.market_data.validation._utc_now", lambda: valid_until)
 

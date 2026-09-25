@@ -16,7 +16,7 @@ from xml.parsers import expat
 from xml.parsers.expat import ExpatError
 
 from pydantic import Field, model_validator
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from core.market_data.artifact_store import TemporaryLocalArtifactStore
 from core.market_data.canonical import canonical_sha256, sha256_bytes
@@ -1217,6 +1217,7 @@ def normalize_opendart_financial_capture(
     reprt_code: str,
     content_capture_id: UUID,
     content_evaluation_token: UUID,
+    connection: Connection | None = None,
 ) -> FinancialNormalizationResult:
     """Normalize only a receipt/content pair reloaded through P2-07 authority."""
 
@@ -1233,6 +1234,7 @@ def normalize_opendart_financial_capture(
         reprt_code=reprt_code,
         content_capture_id=content_capture_id,
         content_evaluation_token=content_evaluation_token,
+        connection=connection,
     )
     return _normalize_authority(authority)
 

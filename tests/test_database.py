@@ -5,6 +5,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect
+from sqlalchemy.engine import make_url
 
 from core.config import Settings
 from core.database import create_database_engine, create_session_factory
@@ -15,6 +16,7 @@ EXPECTED_MARKET_DATA_TABLES = {
     "artifact_captures",
     "data_source_policy_versions",
     "dataset_version_captures",
+    "dataset_version_findings",
     "dataset_versions",
     "ingestion_runs",
     "raw_artifacts",
@@ -29,6 +31,8 @@ def test_postgres_connection_session_and_migration(
     dsn = os.environ.get("TEST_DATABASE_URL")
     if not dsn:
         pytest.skip("Set TEST_DATABASE_URL to a disposable non-production PostgreSQL database")
+    if "supabase" in (make_url(dsn).host or "").casefold():
+        pytest.fail("Database integration tests must not target a shared Supabase project")
     monkeypatch.setenv("DATABASE_URL", dsn)
     monkeypatch.setenv("APP_ENV", "DEVELOPMENT")
     settings = Settings()
@@ -44,7 +48,7 @@ def test_postgres_connection_session_and_migration(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0003_market_data_metadata"
+                == "0004_p2_09_runtime"
             )
             inspector = inspect(connection)
             assert "alembic_version" in inspector.get_table_names(schema="public")

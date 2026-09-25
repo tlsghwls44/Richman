@@ -51,6 +51,7 @@ EXPECTED_TABLES = {
     "artifact_captures",
     "data_source_policy_versions",
     "dataset_version_captures",
+    "dataset_version_findings",
     "dataset_versions",
     "ingestion_runs",
     "raw_artifacts",
@@ -67,7 +68,7 @@ def _database_engine(monkeypatch: pytest.MonkeyPatch) -> Engine:
     if not dsn:
         pytest.skip("Set TEST_DATABASE_URL to a disposable non-production PostgreSQL database")
     host = (make_url(dsn).host or "").casefold()
-    if "supabase.co" in host:
+    if "supabase" in host:
         pytest.fail("Destructive persistence tests must not target a shared Supabase project")
     monkeypatch.setenv("DATABASE_URL", dsn)
     monkeypatch.setenv("APP_ENV", "DEVELOPMENT")
@@ -175,7 +176,7 @@ def test_market_data_schema_constraints_and_lineage(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0003_market_data_metadata"
+                == "0004_p2_09_runtime"
             )
 
             expected_primary_keys = {
@@ -189,6 +190,11 @@ def test_market_data_schema_constraints_and_lineage(
                     "dataset_id",
                     "dataset_version",
                     "capture_id",
+                },
+                "dataset_version_findings": {
+                    "dataset_id",
+                    "dataset_version",
+                    "finding_id",
                 },
             }
             for table_name, columns in expected_primary_keys.items():
@@ -213,6 +219,14 @@ def test_market_data_schema_constraints_and_lineage(
                 item["name"] == "ix_dataset_version_captures_capture_id"
                 and item["column_names"] == ["capture_id"]
                 for item in capture_indexes
+            )
+            finding_indexes = inspector.get_indexes(
+                "dataset_version_findings", schema=MARKET_DATA_SCHEMA
+            )
+            assert any(
+                item["name"] == "ix_dataset_version_findings_finding_id"
+                and item["column_names"] == ["finding_id"]
+                for item in finding_indexes
             )
             assert inspector.get_check_constraints("dataset_versions", schema=MARKET_DATA_SCHEMA)
 
@@ -494,7 +508,7 @@ def test_market_data_downgrade_preserves_public_and_reupgrades(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0003_market_data_metadata"
+                == "0004_p2_09_runtime"
             )
     finally:
         engine.dispose()

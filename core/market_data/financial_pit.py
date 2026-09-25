@@ -17,7 +17,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from pydantic import Field, model_validator
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 
 from core.market_data import krx_session as _krx_session
 from core.market_data.artifact_store import TemporaryLocalArtifactStore
@@ -834,6 +834,7 @@ def _normalize_query(
     engine: Engine,
     store: TemporaryLocalArtifactStore,
     query: FinancialCaptureQuery,
+    connection: Connection | None = None,
 ) -> FinancialNormalizationResult:
     try:
         return normalize_opendart_financial_capture(
@@ -849,6 +850,7 @@ def _normalize_query(
             reprt_code=query.reprt_code,
             content_capture_id=query.content_capture_id,
             content_evaluation_token=query.content_evaluation_token,
+            connection=connection,
         )
     except ValidationRightsDeniedError as exc:
         raise FinancialPitError(FinancialPitReasonCode.RIGHTS_NOT_ELIGIBLE) from exc
@@ -863,6 +865,7 @@ def _load_selections(
     version_evidence: tuple[SyntheticFinancialVersionEvidence, ...],
     withdrawal_evidence: tuple[SyntheticFinancialWithdrawalEvidence, ...],
     manifest: KrxSessionManifest,
+    connection: Connection | None = None,
 ) -> tuple[FinancialPITSelection, ...]:
     _require_aware(cutoff)
     _verify_pinned_manifest(manifest)
@@ -871,7 +874,9 @@ def _load_selections(
         raise ValueError("synthetic withdrawal evidence must be unique by receipt")
     normalizations_by_receipt: dict[str, FinancialNormalizationResult] = {}
     for query in captures:
-        normalized = _normalize_query(engine=engine, store=store, query=query)
+        normalized = _normalize_query(
+            engine=engine, store=store, query=query, connection=connection
+        )
         if (
             normalized.rcept_no != query.rcept_no
             or normalized.corp_code != query.discovery_corp_code
@@ -940,6 +945,7 @@ def select_financial_facts_as_of(
     cutoff: datetime,
     version_evidence: tuple[SyntheticFinancialVersionEvidence, ...] = (),
     withdrawal_evidence: tuple[SyntheticFinancialWithdrawalEvidence, ...] = (),
+    connection: Connection | None = None,
 ) -> tuple[FinancialPITSelection, ...]:
     """Rebuild P2-08A authority and select direct facts as-of a timezone-aware cutoff."""
 
@@ -951,6 +957,7 @@ def select_financial_facts_as_of(
         version_evidence=version_evidence,
         withdrawal_evidence=withdrawal_evidence,
         manifest=_krx_session.SYNTHETIC_KRX_SESSION_MANIFEST,
+        connection=connection,
     )
 
 
@@ -1136,6 +1143,7 @@ def reconstruct_financial_observations_as_of(
     ),
     version_evidence: tuple[SyntheticFinancialVersionEvidence, ...] = (),
     withdrawal_evidence: tuple[SyntheticFinancialWithdrawalEvidence, ...] = (),
+    connection: Connection | None = None,
 ) -> tuple[FinancialReconstructionResult, ...]:
     """Rebuild authoritative captures, select inputs, and attempt bounded Q2/Q3 parity."""
 
@@ -1147,6 +1155,7 @@ def reconstruct_financial_observations_as_of(
         version_evidence=version_evidence,
         withdrawal_evidence=withdrawal_evidence,
         manifest=_krx_session.SYNTHETIC_KRX_SESSION_MANIFEST,
+        connection=connection,
     )
     return tuple(
         _reconstruct_from_selections(period=period, concept=concept, selections=selections)

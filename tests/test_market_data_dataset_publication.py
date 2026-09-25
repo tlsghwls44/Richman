@@ -368,6 +368,34 @@ def test_legacy_manifest_schema_and_mutable_dataset_aliases_remain_unchanged() -
             DatasetVersionRef(dataset_id="krx.daily", dataset_version=alias)
 
 
+def test_p2_09_rejects_duplicate_replay_capture_and_finding_references() -> None:
+    daily = KrxDailyReplayInput(
+        capture_id=UUID("00000000-0000-0000-0000-000000000201"),
+        resource_key="kospi_daily_trading",
+        business_date=date(2025, 1, 2),
+        validation_evaluation_token=VALIDATION_TOKEN,
+    )
+    with pytest.raises(ValidationError, match="daily replay inputs must be unique"):
+        DatasetReplayRecipe(krx_daily_inputs=(daily, daily))
+
+    other_day = daily.model_copy(update={"business_date": date(2025, 1, 3)})
+    with pytest.raises(ValidationError, match="capture references must be unique"):
+        DatasetReplayRecipe(krx_daily_inputs=(daily, other_day))
+
+    with pytest.raises(ValidationError, match="validation finding references must be unique"):
+        _manifest(validation_finding_ids=(UUID(int=1), UUID(int=1)))
+
+    same_capture = _capture(capture_id=UUID(int=9))
+    with pytest.raises(ValidationError, match="authoritative capture references must be unique"):
+        _manifest(authoritative_captures=(same_capture, same_capture))
+
+
+def test_p2_09_rejects_duplicate_logical_observations() -> None:
+    result = _daily_result((_daily_observation("000001"),), capture_id=UUID(int=11))
+    with pytest.raises(ValidationError, match="duplicate logical daily KRX observations"):
+        DatasetMaterialization(krx_daily=(result, result))
+
+
 def test_p2_09_fixed_versions_and_recipe_requires_typed_supported_entries() -> None:
     assert P2_09_MANIFEST_SCHEMA_VERSION == "p2-09-v1"
     assert P2_09_REPLAY_RECIPE_VERSION == "p2-09-replay-v1"
