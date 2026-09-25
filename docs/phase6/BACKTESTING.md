@@ -1,10 +1,19 @@
 # Phase 6 bounded backtesting
 
-Status: local implementation candidate; Foundation CI and PostgreSQL acceptance are pending.
+Status: accepted bounded synthetic backtesting implementation; Foundation CI Run #123 passed.
 
 ```text
 PHASE_6_BACKTESTING_IMPLEMENTATION=PASS
-PHASE_6_STATUS=IN_PROGRESS_PENDING_CI
+PHASE_6_BACKTESTING_ACCEPTANCE=PASS
+PHASE_6_STATUS=PASS
+PHASE_6_IMPLEMENTATION_COMPLETE=YES
+PR=43
+IMPLEMENTATION_HEAD=e03194dc08360896536beaf582c90ccc0a1ea098
+FOUNDATION_CI=PASS_RUN_123
+PYTEST=560_PASSED_3_WARNINGS
+POSTGRES_BACKTEST_INTEGRATION=PASS
+MIGRATION_0008=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
 BACKTEST_RESULT_GRADE=BOUNDED_SYNTHETIC_BACKTEST
 BACKTEST_GRADE_READY=NO
 ADJUSTED_PRICE_AUTHORITY=NO
@@ -12,11 +21,13 @@ CORPORATE_ACTION_AUTHORITY=NO
 FULL_SESSION_CALENDAR=NO
 PIT_DATASET_READY=NO
 P2_RESEARCH_DATASET_READY=YES
+RESEARCH_DATASET_SCOPE=EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH
 P2_PIT_DATASET_READY=NO
 P2_BOUNDED_INGEST_READY=NO
 MARKET_DATA_GATE=NO_GO
 PAPER_READY=NO
 LIVE_READY=NO
+NEXT_WORK=PHASE_7_SECTOR_REGIME_BOUNDED_IMPLEMENTATION
 ```
 
 This simulator checks reproducibility, PIT mechanics, and exact fill/cost arithmetic on the existing synthetic evidence fixture. Its outputs are not evidence of strategy performance or a production return expectation.
@@ -79,6 +90,10 @@ PIT completeness and full calendar coverage are not established. Prices are not 
 
 Integer-share optimization, cash and lot constraints, portfolio optimizer, sector/regime overlays, parameter and walk-forward optimization, broker orders, partial fills, order books, actual fee/tax schedules, corporate actions, adjusted-price generation, PAPER, and LIVE remain deferred. These do not change the readiness gates listed above.
 
-## Local test scope and acceptance
+## CI acceptance and rework closure
 
-Local contract tests cover persisted-reference-only API shape, sequence validation, definition revalidation before SQL, tie-inclusive selection, exact equal weights and arithmetic, no same-day execution, next-pinned-date evidence, missing/no-trade/invalid prices, prior-Ranking-only selection, deterministic input ordering and identities, compounding, drawdown, and IS/OOS metrics. PostgreSQL acceptance covers migration, full publication, Ranking bindings, retry/conflict, run/step/fill immutability, rollback, rights revocation, and coexistence with Phase 5 records. A missing local `TEST_DATABASE_URL` skips only these database integration tests; Foundation CI must run them against disposable PostgreSQL.
+Foundation CI Run #122 initially failed on three integration/schema test defects: missing ORM metadata declarations for two migration 0008 indexes, a stale expected migration head, and a list/tuple mismatch in an execution-date assertion. Rework corrected metadata and test expectations only; migration 0008 and Backtest semantics remained unchanged. The fixes are on implementation head `e03194dc08360896536beaf582c90ccc0a1ea098`.
+
+Foundation CI Run #123 passed on Python 3.12 with disposable PostgreSQL: 560 tests passed, 3 warnings, no skips. The PostgreSQL Backtest integration executed migration 0008, publication, exact retry/idempotency, conflict rejection, run/step/fill immutability, incomplete-publication guard, atomic rollback, and rights recheck. Alembic check passed with no new upgrade operations; wheel/sdist build, installed-wheel smoke, dependency audit, repository guard, Ruff, formatting, mypy, and Frontend foundation passed.
+
+The simulator’s accepted grade remains `BOUNDED_SYNTHETIC_BACKTEST`. `NEXT_PINNED_DATE` is not a verified next market session; costs are synthetic fixed-bps assumptions. Adjusted-price authority, corporate-action authority, a full historical session calendar, complete PIT dataset readiness, and any alpha/performance claim remain absent. `P2_RESEARCH_DATASET_READY=YES` applies only to `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`; `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO` remain. Next: `PHASE_7_SECTOR_REGIME_BOUNDED_IMPLEMENTATION`.
