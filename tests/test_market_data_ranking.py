@@ -315,14 +315,39 @@ def test_duplicate_entry_and_duplicate_contribution_are_rejected() -> None:
         )
 
 
-@pytest.mark.parametrize("nested_update", [{"weight": 0}, {"factor_version": "v2"}])
-def test_public_builder_revalidates_nested_copied_definition_before_database_access(
-    tmp_path, nested_update: dict[str, object]
+@pytest.mark.parametrize(
+    "invalid_copy",
+    (
+        "incomplete_factors",
+        "duplicate_factor",
+        "invalid_direction",
+        "invalid_weight",
+        "invalid_factor_version",
+        "invalid_normalization",
+    ),
+)
+def test_public_builder_revalidates_copied_definition_before_database_access(
+    tmp_path, invalid_copy: str
 ) -> None:
-    policy = RANKING_DEFINITION_V1.factors[0].model_copy(update=nested_update)
-    invalid_definition = RANKING_DEFINITION_V1.model_copy(
-        update={"factors": (policy, *RANKING_DEFINITION_V1.factors[1:])}
-    )
+    base = RANKING_DEFINITION_V1
+    factors = base.factors
+    if invalid_copy == "incomplete_factors":
+        invalid_definition = base.model_copy(update={"factors": factors[:-1]})
+    elif invalid_copy == "duplicate_factor":
+        invalid_definition = base.model_copy(update={"factors": (factors[0], *factors)})
+    elif invalid_copy in ("invalid_direction", "invalid_weight", "invalid_factor_version"):
+        update: dict[str, object]
+        if invalid_copy == "invalid_direction":
+            update = {"direction": "LOWER_IS_BETTER"}
+        elif invalid_copy == "invalid_weight":
+            update = {"weight": 0}
+        else:
+            update = {"factor_version": "v2"}
+        policy = factors[0].model_copy(update=update)
+        invalid_definition = base.model_copy(update={"factors": (policy, *factors[1:])})
+    else:
+        invalid_definition = base.model_copy(update={"normalization_version": "latest"})
+
     engine = create_engine("sqlite+pysqlite:///:memory:")
     statements: list[str] = []
     event.listen(engine, "before_cursor_execute", lambda *_args: statements.append("query"))
