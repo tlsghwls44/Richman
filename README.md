@@ -6,7 +6,8 @@ Source of Truth: `main`<br>
 Acceptance base before Phase 3 PR #40: `main@4db6dd5090cfb3d2ff998e2a201a48112dcf4932`<br>
 P2-09B/P2-10 implementation HEAD: `b05092a7e30124d10d024e57342be9aad1a42d7a` | PR #39<br>
 Phase 3 implementation HEAD: `e77e135df096c5c833b284474bcc0f3d78a69b06` | PR #40<br>
-Phase 4 acceptance baseline: `main@6bd905d5252c69427226b42dded7cb1f40ae3a26` | PR #41 implementation HEAD: `c3877a02e3eb120382cff6289a8a986c598dd1c2` | Foundation CI Run #112
+Phase 4 acceptance baseline: `main@6bd905d5252c69427226b42dded7cb1f40ae3a26` | PR #41 implementation HEAD: `c3877a02e3eb120382cff6289a8a986c598dd1c2` | Foundation CI Run #112<br>
+Phase 5 Ranking implementation candidate: `feat/phase5-ranking` from `main@abfbf51c1034075fe42587b217de3552213e41cd` | Foundation CI pending
 
 Phase 1 Foundation and P2-00 through P2-10 bounded implementation packages are accepted. P2-09B and P2-10 passed Foundation CI Run #100. Phase 2 bounded implementation is complete. Phase 3 now accepts a bounded ResearchRun-pinned research fixture; PIT readiness, provider ingestion, Market Data, PAPER and LIVE gates remain closed. No real KRX/OpenDART payload or shared Supabase write was used. Evidence and limitations are in the [Phase 2 Bounded Plan](docs/phase2/BOUNDED_IMPLEMENTATION_PLAN.md), [Phase 2 Acceptance](docs/phase2/ACCEPTANCE.md), and [Phase 3 Universe](docs/phase3/UNIVERSE.md).
 
@@ -14,20 +15,23 @@ Phase 3 point-in-time Universe was accepted with PR #40 on `e77e135df096c5c833b2
 
 PR #41's initial acceptance review identified a FactorSet validation bypass caused by Pydantic `model_copy(update=...)`. Rework commit `c3877a02e3eb120382cff6289a8a986c598dd1c2` now reconstructs and revalidates the supplied set before database access; incomplete, duplicate, and nested-invalid copies are rejected. Foundation CI Run #112 passed on that head: 522 tests passed with no skips, including disposable PostgreSQL Factor integration and migration 0006. Phase 4 Factors is accepted within its raw-factor scope; see [Phase 4 Factors](docs/phase4/FACTORS.md).
 
+Phase 5 implements exact cross-sectional percentile midranks, equal integer weights, contribution explanations, competition ranks, and immutable Ranking publication from a verified persisted FactorSnapshot. The candidate remains pending Foundation CI and PostgreSQL validation; it does not claim alpha prediction or backtest-grade readiness. See [Phase 5 Ranking](docs/phase5/RANKING.md).
+
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
 ## Project Progress
 
 ### Current Position
 
-- Current Phase: Phase 4 — Factors (bounded raw-factor layer accepted)
+- Current Phase: Phase 5 — Ranking (bounded implementation candidate pending CI)
 - Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors
 - P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
 - P2-10: `PASS` (bounded exact-pin research fixture acceptance)
 - Phase 2 bounded implementation: `COMPLETE`
 - Phase 3 Universe: `PASS`
 - Phase 4 Factors: `PASS` — exact-pinned raw-factor snapshots
-- Next work: `PHASE_5_RANKING_BOUNDED_IMPLEMENTATION`
+- Phase 5 Ranking: `IN_PROGRESS_PENDING_CI` — exact FactorSnapshot ranking candidate
+- Next work: `PHASE_5_FOUNDATION_CI_AND_ACCEPTANCE`
 
 PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
 
@@ -40,7 +44,7 @@ PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned f
 | Phase 2 | Market Data | ✅ BOUNDED IMPLEMENTATION COMPLETE / DATA GATES CLOSED |
 | Phase 3 | Universe | ✅ PASS — BOUNDED POINT-IN-TIME UNIVERSE |
 | Phase 4 | Factors | ✅ PASS — BOUNDED RAW FACTOR SNAPSHOTS |
-| Phase 5 | Ranking | ⬜ NOT_STARTED |
+| Phase 5 | Ranking | 🟡 IN_PROGRESS — PENDING FOUNDATION CI |
 | Phase 6 | Backtesting | ⬜ NOT_STARTED |
 | Phase 7 | Sector / Regime | ⬜ NOT_STARTED |
 | Phase 8 | Portfolio | ⬜ NOT_STARTED |

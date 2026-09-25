@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 raw Factors accepted; Phase 5 has not started. Research-fixture readiness remains bounded, PIT/provider/trading gates remain closed
+As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 raw Factors accepted / Phase 5 Ranking implementation candidate pending Foundation CI. Research-fixture readiness remains bounded, PIT/provider/trading gates remain closed
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -11,7 +11,7 @@ As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation com
 | 2 | Market data | 이용권한·이력 coverage·calendar·validation |
 | 3 | Universe | 포함/제외 이유·시점 재현성 |
 | 4 | Factors | Version·계산·입력 provenance |
-| 5 | Ranking | 정규화·결측·기여도 설명 |
+| 5 | Ranking | 정규화·결측·기여도 설명; exact FactorSnapshot pin과 immutable publication |
 | 6 | Backtesting | Cost/fill/PIT/bias/OOS 재현성 |
 | 7 | Sector / Regime | 과거 구성·threshold·exposure 검증 |
 | 8 | Portfolio | 제약·정수 수량·turnover·cash |
@@ -335,6 +335,28 @@ Migration `0005_phase3_universe` persists immutable Universe snapshots, membersh
 `P2_RESEARCH_DATASET_READY=YES` is limited to the accepted synthetic/evidence-backed `BOUNDED_RESEARCH` fixture, exact manifest pin, deterministic replay and ResearchRun input pin with restrictions and known gaps explicit. It does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO` remains because no separately accepted complete PIT dataset asset is established and withdrawal-chain evidence remains unresolved. `P2_BOUNDED_INGEST_READY=NO` because real provider transport/storage remains unapproved. `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO` remain.
 
 At the Phase 3 acceptance point, the next bounded work was `PHASE_4_FACTORS_BOUNDED_IMPLEMENTATION`. Phase 3 did not implement Factors, Ranking, Backtesting, strategy logic, broker connectivity, PAPER/LIVE or real provider transport/payload. No shared Supabase resource was mutated; its acceptance did not authorize backtest-grade claims or open any market/trading gate.
+
+## Phase 5 Ranking implementation candidate — 2026-09-25
+
+```text
+PHASE_5_RANKING_IMPLEMENTATION=PASS
+PHASE_5_STATUS=IN_PROGRESS_PENDING_CI
+BASELINE_MAIN_SHA=abfbf51c1034075fe42587b217de3552213e41cd
+BRANCH=feat/phase5-ranking
+P2_RESEARCH_DATASET_READY=YES
+RESEARCH_DATASET_SCOPE=EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+```
+
+Phase 5 v1 ranks only the exact Phase 4 raw market-cap, trading-value, and volume factors. `PERCENTILE_MIDRANK_V1` uses exact rational scores and gives equal raw values equal scores; singleton cross-sections receive the versioned score `1/2`. The versioned RankingDefinition uses `HIGHER_IS_BETTER` and defaults to three exact positive integer weights of `1`. Missing factor coverage fails the full build. Contributions retain raw values, normalized scores, weights, exact products, and source FactorObservation SHAs; the composite is their exact sum. `COMPETITION_RANK_V1` preserves equal ranks for equal scores while canonical serialization sorts by market and short code.
+
+The public builder accepts a ResearchRun ID and RankingDefinition, requires the persisted ResearchRun input pin and an already published exact FactorSnapshot, replays the pinned dataset through the accepted path to recheck current rights, reconstructs the exact Universe and raw observations, and verifies the persisted Phase 4 records. Migration `0007_phase5_ranking` adds exact FactorSnapshot foreign-key binding, canonical entry/contribution persistence, one-transaction publication, retry verification, and published-record mutation guards. Phase 6 may pin this exact Ranking snapshot; backtesting, portfolio logic, alpha claims, and PAPER/LIVE remain outside this package. See [Phase 5 Ranking](../phase5/RANKING.md).
+
+Local contract tests and static checks are implemented. PostgreSQL integration is present in the Foundation CI test suite; it was skipped locally because `TEST_DATABASE_URL` is not configured. Phase 5 acceptance, docs finalization, and merge remain for the next Work after Foundation CI.
 
 ## Phase 4 Factors pre-CI implementation candidate — 2026-09-25 (historical submission snapshot)
 

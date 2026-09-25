@@ -696,6 +696,11 @@ factor_snapshots = Table(
     Column("published_at", DateTime(timezone=True), nullable=True),
     PrimaryKeyConstraint("factor_snapshot_sha256", name="pk_factor_snapshots"),
     UniqueConstraint(
+        "factor_snapshot_sha256",
+        "factor_set_sha256",
+        name="uq_factor_snapshots_sha_factor_set_sha256",
+    ),
+    UniqueConstraint(
         "research_run_id",
         "factor_set_id",
         "factor_set_version",
@@ -815,6 +820,15 @@ factor_observations = Table(
         "factor_version",
         name="pk_factor_observations",
     ),
+    UniqueConstraint(
+        "factor_snapshot_sha256",
+        "market",
+        "short_code",
+        "factor_id",
+        "factor_version",
+        "observation_sha256",
+        name="uq_factor_observations_exact_sha256",
+    ),
     ForeignKeyConstraint(
         [
             "factor_snapshot_sha256",
@@ -903,6 +917,241 @@ Index(
     factor_observations.c.factor_id,
 )
 
+ranking_snapshots = Table(
+    "ranking_snapshots",
+    market_data_metadata,
+    Column("ranking_snapshot_sha256", Text, nullable=False),
+    Column("research_run_id", Uuid(as_uuid=True), nullable=False),
+    Column("input_pin_sha256", Text, nullable=False),
+    Column("factor_snapshot_sha256", Text, nullable=False),
+    Column("dataset_id", Text, nullable=False),
+    Column("dataset_version", Text, nullable=False),
+    Column("manifest_sha256", Text, nullable=False),
+    Column("universe_id", Text, nullable=False),
+    Column("universe_version", Text, nullable=False),
+    Column("as_of_date", Date, nullable=False),
+    Column("universe_sha256", Text, nullable=False),
+    Column("factor_set_id", Text, nullable=False),
+    Column("factor_set_version", Text, nullable=False),
+    Column("factor_set_sha256", Text, nullable=False),
+    Column("ranking_id", Text, nullable=False),
+    Column("ranking_version", Text, nullable=False),
+    Column("ranking_definition_sha256", Text, nullable=False),
+    Column("canonical_ranking_definition", LargeBinary, nullable=False),
+    Column("entry_count", BigInteger, nullable=False),
+    Column("publication_state", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("published_at", DateTime(timezone=True), nullable=True),
+    PrimaryKeyConstraint("ranking_snapshot_sha256", name="pk_ranking_snapshots"),
+    UniqueConstraint(
+        "research_run_id",
+        "ranking_id",
+        "ranking_version",
+        name="uq_ranking_snapshots_run_definition",
+    ),
+    UniqueConstraint(
+        "ranking_snapshot_sha256",
+        "factor_snapshot_sha256",
+        name="uq_ranking_snapshots_exact_factor_snapshot",
+    ),
+    ForeignKeyConstraint(
+        ["factor_snapshot_sha256", "factor_set_sha256"],
+        [
+            "market_data.factor_snapshots.factor_snapshot_sha256",
+            "market_data.factor_snapshots.factor_set_sha256",
+        ],
+        name="fk_ranking_snapshots_exact_factor_set",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        [
+            "factor_snapshot_sha256",
+            "research_run_id",
+            "input_pin_sha256",
+            "universe_id",
+            "universe_version",
+            "as_of_date",
+            "universe_sha256",
+        ],
+        [
+            "market_data.factor_snapshots.factor_snapshot_sha256",
+            "market_data.factor_snapshots.research_run_id",
+            "market_data.factor_snapshots.input_pin_sha256",
+            "market_data.factor_snapshots.universe_id",
+            "market_data.factor_snapshots.universe_version",
+            "market_data.factor_snapshots.as_of_date",
+            "market_data.factor_snapshots.universe_sha256",
+        ],
+        name="fk_ranking_snapshots_exact_run_universe_pin",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "ranking_snapshot_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND input_pin_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND factor_snapshot_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND manifest_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND universe_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND factor_set_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND ranking_definition_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_ranking_snapshots_hashes",
+    ),
+    CheckConstraint(
+        "btrim(factor_set_id) <> '' AND btrim(factor_set_version) <> '' "
+        "AND btrim(ranking_id) <> '' AND btrim(ranking_version) <> ''",
+        name="ck_ranking_snapshots_definition_identity",
+    ),
+    CheckConstraint(
+        "octet_length(canonical_ranking_definition) > 0",
+        name="ck_ranking_snapshots_definition_nonempty",
+    ),
+    CheckConstraint("entry_count > 0", name="ck_ranking_snapshots_entry_count"),
+    CheckConstraint(
+        "(publication_state = 'DRAFT' AND published_at IS NULL) OR "
+        "(publication_state = 'PUBLISHED' AND published_at IS NOT NULL)",
+        name="ck_ranking_snapshots_publication_state",
+    ),
+)
+
+ranking_entries = Table(
+    "ranking_entries",
+    market_data_metadata,
+    Column("ranking_snapshot_sha256", Text, nullable=False),
+    Column("factor_snapshot_sha256", Text, nullable=False),
+    Column("market", Text, nullable=False),
+    Column("short_code", Text, nullable=False),
+    Column("standard_code", Text, nullable=True),
+    Column("rank", BigInteger, nullable=False),
+    Column("composite_numerator", Text, nullable=False),
+    Column("composite_denominator", Text, nullable=False),
+    Column("entry_sha256", Text, nullable=False),
+    Column("canonical_entry", LargeBinary, nullable=False),
+    PrimaryKeyConstraint(
+        "ranking_snapshot_sha256", "market", "short_code", name="pk_ranking_entries"
+    ),
+    UniqueConstraint(
+        "ranking_snapshot_sha256",
+        "factor_snapshot_sha256",
+        "market",
+        "short_code",
+        name="uq_ranking_entries_exact_factor_identity",
+    ),
+    ForeignKeyConstraint(
+        ["ranking_snapshot_sha256", "factor_snapshot_sha256"],
+        [
+            "market_data.ranking_snapshots.ranking_snapshot_sha256",
+            "market_data.ranking_snapshots.factor_snapshot_sha256",
+        ],
+        name="fk_ranking_entries_exact_snapshot",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "btrim(market) <> '' AND btrim(short_code) <> '' "
+        "AND (standard_code IS NULL OR btrim(standard_code) <> '')",
+        name="ck_ranking_entries_security_identity",
+    ),
+    CheckConstraint("rank > 0", name="ck_ranking_entries_rank"),
+    CheckConstraint(
+        "composite_numerator ~ '^(0|[1-9][0-9]*)$' AND composite_denominator ~ '^[1-9][0-9]*$'",
+        name="ck_ranking_entries_exact_score",
+    ),
+    CheckConstraint("entry_sha256 ~ '^[0-9a-f]{64}$'", name="ck_ranking_entries_sha256"),
+    CheckConstraint("octet_length(canonical_entry) > 0", name="ck_ranking_entries_canonical"),
+)
+
+ranking_factor_contributions = Table(
+    "ranking_factor_contributions",
+    market_data_metadata,
+    Column("ranking_snapshot_sha256", Text, nullable=False),
+    Column("factor_snapshot_sha256", Text, nullable=False),
+    Column("market", Text, nullable=False),
+    Column("short_code", Text, nullable=False),
+    Column("factor_id", Text, nullable=False),
+    Column("factor_version", Text, nullable=False),
+    Column("factor_definition_sha256", Text, nullable=False),
+    Column("raw_value_integer", Text, nullable=False),
+    Column("normalized_numerator", Text, nullable=False),
+    Column("normalized_denominator", Text, nullable=False),
+    Column("direction", Text, nullable=False),
+    Column("weight_integer", Text, nullable=False),
+    Column("contribution_numerator", Text, nullable=False),
+    Column("contribution_denominator", Text, nullable=False),
+    Column("source_factor_observation_sha256", Text, nullable=False),
+    Column("contribution_sha256", Text, nullable=False),
+    Column("canonical_contribution", LargeBinary, nullable=False),
+    PrimaryKeyConstraint(
+        "ranking_snapshot_sha256",
+        "market",
+        "short_code",
+        "factor_id",
+        "factor_version",
+        name="pk_ranking_factor_contributions",
+    ),
+    ForeignKeyConstraint(
+        ["ranking_snapshot_sha256", "factor_snapshot_sha256", "market", "short_code"],
+        [
+            "market_data.ranking_entries.ranking_snapshot_sha256",
+            "market_data.ranking_entries.factor_snapshot_sha256",
+            "market_data.ranking_entries.market",
+            "market_data.ranking_entries.short_code",
+        ],
+        name="fk_ranking_factor_contributions_entry",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        [
+            "factor_snapshot_sha256",
+            "market",
+            "short_code",
+            "factor_id",
+            "factor_version",
+            "source_factor_observation_sha256",
+        ],
+        [
+            "market_data.factor_observations.factor_snapshot_sha256",
+            "market_data.factor_observations.market",
+            "market_data.factor_observations.short_code",
+            "market_data.factor_observations.factor_id",
+            "market_data.factor_observations.factor_version",
+            "market_data.factor_observations.observation_sha256",
+        ],
+        name="fk_ranking_factor_contributions_source_observation",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "btrim(market) <> '' AND btrim(short_code) <> '' AND btrim(factor_version) <> ''",
+        name="ck_ranking_factor_contributions_identity",
+    ),
+    CheckConstraint(
+        "factor_id IN ('SIZE_MARKET_CAP_RAW', 'LIQUIDITY_TRADING_VALUE_RAW', "
+        "'ACTIVITY_VOLUME_RAW') AND direction = 'HIGHER_IS_BETTER'",
+        name="ck_ranking_factor_contributions_policy",
+    ),
+    CheckConstraint(
+        "raw_value_integer ~ '^(0|[1-9][0-9]*)$' "
+        "AND normalized_numerator ~ '^(0|[1-9][0-9]*)$' "
+        "AND normalized_denominator ~ '^[1-9][0-9]*$' "
+        "AND weight_integer ~ '^[1-9][0-9]*$' "
+        "AND contribution_numerator ~ '^(0|[1-9][0-9]*)$' "
+        "AND contribution_denominator ~ '^[1-9][0-9]*$'",
+        name="ck_ranking_factor_contributions_exact_values",
+    ),
+    CheckConstraint(
+        "factor_definition_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND source_factor_observation_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND contribution_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_ranking_factor_contributions_hashes",
+    ),
+    CheckConstraint(
+        "octet_length(canonical_contribution) > 0",
+        name="ck_ranking_factor_contributions_canonical",
+    ),
+)
+Index(
+    "ix_ranking_entries_rank",
+    ranking_entries.c.ranking_snapshot_sha256,
+    ranking_entries.c.rank,
+)
+
 __all__ = [
     "MARKET_DATA_SCHEMA",
     "artifact_captures",
@@ -912,6 +1161,9 @@ __all__ = [
     "dataset_versions",
     "factor_observations",
     "factor_snapshots",
+    "ranking_entries",
+    "ranking_factor_contributions",
+    "ranking_snapshots",
     "ingestion_runs",
     "market_data_metadata",
     "raw_artifacts",
