@@ -36,7 +36,11 @@ from core.market_data.canonical import (
     manifest_sha256,
 )
 from core.market_data.contracts import ContractModel
-from core.market_data.dataset_publication import DatasetMaterialization, DatasetPublicationManifest
+from core.market_data.dataset_publication import (
+    DatasetMaterialization,
+    DatasetPublicationManifest,
+    dataset_materialization_sha256,
+)
 from core.market_data.dataset_publisher import replay_published_dataset
 from core.market_data.krx_normalization import (
     KrxDailyNormalizationResult,
@@ -1255,6 +1259,113 @@ def _load_sector_authority(
     return rebuilt
 
 
+def replay_persisted_portfolio_snapshot(
+    *,
+    connection: Connection,
+    engine: Engine,
+    store: TemporaryLocalArtifactStore,
+    portfolio_snapshot_sha256: str,
+) -> PortfolioSnapshot:
+    """Reload, current-rights replay, and exactly reconstruct one published Portfolio."""
+
+    _sha256(portfolio_snapshot_sha256, field_name="portfolio_snapshot_sha256")
+    row = (
+        connection.execute(
+            select(portfolio_snapshots).where(
+                portfolio_snapshots.c.portfolio_snapshot_sha256 == portfolio_snapshot_sha256
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row is None or row["publication_state"] != "PUBLISHED" or row["published_at"] is None:
+        raise PortfolioAuthorityError("exact published Portfolio snapshot was not found")
+    try:
+        persisted = _decode_persisted_canonical_model(
+            bytes(row["canonical_snapshot"]), PortfolioSnapshot
+        )
+    except (TypeError, ValueError, ValidationError) as exc:
+        raise PortfolioIntegrityError(
+            "persisted Portfolio canonical contract is malformed"
+        ) from exc
+    if persisted.portfolio_snapshot_sha256 != portfolio_snapshot_sha256:
+        raise PortfolioIntegrityError("Portfolio SHA differs from its persisted primary key")
+    _verify_persisted_snapshot(connection, persisted)
+
+    try:
+        authority = _load_ranking(
+            connection,
+            engine=engine,
+            store=store,
+            ref=RankingSnapshotRef(
+                ranking_snapshot_sha256=persisted.ranking_snapshot_sha256,
+                as_of_date=persisted.as_of_date,
+            ),
+        )
+        manifest, materialization = replay_published_dataset(
+            engine=engine,
+            store=store,
+            pinned_dataset=authority.snapshot.pinned_dataset,
+            connection=connection,
+        )
+        if (
+            manifest_sha256(manifest) != persisted.manifest_sha256
+            or manifest.materialization_sha256 != persisted.materialization_sha256
+            or dataset_materialization_sha256(materialization) != persisted.materialization_sha256
+            or authority.snapshot.pinned_dataset.manifest_sha256 != persisted.manifest_sha256
+        ):
+            raise PortfolioAuthorityError("current-rights replay differs from exact Portfolio pins")
+        sector = _load_sector_authority(
+            connection=connection,
+            ranking=authority.snapshot,
+            sector_regime_snapshot_sha256=persisted.sector_regime_snapshot_sha256,
+            manifest=manifest,
+            materialization=materialization,
+        )
+        previous = (
+            None
+            if persisted.previous_portfolio_snapshot_sha256 is None
+            else _load_previous_snapshot(connection, persisted.previous_portfolio_snapshot_sha256)
+        )
+        _validate_previous_lineage(
+            previous=previous,
+            ranking=authority.snapshot,
+            definition=persisted.definition,
+        )
+        selected = _select_entries(authority.snapshot, top_k=persisted.definition.top_k)
+        needed_keys = {(item.market, item.short_code) for item in selected}
+        if previous is not None:
+            needed_keys.update((item.market, item.short_code) for item in previous.holdings)
+        prices = _reference_prices(
+            ranking=authority.snapshot,
+            materialization=materialization,
+            manifest_digest=manifest_sha256(manifest),
+            materialization_digest=manifest.materialization_sha256,
+            needed_keys=needed_keys,
+        )
+        rebuilt = _derive_portfolio_snapshot(
+            ranking=authority.snapshot,
+            sector_regime=sector,
+            definition=persisted.definition,
+            prices=prices,
+            previous=previous,
+            previous_portfolio_snapshot_sha256=persisted.previous_portfolio_snapshot_sha256,
+            manifest_digest=manifest_sha256(manifest),
+            materialization_digest=manifest.materialization_sha256,
+        )
+    except (BacktestAuthorityError, SectorRegimeAuthorityError, RuntimeError, ValueError) as exc:
+        if isinstance(exc, (PortfolioAuthorityError, PortfolioIntegrityError)):
+            raise
+        raise PortfolioAuthorityError(
+            "Portfolio source lineage or current-rights replay failed"
+        ) from exc
+    if rebuilt.portfolio_snapshot_sha256 != portfolio_snapshot_sha256 or canonical_json_bytes(
+        rebuilt
+    ) != bytes(row["canonical_snapshot"]):
+        raise PortfolioIntegrityError("current replay did not reproduce exact persisted Portfolio")
+    return rebuilt
+
+
 def build_portfolio_snapshot(
     *,
     engine: Engine,
@@ -1387,4 +1498,5 @@ __all__ = [
     "PortfolioSectorWeight",
     "PortfolioSnapshot",
     "build_portfolio_snapshot",
+    "replay_persisted_portfolio_snapshot",
 ]

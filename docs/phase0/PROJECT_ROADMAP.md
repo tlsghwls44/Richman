@@ -636,3 +636,71 @@ Run #130 exposed a canonical decoding mismatch: persisted model snapshots contai
 Foundation CI Run #131 passed on the exact rework head. Disposable PostgreSQL ran the complete suite: 598 passed, 0 skipped, 3 warnings. Migration 0010 upgraded successfully, Alembic reported no new operations, and migration semantics were unchanged. The integration verified genesis and successor Portfolio publication, removal/addition/unchanged holding deltas with exact prior-snapshot FK semantics, exact retry and conflict rejection, published-row immutability, incomplete-publication rejection, rollback without partial rows, and denial after source-rights revocation.
 
 The accepted Portfolio retains exact Ranking and Sector/Regime authority and current-rights replay. It uses exact signal-date Daily CLOSE only as a valuation/reference input, floors equal selected notionals to integer quantities, preserves reserve cash, enforces name/opaque-sector/turnover caps without optimization, and publishes immutable target deltas. These deltas are desired quantity transitions, not broker orders. The result grade is `BOUNDED_RESEARCH_PORTFOLIO`; adjusted-price and corporate-action authority, full session-calendar evidence, PIT dataset readiness, backtest-grade readiness, Trading Core, PAPER and LIVE remain unapproved. See [Phase 8 Portfolio](../phase8/PORTFOLIO.md) for detailed contracts and limitations.
+
+## Phase 9 Trading Core bounded implementation
+
+The implementation starts from `main@97ffeb05e515e24d42b501696a4974deb831cfc1` on `feat/phase9-trading-core`. Its public batch builder accepts an exact Portfolio SHA and a versioned Trading Core definition, resolves only a published Portfolio, checks canonical rows, replays current rights through Phase 8's authoritative Ranking and Sector/Regime path, reconstructs the exact Portfolio, and then derives `NONZERO_PORTFOLIO_DELTA_V1` intents. Caller supplied delta and risk-approved intent lists are not an authority input.
+
+The bounded risk gate uses exact integer quantities and reference notionals. `ALL_OR_NOTHING_BATCH_RISK_V1` publishes either all approved OMS orders, a `RISK_BLOCKED` batch with zero orders, or a deterministic `NO_ACTION` batch with no intents, decisions, or orders. OMS state is reconstructed from immutable append-only events; source event IDs are order-scoped and exact duplicates reuse prior events while conflicts fail. Partial fills are cumulative and monotonic. `UNKNOWN` prohibits resubmission until an explicit normalized reconciliation resolves it. Reconciliation preserves matched, missing, orphan, mismatch, unresolved, and resolved findings without silently correcting non-UNKNOWN state.
+
+Migration `0011_phase9_trading_core` adds exact Portfolio and delta lineage, batch-atomic publication, immutable identity rows, event-source persistence, and append-only reconciliation records. The result is `BOUNDED_TRADING_CORE_SIMULATION`; it is not broker execution evidence. `BROKER_TRANSPORT=NONE`; Phase 9 does not call KIS, use broker credentials, execute PAPER, or enable LIVE. Settings safety remains unchanged. Phase 10 owns official API research, authentication, PAPER account binding, adapter transport, real PAPER execution and broker/account reconciliation.
+
+```text
+PHASE_9_TRADING_CORE_IMPLEMENTATION=PASS
+PHASE_9_STATUS=IN_PROGRESS_PENDING_CI
+BASELINE_MAIN_SHA=97ffeb05e515e24d42b501696a4974deb831cfc1
+TRADING_CORE_CONTRACT=PASS
+PORTFOLIO_AUTHORITY=CURRENT_RIGHTS_REPLAY_AND_EXACT_RECONSTRUCTION
+CURRENT_RIGHTS_RECHECK=IMPLEMENTED_PENDING_POSTGRES
+INTENT_POLICY=NONZERO_PORTFOLIO_DELTA_V1
+NO_ACTION_POLICY=DETERMINISTIC_NO_ACTION
+SIDE_MAPPING=POSITIVE_BUY_NEGATIVE_SELL_ABSOLUTE_QUANTITY
+NO_SHORT_GUARD=PASS
+RISK_POLICY=BOUNDED_REFERENCE_NOTIONAL_RISK_V1
+ALL_OR_NOTHING_BATCH_RISK=ALL_OR_NOTHING_BATCH_RISK_V1
+RISK_DECISIONS=VERSIONED_PER_INTENT
+OMS_ORDER_CONTRACT=INTERNAL_READY_ORDER_NO_BROKER_ID
+OMS_STATE_MACHINE=OMS_STATE_MACHINE_V1
+PARTIAL_FILL_MODEL=CUMULATIVE_MONOTONIC_INTEGER
+UNKNOWN_STATE_POLICY=EXPLICIT_RECONCILIATION_REQUIRED
+AUTO_RESUBMIT=FORBIDDEN
+EVENT_SOURCING=IMMUTABLE_APPEND_ONLY_REPLAY
+DUPLICATE_EVENT_IDEMPOTENCY=EXACT_SEMANTICS_REUSE
+CONFLICTING_DUPLICATE_REJECTION=PASS
+CRASH_RESTART_REPLAY=PERSISTED_EVENT_HISTORY_ONLY
+RECONCILIATION_CONTRACT=ORDER_RECONCILIATION_V1
+UNKNOWN_RECONCILIATION=EXPLICIT_RESOLUTION_EVENT
+EXTERNAL_ORPHAN_HANDLING=FINDING_ONLY
+TRADING_CORE_PERSISTENCE=0011_phase9_trading_core
+IDEMPOTENCY=DETERMINISTIC_HASH_AND_EXACT_RETRY
+IMMUTABILITY=IDENTITY_ROWS_EVENTS_AND_FINDINGS
+ATOMICITY=BATCH_AND_ORDER_EVENT_TRANSACTIONS
+PUBLIC_BOUNDARY_REVALIDATION=FRESH_CANONICAL_RECONSTRUCTION
+BROKER_TRANSPORT=NONE
+KIS_API_CALLED=NO
+BROKER_CREDENTIALS_USED=NO
+TRADING_ENABLE_GUARD_CHANGED=NO
+LIVE_ENABLE_GUARD_CHANGED=NO
+RESULT_GRADE=BOUNDED_TRADING_CORE_SIMULATION
+P2_RESEARCH_DATASET_READY=YES
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+BACKTEST_GRADE_READY=NO
+TRADING_CORE_READY=NO
+PAPER_READY=NO
+LIVE_READY=NO
+MIGRATION_CHANGED=YES
+TEST_RESULT=501_PASSED_119_SKIPPED_3_WARNINGS
+POSTGRES_INTEGRATION=SKIPPED_LOCAL
+POSTGRES_SKIP_REASON=TEST_DATABASE_URL_UNSET
+RUFF=PASS
+MYPY=PASS
+GIT_DIFF_CHECK=PASS
+OFFLINE_MIGRATION_SQL=PASS
+ALEMBIC_CHECK=PENDING_POSTGRES
+DOCS_UPDATED=YES
+NEXT_WORK=PHASE_9_FOUNDATION_CI_AND_ACCEPTANCE
+```
+
+Local implementation completion is separate from Phase 9 acceptance. Foundation CI with disposable PostgreSQL decides migration, Alembic parity, exact lineage, transactional publication, event concurrency/restart, and current-rights acceptance. See [Phase 9 Trading Core](../phase9/TRADING_CORE.md).

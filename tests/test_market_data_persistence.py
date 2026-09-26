@@ -65,6 +65,13 @@ EXPECTED_TABLES = {
     "portfolio_holdings",
     "portfolio_rebalance_deltas",
     "portfolio_snapshots",
+    "trading_batches",
+    "trading_intents",
+    "trading_risk_decisions",
+    "oms_orders",
+    "oms_events",
+    "reconciliation_runs",
+    "reconciliation_findings",
     "raw_artifacts",
     "research_run_input_pins",
     "sector_assignments",
@@ -194,7 +201,7 @@ def test_market_data_schema_constraints_and_lineage(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0010_phase8_portfolio"
+                == "0011_phase9_trading_core"
             )
 
             expected_primary_keys = {
@@ -255,6 +262,16 @@ def test_market_data_schema_constraints_and_lineage(
                     "portfolio_snapshot_sha256",
                     "market",
                     "short_code",
+                },
+                "trading_batches": {"batch_sha256"},
+                "trading_intents": {"intent_sha256"},
+                "trading_risk_decisions": {"decision_sha256"},
+                "oms_orders": {"order_sha256"},
+                "oms_events": {"order_sha256", "event_index"},
+                "reconciliation_runs": {"reconciliation_run_sha256"},
+                "reconciliation_findings": {
+                    "reconciliation_run_sha256",
+                    "finding_index",
                 },
             }
             for table_name, columns in expected_primary_keys.items():
@@ -568,7 +585,7 @@ def test_market_data_downgrade_preserves_public_and_reupgrades(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0010_phase8_portfolio"
+                == "0011_phase9_trading_core"
             )
     finally:
         engine.dispose()

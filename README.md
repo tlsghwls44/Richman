@@ -27,8 +27,9 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 
 ### Current Position
 
-- Current Phase: Phase 9 — Trading Core (bounded implementation next)
+- Current Phase: Phase 9 — Trading Core (bounded implementation pending Foundation CI)
 - Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking; Phase 6 Backtesting; Phase 7 Sector / Regime; Phase 8 Portfolio
+- Phase 9 Trading Core implementation is underway from `main@97ffeb05e515e24d42b501696a4974deb831cfc1`. It derives intents from exact published Portfolio deltas after current-rights replay, applies all-or-nothing bounded risk, persists internal OMS orders and immutable events, reconstructs state by event replay, and records normalized order reconciliation. Result grade is `BOUNDED_TRADING_CORE_SIMULATION`; broker transport, KIS calls, PAPER execution, and LIVE enablement remain out of scope. See [Phase 9 Trading Core](docs/phase9/TRADING_CORE.md).
 - P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
 - P2-10: `PASS` (bounded exact-pin research fixture acceptance)
 - Phase 2 bounded implementation: `COMPLETE`

@@ -133,6 +133,23 @@ from core.market_data.validation import (
     SYNTHETIC_VALIDATION_PURPOSE,
     SYNTHETIC_VALIDATION_STORAGE,
 )
+from core.trading.contracts import (
+    NormalizedExecutionObservation,
+    NormalizedExternalOrderSnapshot,
+    OMSEventType,
+    OMSState,
+    TradingBatchStatus,
+    TradingCoreDefinition,
+)
+from core.trading.oms import OMSDuplicateConflictError, OMSStateError
+from core.trading.persistence import oms_events, oms_orders, reconciliation_runs, trading_batches
+from core.trading.service import (
+    TradingCoreAuthorityError,
+    append_execution_observation,
+    build_trading_batch,
+    load_oms_projection,
+    reconcile_persisted_orders,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 AS_OF = date(2025, 3, 6)
@@ -1161,7 +1178,7 @@ def test_ranking_migration_publish_retry_immutability_binding_and_rollback(
                 connection.execute(
                     text("SELECT version_num FROM public.alembic_version")
                 ).scalar_one()
-                == "0010_phase8_portfolio"
+                == "0011_phase9_trading_core"
             )
 
         pin, policy_version = _persisted_dataset(engine, store)
@@ -1461,7 +1478,7 @@ def test_backtest_migration_authority_publication_retry_immutability_rollback_an
                 connection.execute(
                     text("SELECT version_num FROM public.alembic_version")
                 ).scalar_one()
-                == "0010_phase8_portfolio"
+                == "0011_phase9_trading_core"
             )
         pinned_dataset, policy_version = _persisted_dataset(
             engine,
@@ -1998,6 +2015,279 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
         assert genesis.snapshot.ending_cash_krw == 200
         assert genesis.snapshot.result_grade == "BOUNDED_RESEARCH_PORTFOLIO"
 
+        trading_definition = TradingCoreDefinition(
+            trading_core_id=f"phase9-{uuid4().hex}",
+            trading_core_version="v1",
+            max_intent_count=10,
+            max_order_quantity=10_000,
+            max_order_reference_notional_krw=10_000_000,
+            max_batch_reference_notional_krw=20_000_000,
+            allowed_markets=(KrxMarket.KOSPI, KrxMarket.KOSDAQ),
+        )
+        trading_publication = build_trading_batch(
+            engine=engine,
+            store=store,
+            portfolio_snapshot_sha256=genesis.snapshot.portfolio_snapshot_sha256,
+            definition=trading_definition,
+        )
+        assert trading_publication.reused is False
+        assert trading_publication.batch.status == TradingBatchStatus.READY
+        assert len(trading_publication.batch.intents) == 2
+        assert len(trading_publication.batch.oms_orders) == 2
+        assert all(
+            item.portfolio_snapshot_sha256 == genesis.snapshot.portfolio_snapshot_sha256
+            for item in trading_publication.batch.intents
+        )
+        assert all(
+            item.portfolio_delta_sha256
+            in {delta.delta_sha256 for delta in genesis.snapshot.rebalance_deltas}
+            for item in trading_publication.batch.intents
+        )
+        trading_retry = build_trading_batch(
+            engine=engine,
+            store=store,
+            portfolio_snapshot_sha256=genesis.snapshot.portfolio_snapshot_sha256,
+            definition=trading_definition,
+        )
+        assert trading_retry.reused is True
+        assert trading_retry.batch.batch_sha256 == trading_publication.batch.batch_sha256
+        with pytest.raises(TradingCoreAuthorityError):
+            build_trading_batch(
+                engine=engine,
+                store=store,
+                portfolio_snapshot_sha256="f" * 64,
+                definition=trading_definition,
+            )
+
+        risk_blocked_definition = trading_definition.model_copy(
+            update={
+                "trading_core_version": "v1-quantity-blocked",
+                "max_order_quantity": 1,
+            }
+        )
+        risk_blocked = build_trading_batch(
+            engine=engine,
+            store=store,
+            portfolio_snapshot_sha256=genesis.snapshot.portfolio_snapshot_sha256,
+            definition=risk_blocked_definition,
+        )
+        assert risk_blocked.batch.status == TradingBatchStatus.RISK_BLOCKED
+        assert risk_blocked.batch.oms_orders == ()
+
+        first_order, second_order = trading_publication.batch.oms_orders
+        start = append_execution_observation(
+            engine=engine,
+            order_sha256=first_order.order_sha256,
+            observation=NormalizedExecutionObservation(
+                source_system="SYNTHETIC_TEST",
+                source_event_id="submit-1",
+                event_type=OMSEventType.SUBMISSION_STARTED,
+                cumulative_filled_quantity=0,
+                cumulative_fill_notional_krw=0,
+            ),
+        )
+        assert start.projection.state == OMSState.SUBMITTING
+        ack_observation = NormalizedExecutionObservation(
+            source_system="SYNTHETIC_TEST",
+            source_event_id="ack-1",
+            event_type=OMSEventType.ACKNOWLEDGED,
+            cumulative_filled_quantity=0,
+            cumulative_fill_notional_krw=0,
+        )
+        ack = append_execution_observation(
+            engine=engine, order_sha256=first_order.order_sha256, observation=ack_observation
+        )
+        assert ack.projection.state == OMSState.ACKNOWLEDGED
+        duplicate_ack = append_execution_observation(
+            engine=engine, order_sha256=first_order.order_sha256, observation=ack_observation
+        )
+        assert duplicate_ack.reused is True
+        with pytest.raises(OMSDuplicateConflictError):
+            append_execution_observation(
+                engine=engine,
+                order_sha256=first_order.order_sha256,
+                observation=ack_observation.model_copy(
+                    update={"source_system": "OTHER_SYNTHETIC_SOURCE"}
+                ),
+            )
+        partial_observation = NormalizedExecutionObservation(
+            source_system="SYNTHETIC_TEST",
+            source_event_id="fill-1",
+            event_type=OMSEventType.FILL_UPDATE,
+            cumulative_filled_quantity=1,
+            cumulative_fill_notional_krw=100,
+        )
+        partial = append_execution_observation(
+            engine=engine,
+            order_sha256=first_order.order_sha256,
+            observation=partial_observation,
+        )
+        assert partial.projection.state == OMSState.PARTIALLY_FILLED
+        assert load_oms_projection(engine=engine, order_sha256=first_order.order_sha256) == (
+            partial.projection
+        )
+        append_execution_observation(
+            engine=engine,
+            order_sha256=second_order.order_sha256,
+            observation=NormalizedExecutionObservation(
+                source_system="SYNTHETIC_TEST",
+                source_event_id="submit-2",
+                event_type=OMSEventType.SUBMISSION_STARTED,
+                cumulative_filled_quantity=0,
+                cumulative_fill_notional_krw=0,
+            ),
+        )
+        unknown = append_execution_observation(
+            engine=engine,
+            order_sha256=second_order.order_sha256,
+            observation=NormalizedExecutionObservation(
+                source_system="SYNTHETIC_TEST",
+                source_event_id="ambiguous-2",
+                event_type=OMSEventType.SUBMISSION_UNKNOWN,
+                cumulative_filled_quantity=0,
+                cumulative_fill_notional_krw=0,
+            ),
+        )
+        assert unknown.projection.state == OMSState.UNKNOWN
+        assert load_oms_projection(engine=engine, order_sha256=second_order.order_sha256) == (
+            unknown.projection
+        )
+        with pytest.raises(OMSStateError):
+            append_execution_observation(
+                engine=engine,
+                order_sha256=second_order.order_sha256,
+                observation=NormalizedExecutionObservation(
+                    source_system="SYNTHETIC_TEST",
+                    source_event_id="automatic-retry",
+                    event_type=OMSEventType.SUBMISSION_STARTED,
+                    cumulative_filled_quantity=0,
+                    cumulative_fill_notional_krw=0,
+                ),
+            )
+        reconciliation_inputs = (
+            NormalizedExternalOrderSnapshot(
+                order_correlation_key=first_order.order_sha256,
+                external_order_id="synthetic-external-1",
+                state=OMSState.PARTIALLY_FILLED,
+                requested_quantity=first_order.requested_quantity,
+                cumulative_filled_quantity=1,
+                cumulative_fill_notional_krw=100,
+            ),
+            NormalizedExternalOrderSnapshot(
+                order_correlation_key=second_order.order_sha256,
+                external_order_id="synthetic-external-2",
+                state=OMSState.ACKNOWLEDGED,
+                requested_quantity=second_order.requested_quantity,
+                cumulative_filled_quantity=0,
+                cumulative_fill_notional_krw=0,
+            ),
+            NormalizedExternalOrderSnapshot(
+                order_correlation_key="orphan-correlation-key",
+                external_order_id="synthetic-orphan",
+                state=OMSState.ACKNOWLEDGED,
+                requested_quantity=1,
+                cumulative_filled_quantity=0,
+                cumulative_fill_notional_krw=0,
+            ),
+        )
+        reconciliation = reconcile_persisted_orders(
+            engine=engine, external_snapshots=reconciliation_inputs
+        )
+        reconciliation_kinds = {
+            item.finding_type for item in reconciliation.reconciliation.findings
+        }
+        assert "MATCHED" in {item.value for item in reconciliation_kinds}
+        assert "UNKNOWN_RESOLVED" in {item.value for item in reconciliation_kinds}
+        assert "EXTERNAL_ORPHAN" in {item.value for item in reconciliation_kinds}
+        assert load_oms_projection(engine=engine, order_sha256=second_order.order_sha256).state == (
+            OMSState.ACKNOWLEDGED
+        )
+        repeated_reconciliation = reconcile_persisted_orders(
+            engine=engine, external_snapshots=reconciliation_inputs
+        )
+        assert repeated_reconciliation.reused is False
+        stable_reconciliation = reconcile_persisted_orders(
+            engine=engine, external_snapshots=reconciliation_inputs
+        )
+        assert stable_reconciliation.reused is True
+        filled = append_execution_observation(
+            engine=engine,
+            order_sha256=first_order.order_sha256,
+            observation=NormalizedExecutionObservation(
+                source_system="SYNTHETIC_TEST",
+                source_event_id="fill-complete-1",
+                event_type=OMSEventType.FILL_UPDATE,
+                cumulative_filled_quantity=first_order.requested_quantity,
+                cumulative_fill_notional_krw=first_order.requested_quantity * 100,
+            ),
+        )
+        assert filled.projection.state == OMSState.FILLED
+        assert load_oms_projection(engine=engine, order_sha256=first_order.order_sha256) == (
+            filled.projection
+        )
+
+        rollback_definition = trading_definition.model_copy(
+            update={"trading_core_version": "v1-rollback"}
+        )
+
+        def fail_after_batch_insert(_batch):
+            raise RuntimeError("synthetic Trading batch publication failure")
+
+        from core.trading import service as trading_service
+
+        with monkeypatch.context() as patch_context:
+            patch_context.setattr(trading_service, "_batch_rows", fail_after_batch_insert)
+            with pytest.raises(RuntimeError, match="Trading batch publication"):
+                build_trading_batch(
+                    engine=engine,
+                    store=store,
+                    portfolio_snapshot_sha256=genesis.snapshot.portfolio_snapshot_sha256,
+                    definition=rollback_definition,
+                )
+        with engine.begin() as connection:
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(trading_batches)
+                    .where(
+                        trading_batches.c.definition_sha256 == rollback_definition.definition_sha256
+                    )
+                ).scalar_one()
+                == 0
+            )
+            blocked_order_count = connection.execute(
+                select(func.count())
+                .select_from(oms_orders)
+                .where(oms_orders.c.batch_sha256 == risk_blocked.batch.batch_sha256)
+            ).scalar_one()
+            assert blocked_order_count == 0
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(trading_batches)
+                        .where(
+                            trading_batches.c.batch_sha256 == trading_publication.batch.batch_sha256
+                        )
+                        .values(status="RISK_BLOCKED")
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(oms_events)
+                        .where(oms_events.c.order_sha256 == first_order.order_sha256)
+                        .values(event_sha256="0" * 64)
+                    )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(reconciliation_runs)
+                        .where(
+                            reconciliation_runs.c.reconciliation_run_sha256
+                            == reconciliation.reconciliation.reconciliation_run_sha256
+                        )
+                        .values(finding_count=0)
+                    )
+
         retry = build_portfolio_snapshot(
             engine=engine,
             store=store,
@@ -2027,6 +2317,13 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
                 ranking_snapshot_sha256=first_ranking.ranking_snapshot_sha256,
                 sector_regime_snapshot_sha256=authorities[1][1].sector_regime_snapshot_sha256,
                 definition=definition,
+            )
+        with pytest.raises(TradingCoreAuthorityError):
+            build_trading_batch(
+                engine=engine,
+                store=store,
+                portfolio_snapshot_sha256=genesis.snapshot.portfolio_snapshot_sha256,
+                definition=trading_definition,
             )
 
         second_ranking, second_sector = authorities[1]

@@ -1674,6 +1674,13 @@ portfolio_rebalance_deltas = Table(
         "short_code",
         name="pk_portfolio_rebalance_deltas",
     ),
+    UniqueConstraint(
+        "portfolio_snapshot_sha256",
+        "market",
+        "short_code",
+        "delta_sha256",
+        name="uq_portfolio_rebalance_deltas_exact_delta",
+    ),
     ForeignKeyConstraint(
         ["portfolio_snapshot_sha256"],
         ["market_data.portfolio_snapshots.portfolio_snapshot_sha256"],
@@ -1945,6 +1952,315 @@ Index(
     backtest_fills.c.short_code,
 )
 
+# Phase 9 Trading Core records share the established Market Data schema and metadata.
+trading_batches = Table(
+    "trading_batches",
+    market_data_metadata,
+    Column("batch_sha256", Text, nullable=False),
+    Column("portfolio_snapshot_sha256", Text, nullable=False),
+    Column("definition_sha256", Text, nullable=False),
+    Column("status", Text, nullable=False),
+    Column("result_grade", Text, nullable=False),
+    Column("intent_count", BigInteger, nullable=False),
+    Column("risk_decision_count", BigInteger, nullable=False),
+    Column("oms_order_count", BigInteger, nullable=False),
+    Column("canonical_batch", LargeBinary, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    PrimaryKeyConstraint("batch_sha256", name="pk_trading_batches"),
+    UniqueConstraint(
+        "portfolio_snapshot_sha256",
+        "definition_sha256",
+        name="uq_trading_batches_portfolio_definition",
+    ),
+    UniqueConstraint(
+        "batch_sha256", "portfolio_snapshot_sha256", name="uq_trading_batches_exact_portfolio"
+    ),
+    ForeignKeyConstraint(
+        ["portfolio_snapshot_sha256"],
+        ["market_data.portfolio_snapshots.portfolio_snapshot_sha256"],
+        name="fk_trading_batches_portfolio",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "batch_sha256 ~ '^[0-9a-f]{64}$' AND definition_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_trading_batches_hashes",
+    ),
+    CheckConstraint(
+        "status IN ('READY', 'RISK_BLOCKED', 'NO_ACTION') "
+        "AND result_grade = 'BOUNDED_TRADING_CORE_SIMULATION'",
+        name="ck_trading_batches_status_grade",
+    ),
+    CheckConstraint(
+        "intent_count >= 0 AND risk_decision_count >= 0 AND oms_order_count >= 0 "
+        "AND ((status = 'NO_ACTION' AND intent_count = 0 AND risk_decision_count = 0 "
+        "AND oms_order_count = 0) OR (status = 'RISK_BLOCKED' AND intent_count > 0 "
+        "AND risk_decision_count = intent_count AND oms_order_count = 0) OR "
+        "(status = 'READY' AND intent_count > 0 AND risk_decision_count = intent_count "
+        "AND oms_order_count = intent_count))",
+        name="ck_trading_batches_atomic_shape",
+    ),
+    CheckConstraint("octet_length(canonical_batch) > 0", name="ck_trading_batches_canonical"),
+)
+
+trading_intents = Table(
+    "trading_intents",
+    market_data_metadata,
+    Column("intent_sha256", Text, nullable=False),
+    Column("batch_sha256", Text, nullable=False),
+    Column("portfolio_snapshot_sha256", Text, nullable=False),
+    Column("portfolio_delta_sha256", Text, nullable=False),
+    Column("market", Text, nullable=False),
+    Column("short_code", Text, nullable=False),
+    Column("current_quantity", Text, nullable=False),
+    Column("target_quantity", Text, nullable=False),
+    Column("quantity_delta", Text, nullable=False),
+    Column("side", Text, nullable=False),
+    Column("quantity", Text, nullable=False),
+    Column("reference_close_krw", Text, nullable=False),
+    Column("reference_notional_krw", Text, nullable=False),
+    Column("result_grade", Text, nullable=False),
+    Column("canonical_intent", LargeBinary, nullable=False),
+    PrimaryKeyConstraint("intent_sha256", name="pk_trading_intents"),
+    UniqueConstraint("intent_sha256", "batch_sha256", name="uq_trading_intents_exact_batch"),
+    UniqueConstraint(
+        "intent_sha256",
+        "batch_sha256",
+        "portfolio_snapshot_sha256",
+        name="uq_trading_intents_exact_portfolio",
+    ),
+    UniqueConstraint("batch_sha256", "market", "short_code", name="uq_trading_intents_security"),
+    ForeignKeyConstraint(
+        ["batch_sha256", "portfolio_snapshot_sha256"],
+        [
+            "market_data.trading_batches.batch_sha256",
+            "market_data.trading_batches.portfolio_snapshot_sha256",
+        ],
+        name="fk_trading_intents_batch_portfolio",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["portfolio_snapshot_sha256", "market", "short_code", "portfolio_delta_sha256"],
+        [
+            "market_data.portfolio_rebalance_deltas.portfolio_snapshot_sha256",
+            "market_data.portfolio_rebalance_deltas.market",
+            "market_data.portfolio_rebalance_deltas.short_code",
+            "market_data.portfolio_rebalance_deltas.delta_sha256",
+        ],
+        name="fk_trading_intents_exact_portfolio_delta",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "intent_sha256 ~ '^[0-9a-f]{64}$' AND portfolio_delta_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_trading_intents_hashes",
+    ),
+    CheckConstraint(
+        "market IN ('KOSPI', 'KOSDAQ') AND btrim(short_code) <> '' "
+        "AND side IN ('BUY', 'SELL') AND result_grade = 'BOUNDED_TRADING_CORE_SIMULATION'",
+        name="ck_trading_intents_identity_grade",
+    ),
+    CheckConstraint(
+        "current_quantity ~ '^(0|[1-9][0-9]*)$' "
+        "AND target_quantity ~ '^(0|[1-9][0-9]*)$' "
+        "AND quantity_delta ~ '^(0|[1-9][0-9]*|-[1-9][0-9]*)$' "
+        "AND quantity ~ '^[1-9][0-9]*$' "
+        "AND reference_close_krw ~ '^[1-9][0-9]*$' "
+        "AND reference_notional_krw ~ '^[1-9][0-9]*$' "
+        "AND ((side = 'BUY' AND quantity_delta ~ '^[1-9][0-9]*$') OR "
+        "(side = 'SELL' AND quantity_delta ~ '^-[1-9][0-9]*$' "
+        "AND current_quantity::numeric >= quantity::numeric)) "
+        "AND quantity::numeric = abs(quantity_delta::numeric) "
+        "AND target_quantity::numeric - current_quantity::numeric = quantity_delta::numeric "
+        "AND reference_notional_krw::numeric = quantity::numeric * reference_close_krw::numeric",
+        name="ck_trading_intents_exact_transition",
+    ),
+    CheckConstraint("octet_length(canonical_intent) > 0", name="ck_trading_intents_canonical"),
+)
+
+trading_risk_decisions = Table(
+    "trading_risk_decisions",
+    market_data_metadata,
+    Column("decision_sha256", Text, nullable=False),
+    Column("intent_sha256", Text, nullable=False),
+    Column("batch_sha256", Text, nullable=False),
+    Column("disposition", Text, nullable=False),
+    Column("reason_codes", LargeBinary, nullable=False),
+    Column("risk_policy_version", Text, nullable=False),
+    Column("checked_reference_notional_krw", Text, nullable=False),
+    Column("batch_reference_notional_krw", Text, nullable=False),
+    Column("batch_intent_count", BigInteger, nullable=False),
+    Column("canonical_decision", LargeBinary, nullable=False),
+    PrimaryKeyConstraint("decision_sha256", name="pk_trading_risk_decisions"),
+    UniqueConstraint("intent_sha256", name="uq_trading_risk_decisions_intent"),
+    ForeignKeyConstraint(
+        ["intent_sha256", "batch_sha256"],
+        ["market_data.trading_intents.intent_sha256", "market_data.trading_intents.batch_sha256"],
+        name="fk_trading_risk_decisions_exact_intent",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "decision_sha256 ~ '^[0-9a-f]{64}$' AND disposition IN ('PASS', 'BLOCKED') "
+        "AND risk_policy_version = 'BOUNDED_REFERENCE_NOTIONAL_RISK_V1'",
+        name="ck_trading_risk_decisions_policy",
+    ),
+    CheckConstraint(
+        "checked_reference_notional_krw ~ '^(0|[1-9][0-9]*)$' "
+        "AND batch_reference_notional_krw ~ '^(0|[1-9][0-9]*)$' AND batch_intent_count > 0",
+        name="ck_trading_risk_decisions_exact_values",
+    ),
+    CheckConstraint(
+        "octet_length(reason_codes) > 0 AND octet_length(canonical_decision) > 0",
+        name="ck_trading_risk_decisions_canonical",
+    ),
+)
+
+oms_orders = Table(
+    "oms_orders",
+    market_data_metadata,
+    Column("order_sha256", Text, nullable=False),
+    Column("batch_sha256", Text, nullable=False),
+    Column("intent_sha256", Text, nullable=False),
+    Column("portfolio_snapshot_sha256", Text, nullable=False),
+    Column("market", Text, nullable=False),
+    Column("short_code", Text, nullable=False),
+    Column("side", Text, nullable=False),
+    Column("requested_quantity", Text, nullable=False),
+    Column("reference_close_krw", Text, nullable=False),
+    Column("reference_notional_krw", Text, nullable=False),
+    Column("result_grade", Text, nullable=False),
+    Column("canonical_order", LargeBinary, nullable=False),
+    PrimaryKeyConstraint("order_sha256", name="pk_oms_orders"),
+    UniqueConstraint("intent_sha256", name="uq_oms_orders_exact_intent"),
+    ForeignKeyConstraint(
+        ["intent_sha256", "batch_sha256", "portfolio_snapshot_sha256"],
+        [
+            "market_data.trading_intents.intent_sha256",
+            "market_data.trading_intents.batch_sha256",
+            "market_data.trading_intents.portfolio_snapshot_sha256",
+        ],
+        name="fk_oms_orders_exact_approved_intent",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "order_sha256 ~ '^[0-9a-f]{64}$' AND market IN ('KOSPI', 'KOSDAQ') "
+        "AND btrim(short_code) <> '' AND side IN ('BUY', 'SELL') "
+        "AND result_grade = 'BOUNDED_TRADING_CORE_SIMULATION'",
+        name="ck_oms_orders_identity_grade",
+    ),
+    CheckConstraint(
+        "requested_quantity ~ '^[1-9][0-9]*$' "
+        "AND reference_close_krw ~ '^[1-9][0-9]*$' "
+        "AND reference_notional_krw ~ '^[1-9][0-9]*$' "
+        "AND reference_notional_krw::numeric = requested_quantity::numeric "
+        "* reference_close_krw::numeric",
+        name="ck_oms_orders_exact_values",
+    ),
+    CheckConstraint("octet_length(canonical_order) > 0", name="ck_oms_orders_canonical"),
+)
+
+oms_events = Table(
+    "oms_events",
+    market_data_metadata,
+    Column("order_sha256", Text, nullable=False),
+    Column("event_index", BigInteger, nullable=False),
+    Column("source_system", Text, nullable=False),
+    Column("source_event_id", Text, nullable=False),
+    Column("event_type", Text, nullable=False),
+    Column("external_order_id", Text, nullable=True),
+    Column("reason_code", Text, nullable=True),
+    Column("cumulative_filled_quantity", Text, nullable=False),
+    Column("cumulative_fill_notional_krw", Text, nullable=False),
+    Column("resulting_state", Text, nullable=False),
+    Column("event_sha256", Text, nullable=False),
+    Column("canonical_event", LargeBinary, nullable=False),
+    PrimaryKeyConstraint("order_sha256", "event_index", name="pk_oms_events"),
+    UniqueConstraint("order_sha256", "source_event_id", name="uq_oms_events_source_event"),
+    ForeignKeyConstraint(
+        ["order_sha256"],
+        ["market_data.oms_orders.order_sha256"],
+        name="fk_oms_events_order",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "event_index > 0 AND btrim(source_system) <> '' AND btrim(source_event_id) <> '' "
+        "AND event_type IN ('SUBMISSION_STARTED', 'ACKNOWLEDGED', 'FILL_UPDATE', "
+        "'CANCEL_REQUESTED', 'CANCELLED', 'REJECTED', 'SUBMISSION_UNKNOWN', "
+        "'RECONCILIATION_RESOLVED') "
+        "AND resulting_state IN ('READY', 'SUBMITTING', 'ACKNOWLEDGED', 'PARTIALLY_FILLED', "
+        "'FILLED', 'CANCEL_PENDING', 'CANCELLED', 'REJECTED', 'UNKNOWN') "
+        "AND event_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_oms_events_identity_state",
+    ),
+    CheckConstraint(
+        "cumulative_filled_quantity ~ '^(0|[1-9][0-9]*)$' "
+        "AND cumulative_fill_notional_krw ~ '^(0|[1-9][0-9]*)$' "
+        "AND ((cumulative_filled_quantity = '0' AND cumulative_fill_notional_krw = '0') OR "
+        "(cumulative_filled_quantity <> '0' AND cumulative_fill_notional_krw <> '0')) "
+        "AND cumulative_fill_notional_krw::numeric >= cumulative_filled_quantity::numeric",
+        name="ck_oms_events_exact_fills",
+    ),
+    CheckConstraint("octet_length(canonical_event) > 0", name="ck_oms_events_canonical"),
+)
+Index("ix_oms_events_order_index", oms_events.c.order_sha256, oms_events.c.event_index)
+
+reconciliation_runs = Table(
+    "reconciliation_runs",
+    market_data_metadata,
+    Column("reconciliation_run_sha256", Text, nullable=False),
+    Column("reconciliation_input_sha256", Text, nullable=False),
+    Column("reconciliation_policy_version", Text, nullable=False),
+    Column("finding_count", BigInteger, nullable=False),
+    Column("canonical_input", LargeBinary, nullable=False),
+    Column("canonical_run", LargeBinary, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    PrimaryKeyConstraint("reconciliation_run_sha256", name="pk_reconciliation_runs"),
+    CheckConstraint(
+        "reconciliation_run_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND reconciliation_input_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND reconciliation_policy_version = 'ORDER_RECONCILIATION_V1' AND finding_count >= 0",
+        name="ck_reconciliation_runs_identity_policy",
+    ),
+    CheckConstraint(
+        "octet_length(canonical_input) > 0 AND octet_length(canonical_run) > 0",
+        name="ck_reconciliation_runs_canonical",
+    ),
+)
+
+reconciliation_findings = Table(
+    "reconciliation_findings",
+    market_data_metadata,
+    Column("reconciliation_run_sha256", Text, nullable=False),
+    Column("finding_index", BigInteger, nullable=False),
+    Column("order_sha256", Text, nullable=True),
+    Column("finding_type", Text, nullable=False),
+    Column("external_order_id", Text, nullable=True),
+    Column("canonical_finding", LargeBinary, nullable=False),
+    PrimaryKeyConstraint(
+        "reconciliation_run_sha256", "finding_index", name="pk_reconciliation_findings"
+    ),
+    ForeignKeyConstraint(
+        ["reconciliation_run_sha256"],
+        ["market_data.reconciliation_runs.reconciliation_run_sha256"],
+        name="fk_reconciliation_findings_run",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["order_sha256"],
+        ["market_data.oms_orders.order_sha256"],
+        name="fk_reconciliation_findings_order",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "finding_index > 0 AND finding_type IN ('MATCHED', 'EXTERNAL_MISSING', 'EXTERNAL_ORPHAN', "
+        "'STATE_MISMATCH', 'QUANTITY_MISMATCH', 'FILL_MISMATCH', 'UNKNOWN_UNRESOLVED', "
+        "'UNKNOWN_RESOLVED') AND ((finding_type = 'EXTERNAL_ORPHAN' AND order_sha256 IS NULL) "
+        "OR (finding_type <> 'EXTERNAL_ORPHAN' AND order_sha256 IS NOT NULL))",
+        name="ck_reconciliation_findings_type_identity",
+    ),
+    CheckConstraint(
+        "octet_length(canonical_finding) > 0", name="ck_reconciliation_findings_canonical"
+    ),
+)
+
 __all__ = [
     "MARKET_DATA_SCHEMA",
     "artifact_captures",
@@ -1963,6 +2279,13 @@ __all__ = [
     "portfolio_holdings",
     "portfolio_rebalance_deltas",
     "portfolio_snapshots",
+    "trading_batches",
+    "trading_intents",
+    "trading_risk_decisions",
+    "oms_orders",
+    "oms_events",
+    "reconciliation_runs",
+    "reconciliation_findings",
     "sector_assignments",
     "sector_breadth_observations",
     "sector_exposures",
