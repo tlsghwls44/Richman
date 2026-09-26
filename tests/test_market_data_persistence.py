@@ -264,8 +264,8 @@ def test_market_data_schema_constraints_and_lineage(
                     "short_code",
                 },
                 "trading_batches": {"batch_sha256"},
-                "trading_intents": {"intent_sha256"},
-                "trading_risk_decisions": {"decision_sha256"},
+                "trading_intents": {"intent_sha256", "batch_sha256"},
+                "trading_risk_decisions": {"decision_sha256", "batch_sha256"},
                 "oms_orders": {"order_sha256"},
                 "oms_events": {"order_sha256", "event_index"},
                 "reconciliation_runs": {"reconciliation_run_sha256"},
@@ -281,6 +281,105 @@ def test_market_data_schema_constraints_and_lineage(
                     table_name, schema=MARKET_DATA_SCHEMA
                 ):
                     assert foreign_key["options"].get("ondelete") == "RESTRICT"
+
+            expected_pk_order = {
+                "trading_intents": ["intent_sha256", "batch_sha256"],
+                "trading_risk_decisions": ["decision_sha256", "batch_sha256"],
+                "oms_orders": ["order_sha256"],
+            }
+            for table_name, columns in expected_pk_order.items():
+                primary_key = inspector.get_pk_constraint(table_name, schema=MARKET_DATA_SCHEMA)
+                assert primary_key["name"] == f"pk_{table_name}"
+                assert primary_key["constrained_columns"] == columns
+
+            expected_unique_constraints = {
+                "trading_intents": {
+                    "uq_trading_intents_exact_portfolio": [
+                        "intent_sha256",
+                        "batch_sha256",
+                        "portfolio_snapshot_sha256",
+                    ],
+                    "uq_trading_intents_security": ["batch_sha256", "market", "short_code"],
+                },
+                "trading_risk_decisions": {
+                    "uq_trading_risk_decisions_exact_intent_batch": [
+                        "intent_sha256",
+                        "batch_sha256",
+                    ],
+                },
+                "oms_orders": {
+                    "uq_oms_orders_exact_intent_batch": ["intent_sha256", "batch_sha256"],
+                },
+            }
+            for table_name, expected in expected_unique_constraints.items():
+                actual = {
+                    item["name"]: item["column_names"]
+                    for item in inspector.get_unique_constraints(
+                        table_name, schema=MARKET_DATA_SCHEMA
+                    )
+                }
+                assert {name: actual.get(name) for name in expected} == expected
+                assert set(actual).isdisjoint(
+                    {
+                        "uq_trading_intents_exact_batch",
+                        "uq_trading_risk_decisions_intent",
+                        "uq_oms_orders_exact_intent",
+                    }
+                )
+
+            expected_exact_fks = {
+                "trading_intents": {
+                    "fk_trading_intents_batch_portfolio": (
+                        ["batch_sha256", "portfolio_snapshot_sha256"],
+                        "trading_batches",
+                        ["batch_sha256", "portfolio_snapshot_sha256"],
+                    ),
+                    "fk_trading_intents_exact_portfolio_delta": (
+                        [
+                            "portfolio_snapshot_sha256",
+                            "market",
+                            "short_code",
+                            "portfolio_delta_sha256",
+                        ],
+                        "portfolio_rebalance_deltas",
+                        [
+                            "portfolio_snapshot_sha256",
+                            "market",
+                            "short_code",
+                            "delta_sha256",
+                        ],
+                    ),
+                },
+                "trading_risk_decisions": {
+                    "fk_trading_risk_decisions_exact_intent": (
+                        ["intent_sha256", "batch_sha256"],
+                        "trading_intents",
+                        ["intent_sha256", "batch_sha256"],
+                    ),
+                },
+                "oms_orders": {
+                    "fk_oms_orders_exact_approved_intent": (
+                        ["intent_sha256", "batch_sha256", "portfolio_snapshot_sha256"],
+                        "trading_intents",
+                        ["intent_sha256", "batch_sha256", "portfolio_snapshot_sha256"],
+                    ),
+                },
+            }
+            for table_name, expected in expected_exact_fks.items():
+                actual = {
+                    item["name"]: (
+                        item["constrained_columns"],
+                        item["referred_schema"],
+                        item["referred_table"],
+                        item["referred_columns"],
+                    )
+                    for item in inspector.get_foreign_keys(table_name, schema=MARKET_DATA_SCHEMA)
+                }
+                for name, columns in expected.items():
+                    assert actual[name][0] == columns[0]
+                    assert actual[name][1] == MARKET_DATA_SCHEMA
+                    assert actual[name][2] == columns[1]
+                    assert actual[name][3] == columns[2]
 
             capture_uniques = inspector.get_unique_constraints(
                 "artifact_captures", schema=MARKET_DATA_SCHEMA

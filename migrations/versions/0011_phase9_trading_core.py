@@ -87,8 +87,7 @@ def upgrade() -> None:
         sa.Column("reference_notional_krw", sa.Text(), nullable=False),
         sa.Column("result_grade", sa.Text(), nullable=False),
         sa.Column("canonical_intent", sa.LargeBinary(), nullable=False),
-        sa.PrimaryKeyConstraint("intent_sha256", name="pk_trading_intents"),
-        sa.UniqueConstraint("intent_sha256", "batch_sha256", name="uq_trading_intents_exact_batch"),
+        sa.PrimaryKeyConstraint("intent_sha256", "batch_sha256", name="pk_trading_intents"),
         sa.UniqueConstraint(
             "intent_sha256",
             "batch_sha256",
@@ -160,8 +159,14 @@ def upgrade() -> None:
         sa.Column("batch_reference_notional_krw", sa.Text(), nullable=False),
         sa.Column("batch_intent_count", sa.BigInteger(), nullable=False),
         sa.Column("canonical_decision", sa.LargeBinary(), nullable=False),
-        sa.PrimaryKeyConstraint("decision_sha256", name="pk_trading_risk_decisions"),
-        sa.UniqueConstraint("intent_sha256", name="uq_trading_risk_decisions_intent"),
+        sa.PrimaryKeyConstraint(
+            "decision_sha256", "batch_sha256", name="pk_trading_risk_decisions"
+        ),
+        sa.UniqueConstraint(
+            "intent_sha256",
+            "batch_sha256",
+            name="uq_trading_risk_decisions_exact_intent_batch",
+        ),
         sa.ForeignKeyConstraint(
             ["intent_sha256", "batch_sha256"],
             [
@@ -202,7 +207,9 @@ def upgrade() -> None:
         sa.Column("result_grade", sa.Text(), nullable=False),
         sa.Column("canonical_order", sa.LargeBinary(), nullable=False),
         sa.PrimaryKeyConstraint("order_sha256", name="pk_oms_orders"),
-        sa.UniqueConstraint("intent_sha256", name="uq_oms_orders_exact_intent"),
+        sa.UniqueConstraint(
+            "intent_sha256", "batch_sha256", name="uq_oms_orders_exact_intent_batch"
+        ),
         sa.ForeignKeyConstraint(
             ["intent_sha256", "batch_sha256", "portfolio_snapshot_sha256"],
             [

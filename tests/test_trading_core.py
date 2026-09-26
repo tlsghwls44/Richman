@@ -5,10 +5,20 @@ from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import Column, MetaData, String, Table, create_engine, insert
+from sqlalchemy import (
+    Column,
+    ForeignKeyConstraint,
+    MetaData,
+    String,
+    Table,
+    UniqueConstraint,
+    create_engine,
+    insert,
+)
 
 from core.market_data.canonical import canonical_sha256
 from core.market_data.krx_normalization import KrxMarket
+from core.market_data.persistence import oms_orders, trading_intents, trading_risk_decisions
 from core.trading.contracts import (
     NormalizedExecutionObservation,
     NormalizedExternalOrderSnapshot,
@@ -189,6 +199,136 @@ def test_oms_order_readback_matches_by_order_identity() -> None:
         [order_b, order_a],
         identity_fields=("order_sha256",),
     )
+
+
+def test_trading_persistence_constraints_scope_semantic_identity_by_batch() -> None:
+    assert trading_intents.primary_key.name == "pk_trading_intents"
+    assert tuple(trading_intents.primary_key.columns.keys()) == ("intent_sha256", "batch_sha256")
+    intent_uniques = {
+        constraint.name: tuple(column.name for column in constraint.columns)
+        for constraint in trading_intents.constraints
+        if isinstance(constraint, UniqueConstraint)
+    }
+    assert intent_uniques == {
+        "uq_trading_intents_exact_portfolio": (
+            "intent_sha256",
+            "batch_sha256",
+            "portfolio_snapshot_sha256",
+        ),
+        "uq_trading_intents_security": ("batch_sha256", "market", "short_code"),
+    }
+
+    assert trading_risk_decisions.primary_key.name == "pk_trading_risk_decisions"
+    assert tuple(trading_risk_decisions.primary_key.columns.keys()) == (
+        "decision_sha256",
+        "batch_sha256",
+    )
+    risk_uniques = {
+        constraint.name: tuple(column.name for column in constraint.columns)
+        for constraint in trading_risk_decisions.constraints
+        if isinstance(constraint, UniqueConstraint)
+    }
+    assert risk_uniques == {
+        "uq_trading_risk_decisions_exact_intent_batch": ("intent_sha256", "batch_sha256")
+    }
+
+    order_uniques = {
+        constraint.name: tuple(column.name for column in constraint.columns)
+        for constraint in oms_orders.constraints
+        if isinstance(constraint, UniqueConstraint)
+    }
+    assert order_uniques == {"uq_oms_orders_exact_intent_batch": ("intent_sha256", "batch_sha256")}
+    assert oms_orders.primary_key.name == "pk_oms_orders"
+    assert tuple(oms_orders.primary_key.columns.keys()) == ("order_sha256",)
+
+    expected_foreign_keys = {
+        "fk_trading_intents_batch_portfolio": (
+            ("batch_sha256", "portfolio_snapshot_sha256"),
+            (
+                "market_data.trading_batches.batch_sha256",
+                "market_data.trading_batches.portfolio_snapshot_sha256",
+            ),
+        ),
+    }
+    intent_foreign_keys = {
+        constraint.name: (
+            tuple(constraint.column_keys),
+            tuple(element.target_fullname for element in constraint.elements),
+        )
+        for constraint in trading_intents.constraints
+        if isinstance(constraint, ForeignKeyConstraint)
+    }
+    assert intent_foreign_keys == {
+        **expected_foreign_keys,
+        "fk_trading_intents_exact_portfolio_delta": (
+            ("portfolio_snapshot_sha256", "market", "short_code", "portfolio_delta_sha256"),
+            (
+                "market_data.portfolio_rebalance_deltas.portfolio_snapshot_sha256",
+                "market_data.portfolio_rebalance_deltas.market",
+                "market_data.portfolio_rebalance_deltas.short_code",
+                "market_data.portfolio_rebalance_deltas.delta_sha256",
+            ),
+        ),
+    }
+    risk_fk = next(
+        constraint
+        for constraint in trading_risk_decisions.constraints
+        if isinstance(constraint, ForeignKeyConstraint)
+    )
+    assert tuple(risk_fk.column_keys) == ("intent_sha256", "batch_sha256")
+    assert tuple(element.target_fullname for element in risk_fk.elements) == (
+        "market_data.trading_intents.intent_sha256",
+        "market_data.trading_intents.batch_sha256",
+    )
+    order_fk = next(
+        constraint
+        for constraint in oms_orders.constraints
+        if isinstance(constraint, ForeignKeyConstraint)
+    )
+    assert tuple(order_fk.column_keys) == (
+        "intent_sha256",
+        "batch_sha256",
+        "portfolio_snapshot_sha256",
+    )
+    assert tuple(element.target_fullname for element in order_fk.elements) == (
+        "market_data.trading_intents.intent_sha256",
+        "market_data.trading_intents.batch_sha256",
+        "market_data.trading_intents.portfolio_snapshot_sha256",
+    )
+
+
+def test_intent_risk_and_order_semantics_reuse_across_distinct_batches() -> None:
+    snapshot = _snapshot(_delta("000001", 0, 3))
+    first_definition = _definition(trading_core_version="ready-a")
+    second_definition = _definition(trading_core_version="ready-b", max_order_quantity=9)
+    first = build_batch(snapshot=snapshot, definition=first_definition)  # type: ignore[arg-type]
+    second = build_batch(snapshot=snapshot, definition=second_definition)  # type: ignore[arg-type]
+
+    assert first.status == second.status == TradingBatchStatus.READY
+    assert first.definition_sha256 != second.definition_sha256
+    assert first.batch_sha256 != second.batch_sha256
+    assert {item.intent_sha256 for item in first.intents} == {
+        item.intent_sha256 for item in second.intents
+    }
+    assert {item.decision_sha256 for item in first.risk_decisions} == {
+        item.decision_sha256 for item in second.risk_decisions
+    }
+    assert {item.order_sha256 for item in first.oms_orders}.isdisjoint(
+        item.order_sha256 for item in second.oms_orders
+    )
+    assert len(first.oms_orders) == len(first.intents)
+    assert len(second.oms_orders) == len(second.intents)
+
+    blocked = build_batch(
+        snapshot=snapshot,
+        definition=_definition(trading_core_version="blocked", max_order_quantity=1),
+    )  # type: ignore[arg-type]
+    assert blocked.status == TradingBatchStatus.RISK_BLOCKED
+    assert blocked.batch_sha256 not in {first.batch_sha256, second.batch_sha256}
+    assert {item.intent_sha256 for item in blocked.intents} == {
+        item.intent_sha256 for item in first.intents
+    }
+    assert blocked.oms_orders == ()
 
 
 def _order(quantity: int = 3):

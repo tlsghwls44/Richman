@@ -87,6 +87,8 @@ from core.market_data.persistence import (
     sector_breadth_observations,
     sector_exposures,
     sector_regime_snapshots,
+    trading_intents,
+    trading_risk_decisions,
     universe_membership_decisions,
     universe_snapshots,
 )
@@ -2051,6 +2053,24 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
         )
         assert trading_retry.reused is True
         assert trading_retry.batch.batch_sha256 == trading_publication.batch.batch_sha256
+        with engine.begin() as connection:
+            assert connection.execute(
+                select(func.count())
+                .select_from(trading_intents)
+                .where(trading_intents.c.batch_sha256 == trading_publication.batch.batch_sha256)
+            ).scalar_one() == len(trading_publication.batch.intents)
+            assert connection.execute(
+                select(func.count())
+                .select_from(trading_risk_decisions)
+                .where(
+                    trading_risk_decisions.c.batch_sha256 == trading_publication.batch.batch_sha256
+                )
+            ).scalar_one() == len(trading_publication.batch.risk_decisions)
+            assert connection.execute(
+                select(func.count())
+                .select_from(oms_orders)
+                .where(oms_orders.c.batch_sha256 == trading_publication.batch.batch_sha256)
+            ).scalar_one() == len(trading_publication.batch.oms_orders)
         with pytest.raises(TradingCoreAuthorityError):
             build_trading_batch(
                 engine=engine,
@@ -2058,6 +2078,32 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
                 portfolio_snapshot_sha256="f" * 64,
                 definition=trading_definition,
             )
+
+        second_ready_definition = trading_definition.model_copy(
+            update={"trading_core_version": "v1-ready-variant", "max_order_quantity": 9_999}
+        )
+        second_ready = build_trading_batch(
+            engine=engine,
+            store=store,
+            portfolio_snapshot_sha256=genesis.snapshot.portfolio_snapshot_sha256,
+            definition=second_ready_definition,
+        )
+        assert second_ready.reused is False
+        assert second_ready.batch.status == TradingBatchStatus.READY
+        assert second_ready.batch.definition_sha256 != trading_publication.batch.definition_sha256
+        assert second_ready.batch.batch_sha256 != trading_publication.batch.batch_sha256
+        first_intent_shas = {item.intent_sha256 for item in trading_publication.batch.intents}
+        assert {item.intent_sha256 for item in second_ready.batch.intents} == first_intent_shas
+        first_decision_shas = {
+            item.decision_sha256 for item in trading_publication.batch.risk_decisions
+        }
+        assert {item.decision_sha256 for item in second_ready.batch.risk_decisions} == (
+            first_decision_shas
+        )
+        assert {item.order_sha256 for item in second_ready.batch.oms_orders}.isdisjoint(
+            item.order_sha256 for item in trading_publication.batch.oms_orders
+        )
+        assert len(second_ready.batch.oms_orders) == len(second_ready.batch.intents)
 
         risk_blocked_definition = trading_definition.model_copy(
             update={
@@ -2073,6 +2119,87 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
         )
         assert risk_blocked.batch.status == TradingBatchStatus.RISK_BLOCKED
         assert risk_blocked.batch.oms_orders == ()
+        assert risk_blocked.batch.batch_sha256 != trading_publication.batch.batch_sha256
+        assert risk_blocked.batch.batch_sha256 != second_ready.batch.batch_sha256
+        assert {item.intent_sha256 for item in risk_blocked.batch.intents} == first_intent_shas
+        with engine.begin() as connection:
+            for batch in (
+                trading_publication.batch,
+                second_ready.batch,
+                risk_blocked.batch,
+            ):
+                assert connection.execute(
+                    select(func.count())
+                    .select_from(trading_intents)
+                    .where(trading_intents.c.batch_sha256 == batch.batch_sha256)
+                ).scalar_one() == len(batch.intents)
+                assert connection.execute(
+                    select(func.count())
+                    .select_from(trading_risk_decisions)
+                    .where(trading_risk_decisions.c.batch_sha256 == batch.batch_sha256)
+                ).scalar_one() == len(batch.risk_decisions)
+                assert connection.execute(
+                    select(func.count())
+                    .select_from(oms_orders)
+                    .where(oms_orders.c.batch_sha256 == batch.batch_sha256)
+                ).scalar_one() == len(batch.oms_orders)
+            for decision_sha256 in first_decision_shas:
+                assert (
+                    connection.execute(
+                        select(func.count())
+                        .select_from(trading_risk_decisions)
+                        .where(trading_risk_decisions.c.decision_sha256 == decision_sha256)
+                    ).scalar_one()
+                    == 2
+                )
+
+            exact_intent_row = dict(
+                connection.execute(
+                    select(trading_intents)
+                    .where(trading_intents.c.batch_sha256 == trading_publication.batch.batch_sha256)
+                    .limit(1)
+                )
+                .mappings()
+                .one()
+            )
+            exact_intent_row["batch_sha256"] = "b" * 64
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(insert(trading_intents).values(exact_intent_row))
+
+            exact_risk_row = dict(
+                connection.execute(
+                    select(trading_risk_decisions)
+                    .where(
+                        trading_risk_decisions.c.batch_sha256
+                        == trading_publication.batch.batch_sha256
+                    )
+                    .limit(1)
+                )
+                .mappings()
+                .one()
+            )
+            exact_risk_row["decision_sha256"] = "e" * 64
+            exact_risk_row["batch_sha256"] = "f" * 64
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(insert(trading_risk_decisions).values(exact_risk_row))
+
+            exact_order_row = dict(
+                connection.execute(
+                    select(oms_orders).where(
+                        oms_orders.c.order_sha256
+                        == trading_publication.batch.oms_orders[0].order_sha256
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            exact_order_row["order_sha256"] = "d" * 64
+            exact_order_row["batch_sha256"] = "c" * 64
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(insert(oms_orders).values(exact_order_row))
 
         first_order, second_order = trading_publication.batch.oms_orders
         start = append_execution_observation(

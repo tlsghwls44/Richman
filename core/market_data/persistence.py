@@ -2020,8 +2020,7 @@ trading_intents = Table(
     Column("reference_notional_krw", Text, nullable=False),
     Column("result_grade", Text, nullable=False),
     Column("canonical_intent", LargeBinary, nullable=False),
-    PrimaryKeyConstraint("intent_sha256", name="pk_trading_intents"),
-    UniqueConstraint("intent_sha256", "batch_sha256", name="uq_trading_intents_exact_batch"),
+    PrimaryKeyConstraint("intent_sha256", "batch_sha256", name="pk_trading_intents"),
     UniqueConstraint(
         "intent_sha256",
         "batch_sha256",
@@ -2089,8 +2088,10 @@ trading_risk_decisions = Table(
     Column("batch_reference_notional_krw", Text, nullable=False),
     Column("batch_intent_count", BigInteger, nullable=False),
     Column("canonical_decision", LargeBinary, nullable=False),
-    PrimaryKeyConstraint("decision_sha256", name="pk_trading_risk_decisions"),
-    UniqueConstraint("intent_sha256", name="uq_trading_risk_decisions_intent"),
+    PrimaryKeyConstraint("decision_sha256", "batch_sha256", name="pk_trading_risk_decisions"),
+    UniqueConstraint(
+        "intent_sha256", "batch_sha256", name="uq_trading_risk_decisions_exact_intent_batch"
+    ),
     ForeignKeyConstraint(
         ["intent_sha256", "batch_sha256"],
         ["market_data.trading_intents.intent_sha256", "market_data.trading_intents.batch_sha256"],
@@ -2129,7 +2130,7 @@ oms_orders = Table(
     Column("result_grade", Text, nullable=False),
     Column("canonical_order", LargeBinary, nullable=False),
     PrimaryKeyConstraint("order_sha256", name="pk_oms_orders"),
-    UniqueConstraint("intent_sha256", name="uq_oms_orders_exact_intent"),
+    UniqueConstraint("intent_sha256", "batch_sha256", name="uq_oms_orders_exact_intent_batch"),
     ForeignKeyConstraint(
         ["intent_sha256", "batch_sha256", "portfolio_snapshot_sha256"],
         [
