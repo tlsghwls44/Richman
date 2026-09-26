@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import Column, MetaData, String, Table, create_engine, insert
 
 from core.market_data.canonical import canonical_sha256
 from core.market_data.krx_normalization import KrxMarket
@@ -23,7 +24,7 @@ from core.trading.contracts import (
 from core.trading.oms import OMSProjection, OMSStateError, make_event, replay_oms_events
 from core.trading.reconciliation import reconcile_orders
 from core.trading.risk import build_batch, derive_intents
-from core.trading.service import build_trading_batch
+from core.trading.service import _verify_children, build_trading_batch
 
 PORTFOLIO_SHA = "a" * 64
 
@@ -98,6 +99,96 @@ def _advance(order, projection, observation, *, resolved_to=None):
         resolving_unknown_to=resolved_to,
     )
     return replay_oms_events(order, (*projection.events, event))
+
+
+def _verify_child_rows(
+    actual: list[dict[str, str]],
+    expected: list[dict[str, str]],
+    *,
+    identity_fields: tuple[str, ...],
+) -> None:
+    columns = tuple(dict.fromkeys(name for row in (*actual, *expected) for name in row))
+    metadata = MetaData()
+    table = Table(
+        "child_rows",
+        metadata,
+        *(Column(name, String, nullable=False) for name in columns),
+    )
+    engine = create_engine("sqlite://")
+    try:
+        metadata.create_all(engine)
+        with engine.begin() as connection:
+            connection.execute(insert(table), actual)
+            _verify_children(
+                connection,
+                table,
+                expected,
+                identity_fields,
+                table.c.batch_sha256 == "b" * 64,
+                "readback regression rows",
+            )
+    finally:
+        engine.dispose()
+
+
+def test_trading_intent_readback_matches_by_intent_identity() -> None:
+    actual = [
+        {
+            "batch_sha256": "b" * 64,
+            "intent_sha256": "f" * 64,
+            "canonical_intent": "intent-f",
+        },
+        {
+            "batch_sha256": "b" * 64,
+            "intent_sha256": "1" * 64,
+            "canonical_intent": "intent-1",
+        },
+    ]
+    expected = [actual[1], actual[0]]
+
+    _verify_child_rows(actual, expected, identity_fields=("intent_sha256",))
+
+
+def test_risk_decision_readback_matches_by_decision_identity() -> None:
+    decision_a = {
+        "batch_sha256": "b" * 64,
+        "intent_sha256": "f" * 64,
+        "decision_sha256": "1" * 64,
+        "canonical_decision": "decision-a",
+    }
+    decision_b = {
+        "batch_sha256": "b" * 64,
+        "intent_sha256": "1" * 64,
+        "decision_sha256": "f" * 64,
+        "canonical_decision": "decision-b",
+    }
+
+    _verify_child_rows(
+        [decision_a, decision_b],
+        [decision_b, decision_a],
+        identity_fields=("decision_sha256",),
+    )
+
+
+def test_oms_order_readback_matches_by_order_identity() -> None:
+    order_a = {
+        "batch_sha256": "b" * 64,
+        "intent_sha256": "f" * 64,
+        "order_sha256": "1" * 64,
+        "canonical_order": "order-a",
+    }
+    order_b = {
+        "batch_sha256": "b" * 64,
+        "intent_sha256": "1" * 64,
+        "order_sha256": "f" * 64,
+        "canonical_order": "order-b",
+    }
+
+    _verify_child_rows(
+        [order_a, order_b],
+        [order_b, order_a],
+        identity_fields=("order_sha256",),
+    )
 
 
 def _order(quantity: int = 3):

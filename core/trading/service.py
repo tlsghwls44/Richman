@@ -218,24 +218,48 @@ def _verify_children(
     connection: Connection,
     table: Any,
     expected: list[dict[str, object]],
-    order_by: tuple[Any, ...],
+    identity_fields: tuple[str, ...],
     where: Any,
     label: str,
 ) -> None:
-    actual = connection.execute(select(table).where(where).order_by(*order_by)).mappings().all()
-    expected_sorted = sorted(
-        expected,
-        key=lambda values: tuple(
-            str(values[name])
-            for name in ("intent_sha256", "decision_sha256", "order_sha256")
-            if name in values
-        ),
-    )
-    if len(actual) != len(expected_sorted):
+    if not identity_fields:
+        raise ValueError("identity_fields must not be empty")
+    actual = connection.execute(select(table).where(where)).mappings().all()
+    if len(actual) != len(expected):
         raise TradingCoreIntegrityError(f"persisted Trading Core {label} count changed")
-    for stored, values in zip(actual, expected_sorted, strict=True):
-        if any(stored[key] != value for key, value in values.items()):
-            raise TradingCoreIntegrityError(f"persisted Trading Core {label} changed")
+
+    def identity(values: Any) -> tuple[object, ...]:
+        return tuple(values[name] for name in identity_fields)
+
+    actual_by_identity: dict[tuple[object, ...], Any] = {}
+    for stored in actual:
+        key = identity(stored)
+        if key in actual_by_identity:
+            raise TradingCoreIntegrityError(
+                f"persisted Trading Core {label} has duplicate identity={key}"
+            )
+        actual_by_identity[key] = stored
+
+    expected_by_identity: dict[tuple[object, ...], dict[str, object]] = {}
+    for values in expected:
+        key = identity(values)
+        if key in expected_by_identity:
+            raise TradingCoreIntegrityError(
+                f"expected Trading Core {label} has duplicate identity={key}"
+            )
+        expected_by_identity[key] = values
+
+    if actual_by_identity.keys() != expected_by_identity.keys():
+        raise TradingCoreIntegrityError(f"persisted Trading Core {label} identity set changed")
+
+    for key, values in expected_by_identity.items():
+        stored = actual_by_identity[key]
+        mismatched_fields = [name for name, value in values.items() if stored[name] != value]
+        if mismatched_fields:
+            fields = ",".join(mismatched_fields)
+            raise TradingCoreIntegrityError(
+                f"persisted Trading Core {label} changed: identity={key}, fields={fields}"
+            )
 
 
 def _verify_batch(connection: Connection, batch: TradingBatch) -> None:
@@ -267,7 +291,7 @@ def _verify_batch(connection: Connection, batch: TradingBatch) -> None:
         connection,
         trading_intents,
         intent_rows,
-        (trading_intents.c.intent_sha256,),
+        ("intent_sha256",),
         trading_intents.c.batch_sha256 == batch.batch_sha256,
         "intents",
     )
@@ -275,7 +299,7 @@ def _verify_batch(connection: Connection, batch: TradingBatch) -> None:
         connection,
         trading_risk_decisions,
         decision_rows,
-        (trading_risk_decisions.c.decision_sha256,),
+        ("decision_sha256",),
         trading_risk_decisions.c.batch_sha256 == batch.batch_sha256,
         "risk decisions",
     )
@@ -283,7 +307,7 @@ def _verify_batch(connection: Connection, batch: TradingBatch) -> None:
         connection,
         oms_orders,
         order_rows,
-        (oms_orders.c.order_sha256,),
+        ("order_sha256",),
         oms_orders.c.batch_sha256 == batch.batch_sha256,
         "OMS orders",
     )
@@ -526,23 +550,41 @@ def _verify_reconciliation(
         raise TradingCoreIntegrityError("persisted reconciliation run differs from exact result")
     rows = (
         connection.execute(
-            select(reconciliation_findings)
-            .where(
+            select(reconciliation_findings).where(
                 reconciliation_findings.c.reconciliation_run_sha256 == run.reconciliation_run_sha256
             )
-            .order_by(reconciliation_findings.c.finding_index)
         )
         .mappings()
         .all()
     )
     if len(rows) != len(run.findings):
         raise TradingCoreIntegrityError("persisted reconciliation finding count changed")
-    for index, (stored, finding) in enumerate(zip(rows, run.findings, strict=True), start=1):
-        expected_finding = _reconciliation_finding_values(
+    actual_by_index: dict[int, Any] = {}
+    for stored in rows:
+        index = int(stored["finding_index"])
+        if index in actual_by_index:
+            raise TradingCoreIntegrityError(
+                f"persisted reconciliation finding has duplicate identity={index}"
+            )
+        actual_by_index[index] = stored
+    expected_by_index = {
+        index: _reconciliation_finding_values(
             finding, run_sha256=run.reconciliation_run_sha256, finding_index=index
         )
-        if any(stored[key] != value for key, value in expected_finding.items()):
-            raise TradingCoreIntegrityError("persisted reconciliation finding changed")
+        for index, finding in enumerate(run.findings, start=1)
+    }
+    if actual_by_index.keys() != expected_by_index.keys():
+        raise TradingCoreIntegrityError("persisted reconciliation finding identity set changed")
+    for index, expected_finding in expected_by_index.items():
+        stored = actual_by_index[index]
+        mismatched_fields = [
+            name for name, value in expected_finding.items() if stored[name] != value
+        ]
+        if mismatched_fields:
+            fields = ",".join(mismatched_fields)
+            raise TradingCoreIntegrityError(
+                f"persisted reconciliation finding changed: identity={index}, fields={fields}"
+            )
 
 
 def reconcile_persisted_orders(
