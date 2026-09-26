@@ -79,6 +79,10 @@ from core.market_data.persistence import (
     ranking_factor_contributions,
     ranking_snapshots,
     research_run_input_pins,
+    sector_assignments,
+    sector_breadth_observations,
+    sector_exposures,
+    sector_regime_snapshots,
     universe_membership_decisions,
     universe_snapshots,
 )
@@ -87,6 +91,15 @@ from core.market_data.ranking import (
     RankingConflictError,
     RankingDefinition,
     build_ranking_snapshot,
+)
+from core.market_data.sector_regime import (
+    SECTOR_REGIME_DEFINITION_V1,
+    SectorRegimeAuthorityError,
+    SectorRegimeConflictError,
+    build_sector_regime_snapshot,
+)
+from core.market_data.sector_regime import (
+    _snapshot_values as _sector_regime_snapshot_values,
 )
 from core.market_data.universe import (
     ResearchRunConflictError,
@@ -1091,7 +1104,7 @@ def test_ranking_migration_publish_retry_immutability_binding_and_rollback(
                 connection.execute(
                     text("SELECT version_num FROM public.alembic_version")
                 ).scalar_one()
-                == "0008_phase6_backtesting"
+                == "0009_phase7_sector_regime"
             )
 
         pin, policy_version = _persisted_dataset(engine, store)
@@ -1391,7 +1404,7 @@ def test_backtest_migration_authority_publication_retry_immutability_rollback_an
                 connection.execute(
                     text("SELECT version_num FROM public.alembic_version")
                 ).scalar_one()
-                == "0008_phase6_backtesting"
+                == "0009_phase7_sector_regime"
             )
         pinned_dataset, policy_version = _persisted_dataset(
             engine,
@@ -1601,5 +1614,217 @@ def test_backtest_migration_authority_publication_retry_immutability_rollback_an
             )
         with pytest.raises(BacktestAuthorityError):
             build_backtest(engine=engine, store=store, definition=definition)
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.integration
+def test_sector_regime_migration_exact_ranking_retry_conflict_immutability_and_rollback(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from core.market_data import sector_regime as sector_regime_module
+
+    engine = _disposable_engine(monkeypatch)
+    monkeypatch.setattr("core.market_data.capture._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.validation._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.dataset_publisher._utc_now", lambda: TRUSTED_NOW)
+    store = TemporaryLocalArtifactStore(tmp_path / "sector-regime-artifacts")
+    try:
+        pin, policy_version = _persisted_dataset(engine, store)
+        universe_definition = _definition(
+            pin=pin,
+            universe_id=f"phase7-universe-{uuid4().hex}",
+            allowed_security_type_labels=("COMMON",),
+        )
+        universe = build_research_universe(
+            engine=engine,
+            store=store,
+            definition=universe_definition,
+        )
+        input_pin = ResearchRunInputPin(
+            research_run_id=uuid4(),
+            pinned_dataset=pin,
+            universe=UniverseRef(
+                universe_id=universe_definition.universe_id,
+                universe_version=universe_definition.universe_version,
+                as_of_date=AS_OF,
+                universe_sha256=universe.snapshot.universe_sha256,
+            ),
+            code_git_sha="3" * 40,
+            research_config_version="phase7-input-v1",
+            research_config_sha256="4" * 64,
+        )
+        pin_research_run(engine=engine, store=store, input_pin=input_pin)
+        factor = build_factor_snapshot(
+            engine=engine,
+            store=store,
+            research_run_id=input_pin.research_run_id,
+        )
+        ranking = build_ranking_snapshot(
+            engine=engine,
+            store=store,
+            research_run_id=input_pin.research_run_id,
+        )
+        assert factor.snapshot.research_run_id == input_pin.research_run_id
+
+        published = build_sector_regime_snapshot(
+            engine=engine,
+            store=store,
+            ranking_snapshot_sha256=ranking.snapshot.ranking_snapshot_sha256,
+            definition=SECTOR_REGIME_DEFINITION_V1,
+        )
+        assert published.reused is False
+        assert published.snapshot.result_grade == "BOUNDED_SECTOR_REGIME_RESEARCH"
+        assert len(published.snapshot.assignments) == ranking.snapshot.entry_count
+        assert published.snapshot.assignments[0].source_sector_label == "Provider sector"
+        assert published.snapshot.breadth.classification.value == "NEGATIVE_BREADTH"
+
+        retry = build_sector_regime_snapshot(
+            engine=engine,
+            store=store,
+            ranking_snapshot_sha256=ranking.snapshot.ranking_snapshot_sha256,
+            definition=SECTOR_REGIME_DEFINITION_V1,
+        )
+        assert retry.reused is True
+        assert (
+            retry.snapshot.sector_regime_snapshot_sha256
+            == published.snapshot.sector_regime_snapshot_sha256
+        )
+        conflicting_definition = SECTOR_REGIME_DEFINITION_V1.model_copy(
+            update={
+                "max_sector_member_share": sector_regime_module.ExactSectorRegimeRational(
+                    numerator=1, denominator=3
+                )
+            }
+        )
+        with pytest.raises(SectorRegimeConflictError):
+            build_sector_regime_snapshot(
+                engine=engine,
+                store=store,
+                ranking_snapshot_sha256=ranking.snapshot.ranking_snapshot_sha256,
+                definition=conflicting_definition,
+            )
+
+        with engine.begin() as connection:
+            snapshot_sha = published.snapshot.sector_regime_snapshot_sha256
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(sector_regime_snapshots)
+                    .where(sector_regime_snapshots.c.sector_regime_snapshot_sha256 == snapshot_sha)
+                ).scalar_one()
+                == 1
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(sector_assignments)
+                    .where(sector_assignments.c.sector_regime_snapshot_sha256 == snapshot_sha)
+                ).scalar_one()
+                == ranking.snapshot.entry_count
+            )
+            assert connection.execute(
+                select(func.count())
+                .select_from(sector_exposures)
+                .where(sector_exposures.c.sector_regime_snapshot_sha256 == snapshot_sha)
+            ).scalar_one() == len(published.snapshot.exposures)
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(sector_breadth_observations)
+                    .where(
+                        sector_breadth_observations.c.sector_regime_snapshot_sha256 == snapshot_sha
+                    )
+                ).scalar_one()
+                == ranking.snapshot.entry_count
+            )
+
+            for table, values in (
+                (sector_regime_snapshots, {"result_grade": "BACKTEST_GRADE"}),
+                (sector_assignments, {"source_sector_label": "mutated"}),
+                (sector_exposures, {"member_count": 9}),
+                (sector_breadth_observations, {"direction": "ADVANCING"}),
+            ):
+                with pytest.raises(DBAPIError):
+                    with connection.begin_nested():
+                        connection.execute(
+                            update(table)
+                            .where(table.c.sector_regime_snapshot_sha256 == snapshot_sha)
+                            .values(**values)
+                        )
+
+            incomplete_sha = canonical_sha256(("phase7-incomplete", uuid4()))
+            incomplete_values = _sector_regime_snapshot_values(published.snapshot)
+            incomplete_values.update(
+                {
+                    "sector_regime_snapshot_sha256": incomplete_sha,
+                    "definition_id": f"incomplete-{uuid4().hex}",
+                    "canonical_snapshot": b"{}",
+                }
+            )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        insert(sector_regime_snapshots).values(
+                            **incomplete_values,
+                            publication_state="DRAFT",
+                            created_at=TRUSTED_NOW,
+                            published_at=None,
+                        )
+                    )
+                    connection.execute(
+                        update(sector_regime_snapshots)
+                        .where(
+                            sector_regime_snapshots.c.sector_regime_snapshot_sha256
+                            == incomplete_sha
+                        )
+                        .values(publication_state="PUBLISHED", published_at=TRUSTED_NOW)
+                    )
+
+        rollback_definition = SECTOR_REGIME_DEFINITION_V1.model_copy(
+            update={"definition_id": f"phase7-rollback-{uuid4().hex}"}
+        )
+
+        def fail_assignment_persistence(*_args: object, **_kwargs: object) -> dict[str, object]:
+            raise RuntimeError("synthetic Sector/Regime assignment persistence failure")
+
+        with monkeypatch.context() as patch_context:
+            patch_context.setattr(
+                sector_regime_module, "_assignment_values", fail_assignment_persistence
+            )
+            with pytest.raises(RuntimeError, match="assignment persistence"):
+                build_sector_regime_snapshot(
+                    engine=engine,
+                    store=store,
+                    ranking_snapshot_sha256=ranking.snapshot.ranking_snapshot_sha256,
+                    definition=rollback_definition,
+                )
+        with engine.begin() as connection:
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(sector_regime_snapshots)
+                    .where(
+                        sector_regime_snapshots.c.definition_id == rollback_definition.definition_id
+                    )
+                ).scalar_one()
+                == 0
+            )
+            connection.execute(
+                update(data_source_policy_versions)
+                .where(
+                    data_source_policy_versions.c.source_key == KRX_SOURCE_KEY,
+                    data_source_policy_versions.c.policy_version == policy_version,
+                )
+                .values(license_status="REVOKED")
+            )
+        with pytest.raises(SectorRegimeAuthorityError):
+            build_sector_regime_snapshot(
+                engine=engine,
+                store=store,
+                ranking_snapshot_sha256=ranking.snapshot.ranking_snapshot_sha256,
+                definition=SECTOR_REGIME_DEFINITION_V1,
+            )
     finally:
         engine.dispose()

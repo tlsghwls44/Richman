@@ -64,6 +64,10 @@ EXPECTED_TABLES = {
     "ranking_snapshots",
     "raw_artifacts",
     "research_run_input_pins",
+    "sector_assignments",
+    "sector_breadth_observations",
+    "sector_exposures",
+    "sector_regime_snapshots",
     "universe_membership_decisions",
     "universe_snapshots",
     "validation_findings",
@@ -187,7 +191,7 @@ def test_market_data_schema_constraints_and_lineage(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0008_phase6_backtesting"
+                == "0009_phase7_sector_regime"
             )
 
             expected_primary_keys = {
@@ -222,6 +226,21 @@ def test_market_data_schema_constraints_and_lineage(
                     "short_code",
                     "factor_id",
                     "factor_version",
+                },
+                "sector_regime_snapshots": {"sector_regime_snapshot_sha256"},
+                "sector_assignments": {
+                    "sector_regime_snapshot_sha256",
+                    "market",
+                    "short_code",
+                },
+                "sector_exposures": {
+                    "sector_regime_snapshot_sha256",
+                    "source_sector_label",
+                },
+                "sector_breadth_observations": {
+                    "sector_regime_snapshot_sha256",
+                    "market",
+                    "short_code",
                 },
             }
             for table_name, columns in expected_primary_keys.items():
@@ -535,7 +554,7 @@ def test_market_data_downgrade_preserves_public_and_reupgrades(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0008_phase6_backtesting"
+                == "0009_phase7_sector_regime"
             )
     finally:
         engine.dispose()

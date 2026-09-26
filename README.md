@@ -25,8 +25,8 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 
 ### Current Position
 
-- Current Phase: Phase 6 — Backtesting (accepted bounded synthetic simulator)
-- Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking
+- Current Phase: Phase 7 — Sector / Regime (accepted bounded descriptive research snapshot)
+- Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking; Phase 6 Backtesting; Phase 7 Sector / Regime
 - P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
 - P2-10: `PASS` (bounded exact-pin research fixture acceptance)
 - Phase 2 bounded implementation: `COMPLETE`
@@ -34,7 +34,8 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 - Phase 4 Factors: `PASS` — exact-pinned raw-factor snapshots
 - Phase 5 Ranking: `PASS` — exact-pinned deterministic raw-factor ranking
 - Phase 6 Backtesting: `PASS` — `BOUNDED_SYNTHETIC_BACKTEST` only; backtest-grade readiness remains `NO`
-- Next work: `PHASE_7_SECTOR_REGIME_BOUNDED_IMPLEMENTATION`
+- Phase 7 Sector / Regime: `PASS` — `BOUNDED_SECTOR_REGIME_RESEARCH` only; descriptive evidence, not portfolio exposure or a timing signal
+- Next work: `PHASE_8_PORTFOLIO_BOUNDED_IMPLEMENTATION`
 
 PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
 
@@ -49,7 +50,7 @@ PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned f
 | Phase 4 | Factors | ✅ PASS — BOUNDED RAW FACTOR SNAPSHOTS |
 | Phase 5 | Ranking | ✅ PASS — DETERMINISTIC EXACT-PINNED RANKING |
 | Phase 6 | Backtesting | ✅ PASS — BOUNDED SYNTHETIC SIMULATOR |
-| Phase 7 | Sector / Regime | ⬜ NOT_STARTED |
+| Phase 7 | Sector / Regime | ✅ PASS — BOUNDED DESCRIPTIVE RESEARCH SNAPSHOT |
 | Phase 8 | Portfolio | ⬜ NOT_STARTED |
 | Phase 9 | Trading Core | ⬜ NOT_STARTED |
 | Phase 10 | KIS PAPER | ⬜ NOT_STARTED |
@@ -131,7 +132,26 @@ PHASE_6_IMPLEMENTATION_COMPLETE=YES
 PHASE_6_FOUNDATION_CI=PASS_RUN_123
 BACKTEST_RESULT_GRADE=BOUNDED_SYNTHETIC_BACKTEST
 BACKTEST_GRADE_READY=NO
-NEXT_WORK=PHASE_7_SECTOR_REGIME_BOUNDED_IMPLEMENTATION
+PHASE_7_SECTOR_REGIME_IMPLEMENTATION=PASS
+PHASE_7_SECTOR_REGIME_ACCEPTANCE=PASS
+PHASE_7_SECTOR_REGIME_STATUS=PASS
+PHASE_7_IMPLEMENTATION_COMPLETE=YES
+PHASE_7_PR=44
+PHASE_7_IMPLEMENTATION_HEAD=104637bb05a8c8b9f1433ee1436e98ba9609964d
+PHASE_7_FOUNDATION_CI=PASS_RUN_126
+PHASE_7_PYTEST=PASS_579_TESTS_3_WARNINGS
+PHASE_7_POSTGRES_INTEGRATION=PASS
+PHASE_7_MIGRATION_0009=PASS
+PHASE_7_ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+SECTOR_REGIME_RESULT_GRADE=BOUNDED_SECTOR_REGIME_RESEARCH
+P2_BOUNDED_INGEST_READY=NO
+P2_PIT_DATASET_READY=NO
+P2_RESEARCH_DATASET_READY=YES
+BACKTEST_GRADE_READY=NO
+MARKET_DATA_GATE=NO_GO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=PHASE_8_PORTFOLIO_BOUNDED_IMPLEMENTATION
 NEXT_ENVIRONMENT=WORK
 ```
 
@@ -281,3 +301,9 @@ PR #42 accepts Phase 5 Ranking at CI head `3d741086b000028de8e0d0f916933f1889ba2
 PR #43 accepts Phase 6 bounded backtesting. Foundation CI Run #123 passed on Python 3.12 with 560 tests and 3 warnings, including disposable PostgreSQL Backtest integration, migration 0008, Alembic check, build/wheel smoke, dependency audit, and both Foundation jobs. The prior Run #122 integration/schema assertion failures were fixed; migration 0008 and backtest business semantics are unchanged. The simulator uses persisted Ranking sequences, exact ResearchRun replay, `NEXT_PINNED_DATE_OPEN_CLOSE_V1`, exact rational costs and returns, and an explicit IS/OOS boundary. `BACKTEST_RESULT_GRADE=BOUNDED_SYNTHETIC_BACKTEST`; `BACKTEST_GRADE_READY=NO`. `P2_RESEARCH_DATASET_READY=YES` remains limited to `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`; `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO`. Adjusted-price authority, corporate-action authority, and full session-calendar evidence remain unavailable. Next: `PHASE_7_SECTOR_REGIME_BOUNDED_IMPLEMENTATION`.
 
 [Phase 0 Review](docs/phase0/PHASE_0_REVIEW.md) · [Phase 1 Scope](docs/phase1/FOUNDATION_SCOPE.md) · [ADR Index](docs/decisions/README.md)
+
+## Phase 7 Sector Composition and Breadth Regime
+
+Phase 7 adds exact-Ranking-bound point-in-time source-sector assignments, equal Ranking-member composition shares, a versioned concentration threshold, and a bounded breadth classification derived only from exact-date KRX `previous_day_difference`. Source sector text is preserved as opaque provider evidence. The restricted result grade is `BOUNDED_SECTOR_REGIME_RESEARCH`; it makes no taxonomy, portfolio-exposure, market-timing, return-forecast, or alpha claim. See [Phase 7 Sector Regime](docs/phase7/SECTOR_REGIME.md).
+
+Migration `0009_phase7_sector_regime` persists immutable snapshots and evidence with exact Ranking/RankingEntry foreign keys and atomic publication guards. Foundation CI Run #126 passed on implementation head `104637bb05a8c8b9f1433ee1436e98ba9609964d`: 579 tests passed with 3 warnings and no skips, including disposable PostgreSQL integration, migration 0009, and Alembic check. Backend and Frontend Foundation jobs passed. Exact-date KRX Master source labels and Daily breadth inputs, complete Ranking-member coverage, exact rational arithmetic, deterministic identity, database completeness/immutability guards, retry/conflict handling, rollback, and current-rights recheck passed acceptance. PR #44 accepts Phase 7 as `BOUNDED_SECTOR_REGIME_RESEARCH`; it does not establish a canonical industry taxonomy, portfolio exposure, bull/bear or risk-on/risk-off prediction, market timing, alpha, or performance. `P2_RESEARCH_DATASET_READY=YES` remains limited to `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`; `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `BACKTEST_GRADE_READY=NO`, `PAPER_READY=NO`, and `LIVE_READY=NO` remain unchanged. Next: `PHASE_8_PORTFOLIO_BOUNDED_IMPLEMENTATION`.
