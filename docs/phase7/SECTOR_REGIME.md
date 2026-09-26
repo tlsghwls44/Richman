@@ -1,5 +1,31 @@
 # Phase 7 Sector Composition and Breadth Regime
 
+Status: ACCEPTED — bounded point-in-time descriptive research snapshot.
+
+```text
+PHASE_7_SECTOR_REGIME_IMPLEMENTATION=PASS
+PHASE_7_SECTOR_REGIME_ACCEPTANCE=PASS
+PHASE_7_SECTOR_REGIME_STATUS=PASS
+PHASE_7_STATUS=PASS
+PHASE_7_IMPLEMENTATION_COMPLETE=YES
+PR=44
+IMPLEMENTATION_HEAD=104637bb05a8c8b9f1433ee1436e98ba9609964d
+FOUNDATION_CI=PASS_RUN_126
+PYTEST=PASS_579_TESTS_3_WARNINGS
+POSTGRES_SECTOR_REGIME_INTEGRATION=PASS
+MIGRATION_0009=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+RESULT_GRADE=BOUNDED_SECTOR_REGIME_RESEARCH
+P2_RESEARCH_DATASET_READY=YES
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+BACKTEST_GRADE_READY=NO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=PHASE_8_PORTFOLIO_BOUNDED_IMPLEMENTATION
+```
+
 ## Scope and grade
 
 Phase 7 builds `BOUNDED_SECTOR_REGIME_RESEARCH` from one exact persisted Ranking snapshot. It records point-in-time source-sector composition and a bounded source-breadth classification. It does not create an industry taxonomy, portfolio exposure, market timing model, expected-return estimate, or alpha signal.
@@ -44,10 +70,16 @@ Snapshot identity binds the exact Ranking SHA, ResearchRun/input-pin, dataset/ve
 
 Migration `0009_phase7_sector_regime` adds immutable snapshot, assignment, exposure, and breadth-observation tables. Foreign keys bind the result to the exact Ranking and each child row to its exact RankingEntry. Publication inserts parent and all child evidence in one transaction; database guards reject incomplete publication and any mutation of published rows. A matching Ranking/definition retry reuses the publication; a semantic conflict fails closed. Current rights are checked again before replay/build, including retries.
 
+## Acceptance evidence — 2026-09-26
+
+PR #44 accepted the bounded Phase 7 implementation at `104637bb05a8c8b9f1433ee1436e98ba9609964d`. Foundation CI Run #126 passed on that implementation head: Backend and Frontend jobs passed; Python 3.12 pytest reported 579 passed with 3 warnings and no skips. Disposable PostgreSQL ran migration 0009 and the Sector/Regime publication integration, including exact Ranking authority, current-rights recheck, complete assignment/exposure/breadth persistence, exact retry, conflict rejection, immutability, incomplete-publication rejection, and rollback without partial records. Alembic check found no new upgrade operations.
+
+Acceptance confirms exact-date Ranking/Daily/Master binding, source-sector-only assignment authority, complete member coverage, exact rational exposure and breadth policy, deterministic historical identity, and pre-database definition revalidation. Migration metadata matched the migration schema. The docs closeout changes only README, roadmap, and this Phase 7 document.
+
 ## Phase 8 boundary
 
 Phase 8 may pin a `sector_regime_snapshot_sha256` as research provenance and inspect the preserved source labels, composition shares, thresholds, evidence hashes, and breadth classification. It must continue to treat this result as bounded descriptive evidence. Portfolio weights, rebalancing, market timing, strategy tuning, paper trading, and live trading are outside this contract.
 
 ## Readiness and limitations
 
-The result grade remains `BOUNDED_SECTOR_REGIME_RESEARCH`. Phase 7 does not establish canonical industry taxonomy, complete PIT coverage, bounded ingestion readiness, a performance result, or readiness for paper/live trading. The project gates remain `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `BACKTEST_GRADE_READY=NO`, `PAPER_READY=NO`, and `LIVE_READY=NO`.
+The result grade remains `BOUNDED_SECTOR_REGIME_RESEARCH`. Phase 7 does not establish canonical industry taxonomy, portfolio exposure, bull/bear or risk-on/risk-off prediction, market timing, complete PIT coverage, bounded ingestion readiness, a performance result, or readiness for paper/live trading. The project gates remain `P2_RESEARCH_DATASET_READY=YES` only for `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `BACKTEST_GRADE_READY=NO`, `PAPER_READY=NO`, and `LIVE_READY=NO`. Next work: `PHASE_8_PORTFOLIO_BOUNDED_IMPLEMENTATION`.

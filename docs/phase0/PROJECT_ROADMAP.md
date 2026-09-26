@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-25 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 raw Factors accepted / Phase 5 Ranking accepted / Phase 6 bounded synthetic simulator accepted. Research-fixture readiness remains bounded; PIT/provider/trading gates remain closed
+As of 2026-09-26 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 raw Factors accepted / Phase 5 Ranking accepted / Phase 6 bounded synthetic simulator accepted / Phase 7 Sector-Regime accepted. Research-fixture readiness remains bounded; PIT/provider/trading gates remain closed
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -543,12 +543,58 @@ The versioned fill and cost assumptions use exact rational arithmetic. Definitio
 
 This accepts simulator correctness and bounded PIT mechanics on synthetic/evidence fixtures only. It does not establish a complete PIT dataset, adjusted-price or corporate-action authority, or a full historical session calendar. There is no alpha or performance claim, no actual fee/tax claim, and no `BACKTEST_GRADE`. Sharpe, CAGR, optimizer, realistic order execution, PAPER, and LIVE remain outside this phase. The next bounded work is `PHASE_7_SECTOR_REGIME_BOUNDED_IMPLEMENTATION`.
 
-## Phase 7 Sector Composition and Breadth Regime — local implementation
+## Phase 7 Sector Composition and Breadth Regime acceptance closeout — 2026-09-26
 
-`PHASE_7_SECTOR_REGIME_IMPLEMENTATION=PASS` and `PHASE_7_STATUS=IN_PROGRESS_PENDING_CI` describe the local implementation only. The public builder resolves an exact persisted Ranking SHA through the ResearchRun input pin, exact dataset and Universe/Factor chain, current-rights replay, and exact-date Daily/Master evidence. Source-sector labels remain opaque provider text from `KrxMasterObservation.source_sector_label`; no canonical mapping or historical backfill is introduced.
+```text
+PHASE_7_SECTOR_REGIME_IMPLEMENTATION=PASS
+PHASE_7_SECTOR_REGIME_ACCEPTANCE=PASS
+PHASE_7_SECTOR_REGIME_STATUS=PASS
+PHASE_7_STATUS=PASS
+PHASE_7_IMPLEMENTATION_COMPLETE=YES
+PR_44=ACCEPTED
+IMPLEMENTATION_HEAD=104637bb05a8c8b9f1433ee1436e98ba9609964d
+FOUNDATION_CI=PASS_RUN_126
+BACKEND_FOUNDATION=PASS
+FRONTEND_FOUNDATION=PASS
+PYTEST=PASS_579_TESTS_3_WARNINGS
+POSTGRES_SECTOR_REGIME_INTEGRATION=PASS
+MIGRATION_0009=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+RANKING_AUTHORITY=PASS
+POINT_IN_TIME_AUTHORITY=PASS
+SECTOR_AUTHORITY=PASS
+SECTOR_COVERAGE_EXACT=PASS
+SECTOR_EXPOSURE_POLICY=PASS
+SECTOR_THRESHOLD_POLICY=PASS
+BREADTH_POLICY=PASS
+BREADTH_COVERAGE_EXACT=PASS
+REGIME_CLASSIFICATION=PASS
+EXACT_RATIONAL_ARITHMETIC=PASS
+HISTORICAL_REPRODUCIBILITY=PASS
+ORDER_INVARIANCE=PASS
+SECTOR_REGIME_IDENTITY=PASS
+PUBLIC_BOUNDARY_REVALIDATION=PASS
+IDEMPOTENCY=PASS
+CONFLICT_REJECTION=PASS
+IMMUTABILITY=PASS
+ATOMICITY=PASS
+RIGHTS_RECHECK=PASS
+RESULT_GRADE=BOUNDED_SECTOR_REGIME_RESEARCH
+P2_RESEARCH_DATASET_READY=YES
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+BACKTEST_GRADE_READY=NO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=PHASE_8_PORTFOLIO_BOUNDED_IMPLEMENTATION
+NEXT_ENVIRONMENT=WORK
+```
 
-The v1 composition measure is `RANKING_MEMBER_SHARE_V1`, with equal `1/N` member weights and an exact rational `max_sector_member_share` threshold. Breadth uses only exact-date `previous_day_difference` signs and exact counts. The pinned positive/negative thresholds classify `POSITIVE_BREADTH`, `MIXED_BREADTH`, or `NEGATIVE_BREADTH` with inclusive outer boundaries. Results are restricted to `BOUNDED_SECTOR_REGIME_RESEARCH` and make no market-timing or performance claim.
+Foundation CI Run #126 passed on implementation head `104637bb05a8c8b9f1433ee1436e98ba9609964d`. Backend and Frontend Foundation jobs passed; the Python 3.12 backend suite reported 579 passed and 3 warnings with disposable PostgreSQL enabled. PostgreSQL exercised migration 0009, exact Ranking and RankingEntry binding, complete sector assignment/exposure/breadth publication, exact retry and semantic conflict, published-row immutability, incomplete-publication rejection, rollback without partial rows, and current-rights revocation. Alembic reported no new upgrade operations.
 
-Migration `0009_phase7_sector_regime` adds immutable Ranking-bound snapshots, source-sector assignments, composition exposures, and per-member breadth evidence. The publication transaction and database guards require complete Ranking-member coverage and prevent published-record mutation. Exact retries reuse the same semantic identity; conflicts and current-rights revocation fail closed. See [Phase 7 Sector Regime](../phase7/SECTOR_REGIME.md).
+The accepted snapshot uses only exact-date persisted Ranking, KRX Master source-sector labels, and KRX Daily `previous_day_difference`. Every Ranking member receives one source-label assignment and one breadth observation. Equal `1/N` member composition shares, concentration thresholds, breadth counts, net breadth, and regime classification use exact rational arithmetic. Historical inputs and result identity are date-bound and deterministic under input ordering. Public definitions are reconstructed and validated before database access.
 
-Readiness remains unchanged: `P2_RESEARCH_DATASET_READY=YES`; `P2_PIT_DATASET_READY=NO`; `P2_BOUNDED_INGEST_READY=NO`; `MARKET_DATA_GATE=NO_GO`; `BACKTEST_GRADE_READY=NO`; `PAPER_READY=NO`; `LIVE_READY=NO`. Foundation CI/PostgreSQL acceptance is still required before Phase 7 acceptance. Phase 8 may pin and inspect the exact descriptive snapshot, but portfolio exposure, market timing, strategy tuning, and PAPER/LIVE remain out of scope.
+The result grade is `BOUNDED_SECTOR_REGIME_RESEARCH`. This is bounded descriptive research evidence; it is not canonical industry taxonomy, portfolio exposure, bull/bear or risk-on/risk-off prediction, market timing, alpha, or performance evidence. Phase 8 may consume the exact pinned descriptive snapshot but portfolio construction remains its own bounded implementation.
+
+Readiness remains: `P2_RESEARCH_DATASET_READY=YES` only for `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`; `P2_PIT_DATASET_READY=NO`; `P2_BOUNDED_INGEST_READY=NO`; `MARKET_DATA_GATE=NO_GO`; `BACKTEST_GRADE_READY=NO`; `PAPER_READY=NO`; `LIVE_READY=NO`. Next: `PHASE_8_PORTFOLIO_BOUNDED_IMPLEMENTATION`.
