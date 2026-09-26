@@ -62,6 +62,9 @@ EXPECTED_TABLES = {
     "ranking_entries",
     "ranking_factor_contributions",
     "ranking_snapshots",
+    "portfolio_holdings",
+    "portfolio_rebalance_deltas",
+    "portfolio_snapshots",
     "raw_artifacts",
     "research_run_input_pins",
     "sector_assignments",
@@ -191,7 +194,7 @@ def test_market_data_schema_constraints_and_lineage(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0009_phase7_sector_regime"
+                == "0010_phase8_portfolio"
             )
 
             expected_primary_keys = {
@@ -239,6 +242,17 @@ def test_market_data_schema_constraints_and_lineage(
                 },
                 "sector_breadth_observations": {
                     "sector_regime_snapshot_sha256",
+                    "market",
+                    "short_code",
+                },
+                "portfolio_snapshots": {"portfolio_snapshot_sha256"},
+                "portfolio_holdings": {
+                    "portfolio_snapshot_sha256",
+                    "market",
+                    "short_code",
+                },
+                "portfolio_rebalance_deltas": {
+                    "portfolio_snapshot_sha256",
                     "market",
                     "short_code",
                 },
@@ -554,7 +568,7 @@ def test_market_data_downgrade_preserves_public_and_reupgrades(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0009_phase7_sector_regime"
+                == "0010_phase8_portfolio"
             )
     finally:
         engine.dispose()

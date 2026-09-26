@@ -21,6 +21,7 @@ from sqlalchemy.exc import DBAPIError
 
 from core.config import Settings
 from core.database import create_database_engine
+from core.market_data import portfolio as portfolio_module
 from core.market_data.artifact_store import TemporaryLocalArtifactStore
 from core.market_data.backtesting import (
     BacktestAuthorityError,
@@ -75,6 +76,9 @@ from core.market_data.persistence import (
     factor_observations,
     factor_snapshots,
     ingestion_runs,
+    portfolio_holdings,
+    portfolio_rebalance_deltas,
+    portfolio_snapshots,
     ranking_entries,
     ranking_factor_contributions,
     ranking_snapshots,
@@ -85,6 +89,13 @@ from core.market_data.persistence import (
     sector_regime_snapshots,
     universe_membership_decisions,
     universe_snapshots,
+)
+from core.market_data.portfolio import (
+    ExactPortfolioRational,
+    PortfolioAuthorityError,
+    PortfolioConflictError,
+    PortfolioDefinition,
+    build_portfolio_snapshot,
 )
 from core.market_data.ranking import (
     RANKING_DEFINITION_V1,
@@ -533,6 +544,7 @@ def _persisted_dataset(
     store: TemporaryLocalArtifactStore,
     *,
     business_dates: tuple[date, ...] = (AS_OF,),
+    include_portfolio_rebalance_members: bool = False,
 ) -> tuple[PinnedDatasetRef, str]:
     if not business_dates or len(set(business_dates)) != len(business_dates):
         raise ValueError("fixture dates must be non-empty and unique")
@@ -618,10 +630,55 @@ def _persisted_dataset(
             "PARVAL": "opaque source text",
             "LIST_SHRS": "50000",
         }
+        daily_rows = [daily_row]
+        master_rows = [master_row]
+        if include_portfolio_rebalance_members:
+            if len(business_dates) != 2:
+                raise ValueError("Portfolio rebalance fixture requires exactly two dates")
+            metric_values = (
+                {
+                    "000001": (3_000_000, 300_000, 3_000),
+                    "000002": (2_000_000, 200_000, 2_000),
+                    "000003": (1_000_000, 100_000, 1_000),
+                }
+                if index == 0
+                else {
+                    "000001": (1_000_000, 100_000, 1_000),
+                    "000002": (3_000_000, 300_000, 3_000),
+                    "000003": (2_000_000, 200_000, 2_000),
+                }
+            )
+            closing = 100 if index == 0 else 105
+            daily_rows = [
+                {
+                    **daily_row,
+                    "ISU_CD": code,
+                    "ISU_NM": f"Synthetic {code}",
+                    "TDD_CLSPRC": str(closing),
+                    "TDD_OPNPRC": str(closing - 1),
+                    "TDD_HGPRC": str(closing + 2),
+                    "TDD_LWPRC": str(closing - 2),
+                    "ACC_TRDVOL": str(metrics[2]),
+                    "ACC_TRDVAL": str(metrics[1]),
+                    "MKTCAP": str(metrics[0]),
+                }
+                for code, metrics in metric_values.items()
+            ]
+            master_rows = [
+                {
+                    **master_row,
+                    "ISU_CD": f"STANDARD-{code}",
+                    "ISU_SRT_CD": code,
+                    "ISU_NM": f"Synthetic {code}",
+                    "ISU_ABBRV": f"S{code}",
+                    "ISU_ENG_NM": f"Synthetic {code}",
+                }
+                for code in metric_values
+            ]
         captures.extend(
             (
-                (daily_capture_ids[index], daily_request, [daily_row]),
-                (master_capture_ids[index], master_request, [master_row]),
+                (daily_capture_ids[index], daily_request, daily_rows),
+                (master_capture_ids[index], master_request, master_rows),
             )
         )
     for capture_id, request, rows in captures:
@@ -1104,7 +1161,7 @@ def test_ranking_migration_publish_retry_immutability_binding_and_rollback(
                 connection.execute(
                     text("SELECT version_num FROM public.alembic_version")
                 ).scalar_one()
-                == "0009_phase7_sector_regime"
+                == "0010_phase8_portfolio"
             )
 
         pin, policy_version = _persisted_dataset(engine, store)
@@ -1404,7 +1461,7 @@ def test_backtest_migration_authority_publication_retry_immutability_rollback_an
                 connection.execute(
                     text("SELECT version_num FROM public.alembic_version")
                 ).scalar_one()
-                == "0009_phase7_sector_regime"
+                == "0010_phase8_portfolio"
             )
         pinned_dataset, policy_version = _persisted_dataset(
             engine,
@@ -1825,6 +1882,364 @@ def test_sector_regime_migration_exact_ranking_retry_conflict_immutability_and_r
                 store=store,
                 ranking_snapshot_sha256=ranking.snapshot.ranking_snapshot_sha256,
                 definition=SECTOR_REGIME_DEFINITION_V1,
+            )
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.integration
+def test_portfolio_genesis_successor_authority_and_atomic_publication(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    engine = _disposable_engine(monkeypatch)
+    monkeypatch.setattr("core.market_data.capture._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.validation._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.dataset_publisher._utc_now", lambda: TRUSTED_NOW)
+    store = TemporaryLocalArtifactStore(tmp_path / "portfolio-artifacts")
+    dates = (AS_OF, FUTURE_DATE)
+    try:
+        pin, policy_version = _persisted_dataset(
+            engine,
+            store,
+            business_dates=dates,
+            include_portfolio_rebalance_members=True,
+        )
+        universe_id = f"phase8-universe-{uuid4().hex}"
+        authorities = []
+        for business_date in dates:
+            universe_definition = _definition(
+                pin=pin,
+                universe_id=universe_id,
+                as_of_date=business_date,
+                allowed_security_type_labels=("COMMON",),
+            )
+            universe = build_research_universe(
+                engine=engine,
+                store=store,
+                definition=universe_definition,
+            )
+            assert universe.snapshot.included_count == 3
+            input_pin = ResearchRunInputPin(
+                research_run_id=uuid4(),
+                pinned_dataset=pin,
+                universe=UniverseRef(
+                    universe_id=universe_definition.universe_id,
+                    universe_version=universe_definition.universe_version,
+                    as_of_date=business_date,
+                    universe_sha256=universe.snapshot.universe_sha256,
+                ),
+                code_git_sha="3" * 40,
+                research_config_version="phase8-input-v1",
+                research_config_sha256="4" * 64,
+            )
+            pin_research_run(engine=engine, store=store, input_pin=input_pin)
+            build_factor_snapshot(
+                engine=engine,
+                store=store,
+                research_run_id=input_pin.research_run_id,
+            )
+            ranking = build_ranking_snapshot(
+                engine=engine,
+                store=store,
+                research_run_id=input_pin.research_run_id,
+            )
+            sector = build_sector_regime_snapshot(
+                engine=engine,
+                store=store,
+                ranking_snapshot_sha256=ranking.snapshot.ranking_snapshot_sha256,
+                definition=SECTOR_REGIME_DEFINITION_V1,
+            )
+            authorities.append((ranking.snapshot, sector.snapshot))
+
+        definition = PortfolioDefinition(
+            portfolio_id=f"phase8-{uuid4().hex}",
+            portfolio_version="v1",
+            top_k=2,
+            initial_cash_krw=1_000_000,
+            minimum_cash_reserve_krw=100,
+            max_single_name_weight=ExactPortfolioRational(numerator=1, denominator=1),
+            max_sector_weight=ExactPortfolioRational(numerator=1, denominator=1),
+            max_turnover=ExactPortfolioRational(numerator=1, denominator=1),
+        )
+        first_ranking, first_sector = authorities[0]
+        assert [
+            (entry.rank, entry.short_code)
+            for entry in sorted(first_ranking.entries, key=lambda item: item.rank)
+        ] == [(1, "000001"), (2, "000002"), (3, "000003")]
+        with pytest.raises(PortfolioAuthorityError):
+            build_portfolio_snapshot(
+                engine=engine,
+                store=store,
+                ranking_snapshot_sha256="f" * 64,
+                sector_regime_snapshot_sha256=first_sector.sector_regime_snapshot_sha256,
+                definition=definition,
+            )
+        with pytest.raises(PortfolioAuthorityError):
+            build_portfolio_snapshot(
+                engine=engine,
+                store=store,
+                ranking_snapshot_sha256=first_ranking.ranking_snapshot_sha256,
+                sector_regime_snapshot_sha256="e" * 64,
+                definition=definition,
+            )
+        genesis = build_portfolio_snapshot(
+            engine=engine,
+            store=store,
+            ranking_snapshot_sha256=first_ranking.ranking_snapshot_sha256,
+            sector_regime_snapshot_sha256=first_sector.sector_regime_snapshot_sha256,
+            definition=definition,
+        )
+        assert genesis.reused is False
+        assert genesis.snapshot.pretrade_equity_krw == 1_000_000
+        assert [item.short_code for item in genesis.snapshot.holdings] == ["000001", "000002"]
+        assert all(item.reference_price.close_krw == 100 for item in genesis.snapshot.holdings)
+        assert all(item.target_quantity == 4_999 for item in genesis.snapshot.holdings)
+        assert genesis.snapshot.ending_cash_krw == 200
+        assert genesis.snapshot.result_grade == "BOUNDED_RESEARCH_PORTFOLIO"
+
+        retry = build_portfolio_snapshot(
+            engine=engine,
+            store=store,
+            ranking_snapshot_sha256=first_ranking.ranking_snapshot_sha256,
+            sector_regime_snapshot_sha256=first_sector.sector_regime_snapshot_sha256,
+            definition=definition,
+        )
+        assert retry.reused is True
+        assert (
+            retry.snapshot.portfolio_snapshot_sha256 == genesis.snapshot.portfolio_snapshot_sha256
+        )
+
+        conflicting_definition = definition.model_copy(update={"minimum_cash_reserve_krw": 200})
+        with pytest.raises(PortfolioConflictError):
+            build_portfolio_snapshot(
+                engine=engine,
+                store=store,
+                ranking_snapshot_sha256=first_ranking.ranking_snapshot_sha256,
+                sector_regime_snapshot_sha256=first_sector.sector_regime_snapshot_sha256,
+                definition=conflicting_definition,
+            )
+
+        with pytest.raises(PortfolioAuthorityError):
+            build_portfolio_snapshot(
+                engine=engine,
+                store=store,
+                ranking_snapshot_sha256=first_ranking.ranking_snapshot_sha256,
+                sector_regime_snapshot_sha256=authorities[1][1].sector_regime_snapshot_sha256,
+                definition=definition,
+            )
+
+        second_ranking, second_sector = authorities[1]
+        assert [
+            (entry.rank, entry.short_code)
+            for entry in sorted(second_ranking.entries, key=lambda item: item.rank)
+        ] == [(1, "000002"), (2, "000003"), (3, "000001")]
+        successor = build_portfolio_snapshot(
+            engine=engine,
+            store=store,
+            ranking_snapshot_sha256=second_ranking.ranking_snapshot_sha256,
+            sector_regime_snapshot_sha256=second_sector.sector_regime_snapshot_sha256,
+            definition=definition,
+            previous_portfolio_snapshot_sha256=genesis.snapshot.portfolio_snapshot_sha256,
+        )
+        assert successor.snapshot.pretrade_equity_krw == 1_049_990
+        assert successor.snapshot.previous_cash_krw == genesis.snapshot.ending_cash_krw == 200
+        assert (
+            successor.snapshot.previous_portfolio_snapshot_sha256
+            == genesis.snapshot.portfolio_snapshot_sha256
+        )
+        assert [item.short_code for item in successor.snapshot.holdings] == ["000002", "000003"]
+        assert all(item.reference_price.close_krw == 105 for item in successor.snapshot.holdings)
+        assert all(
+            item.reference_price.requested_date == FUTURE_DATE
+            for item in successor.snapshot.holdings
+        )
+        assert all(
+            item.reference_price.close_krw == 105
+            and item.reference_price.requested_date == FUTURE_DATE
+            for item in successor.snapshot.rebalance_deltas
+        )
+        assert all(item.target_quantity == 4_999 for item in successor.snapshot.holdings)
+        assert [
+            (item.short_code, item.current_quantity, item.target_quantity, item.quantity_delta)
+            for item in successor.snapshot.rebalance_deltas
+        ] == [
+            ("000001", 4_999, 0, -4_999),
+            ("000002", 4_999, 4_999, 0),
+            ("000003", 0, 4_999, 4_999),
+        ]
+        assert successor.snapshot.ending_cash_krw == 200
+        assert successor.snapshot.result_grade == "BOUNDED_RESEARCH_PORTFOLIO"
+
+        with engine.begin() as connection:
+            snapshot_sha = genesis.snapshot.portfolio_snapshot_sha256
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(portfolio_snapshots)
+                    .where(portfolio_snapshots.c.portfolio_snapshot_sha256 == snapshot_sha)
+                ).scalar_one()
+                == 1
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(portfolio_holdings)
+                    .where(portfolio_holdings.c.portfolio_snapshot_sha256 == snapshot_sha)
+                ).scalar_one()
+                == 2
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(portfolio_rebalance_deltas)
+                    .where(portfolio_rebalance_deltas.c.portfolio_snapshot_sha256 == snapshot_sha)
+                ).scalar_one()
+                == 2
+            )
+            successor_sha = successor.snapshot.portfolio_snapshot_sha256
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(portfolio_snapshots)
+                    .where(portfolio_snapshots.c.portfolio_snapshot_sha256 == successor_sha)
+                ).scalar_one()
+                == 1
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(portfolio_holdings)
+                    .where(portfolio_holdings.c.portfolio_snapshot_sha256 == successor_sha)
+                ).scalar_one()
+                == 2
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(portfolio_rebalance_deltas)
+                    .where(portfolio_rebalance_deltas.c.portfolio_snapshot_sha256 == successor_sha)
+                ).scalar_one()
+                == 3
+            )
+            persisted_deltas = (
+                connection.execute(
+                    select(portfolio_rebalance_deltas)
+                    .where(
+                        portfolio_rebalance_deltas.c.portfolio_snapshot_sha256
+                        == successor.snapshot.portfolio_snapshot_sha256
+                    )
+                    .order_by(
+                        portfolio_rebalance_deltas.c.market,
+                        portfolio_rebalance_deltas.c.short_code,
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            assert len(persisted_deltas) == 3
+            delta_rows = {row["short_code"]: row for row in persisted_deltas}
+            removed = delta_rows["000001"]
+            assert str(removed["current_quantity"]) == "4999"
+            assert str(removed["target_quantity"]) == "0"
+            assert str(removed["quantity_delta"]) == "-4999"
+            assert (
+                removed["previous_portfolio_snapshot_sha256"]
+                == genesis.snapshot.portfolio_snapshot_sha256
+            )
+
+            added = delta_rows["000003"]
+            assert str(added["current_quantity"]) == "0"
+            assert str(added["target_quantity"]) == "4999"
+            assert str(added["quantity_delta"]) == "4999"
+            assert added["previous_portfolio_snapshot_sha256"] is None
+
+            unchanged = delta_rows["000002"]
+            assert str(unchanged["current_quantity"]) == "4999"
+            assert str(unchanged["target_quantity"]) == "4999"
+            assert str(unchanged["quantity_delta"]) == "0"
+            assert (
+                unchanged["previous_portfolio_snapshot_sha256"]
+                == genesis.snapshot.portfolio_snapshot_sha256
+            )
+            for table, values in (
+                (portfolio_snapshots, {"portfolio_version": "mutated"}),
+                (portfolio_holdings, {"source_sector_label": "mutated"}),
+                (portfolio_rebalance_deltas, {"quantity_delta": "1"}),
+            ):
+                with pytest.raises(DBAPIError):
+                    with connection.begin_nested():
+                        connection.execute(
+                            update(table)
+                            .where(table.c.portfolio_snapshot_sha256 == snapshot_sha)
+                            .values(**values)
+                        )
+
+            partial_sha = canonical_sha256(("phase8-incomplete", uuid4()))
+            partial_values = portfolio_module._snapshot_values(genesis.snapshot)
+            partial_values.update(
+                {
+                    "portfolio_snapshot_sha256": partial_sha,
+                    "portfolio_id": f"incomplete-{uuid4().hex}",
+                }
+            )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        insert(portfolio_snapshots).values(
+                            **partial_values,
+                            publication_state="DRAFT",
+                            created_at=TRUSTED_NOW,
+                            published_at=None,
+                        )
+                    )
+                    connection.execute(
+                        update(portfolio_snapshots)
+                        .where(portfolio_snapshots.c.portfolio_snapshot_sha256 == partial_sha)
+                        .values(publication_state="PUBLISHED", published_at=TRUSTED_NOW)
+                    )
+
+        rollback_definition = definition.model_copy(
+            update={"portfolio_id": f"phase8-rollback-{uuid4().hex}"}
+        )
+
+        def fail_holding_persistence(*_args: object, **_kwargs: object) -> dict[str, object]:
+            raise RuntimeError("synthetic Portfolio holding persistence failure")
+
+        with monkeypatch.context() as patch_context:
+            patch_context.setattr(portfolio_module, "_holding_values", fail_holding_persistence)
+            with pytest.raises(RuntimeError, match="holding persistence"):
+                build_portfolio_snapshot(
+                    engine=engine,
+                    store=store,
+                    ranking_snapshot_sha256=first_ranking.ranking_snapshot_sha256,
+                    sector_regime_snapshot_sha256=first_sector.sector_regime_snapshot_sha256,
+                    definition=rollback_definition,
+                )
+        with engine.begin() as connection:
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(portfolio_snapshots)
+                    .where(portfolio_snapshots.c.portfolio_id == rollback_definition.portfolio_id)
+                ).scalar_one()
+                == 0
+            )
+            connection.execute(
+                update(data_source_policy_versions)
+                .where(
+                    data_source_policy_versions.c.source_key == KRX_SOURCE_KEY,
+                    data_source_policy_versions.c.policy_version == policy_version,
+                )
+                .values(license_status="REVOKED")
+            )
+        with pytest.raises(PortfolioAuthorityError):
+            build_portfolio_snapshot(
+                engine=engine,
+                store=store,
+                ranking_snapshot_sha256=first_ranking.ranking_snapshot_sha256,
+                sector_regime_snapshot_sha256=first_sector.sector_regime_snapshot_sha256,
+                definition=definition,
             )
     finally:
         engine.dispose()
