@@ -12,7 +12,14 @@ from math import gcd
 from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from sqlalchemy import func, insert, select, text, update
 from sqlalchemy.engine import Connection, Engine
 
@@ -22,7 +29,12 @@ from core.market_data.backtesting import (
     RankingSnapshotRef,
     _load_ranking,
 )
-from core.market_data.canonical import canonical_json_bytes, canonical_sha256, manifest_sha256
+from core.market_data.canonical import (
+    canonical_json_bytes,
+    canonical_sha256,
+    decode_canonical_json_bytes,
+    manifest_sha256,
+)
 from core.market_data.contracts import ContractModel
 from core.market_data.dataset_publication import DatasetMaterialization, DatasetPublicationManifest
 from core.market_data.dataset_publisher import replay_published_dataset
@@ -60,6 +72,20 @@ PORTFOLIO_RESULT_GRADE = "BOUNDED_RESEARCH_PORTFOLIO"
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _SYMBOL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/+-]*$")
+
+
+def _decode_persisted_canonical_model[PersistedModelT: BaseModel](
+    payload: bytes, model_type: type[PersistedModelT]
+) -> PersistedModelT:
+    """Reconstruct a typed model only from exact, bounded canonical snapshot bytes."""
+
+    decoded = decode_canonical_json_bytes(payload)
+    if not isinstance(decoded, Mapping):
+        raise ValueError("persisted canonical snapshot must be a JSON object")
+    model = model_type.model_validate(decoded, strict=False)
+    if canonical_json_bytes(model) != payload:
+        raise ValueError("persisted snapshot canonical bytes are not stable")
+    return model
 
 
 def _sha256(value: str, *, field_name: str) -> str:
@@ -1151,11 +1177,10 @@ def _load_previous_snapshot(connection: Connection, snapshot_sha256: str) -> Por
     if row is None or row["publication_state"] != "PUBLISHED" or row["published_at"] is None:
         raise PortfolioAuthorityError("previous Portfolio snapshot is not persisted and published")
     try:
-        snapshot = PortfolioSnapshot.model_validate_json(bytes(row["canonical_snapshot"]))
+        payload = bytes(row["canonical_snapshot"])
+        snapshot = _decode_persisted_canonical_model(payload, PortfolioSnapshot)
     except (TypeError, ValueError, ValidationError) as exc:
         raise PortfolioIntegrityError("persisted previous Portfolio contract is malformed") from exc
-    if canonical_json_bytes(snapshot) != bytes(row["canonical_snapshot"]):
-        raise PortfolioIntegrityError("previous Portfolio canonical bytes are not stable")
     if snapshot.portfolio_snapshot_sha256 != snapshot_sha256:
         raise PortfolioIntegrityError("previous Portfolio SHA does not match its primary key")
     _verify_persisted_snapshot(connection, snapshot)
@@ -1190,14 +1215,25 @@ def _load_sector_authority(
             "Sector/Regime authority must bind exact Ranking SHA and date"
         )
     try:
-        sector_definition = SectorRegimeSnapshot.model_validate_json(
-            bytes(row["canonical_snapshot"])
-        ).definition
+        payload = bytes(row["canonical_snapshot"])
+        persisted = _decode_persisted_canonical_model(payload, SectorRegimeSnapshot)
+        if persisted.sector_regime_snapshot_sha256 != row["sector_regime_snapshot_sha256"]:
+            raise PortfolioIntegrityError(
+                "persisted Sector/Regime SHA does not match its primary key"
+            )
+        if persisted.ranking_snapshot_sha256 != ranking.ranking_snapshot_sha256:
+            raise PortfolioIntegrityError(
+                "persisted Sector/Regime snapshot does not bind the exact Ranking SHA"
+            )
+        if persisted.as_of_date != ranking.as_of_date:
+            raise PortfolioIntegrityError(
+                "persisted Sector/Regime snapshot does not bind the exact Ranking date"
+            )
         rebuilt = _derive_sector_regime_snapshot(
             ranking=ranking,
             manifest=manifest,
             materialization=materialization,
-            definition=sector_definition,
+            definition=persisted.definition,
         )
         _verify_persisted_sector_snapshot(connection, rebuilt)
     except (
@@ -1212,6 +1248,10 @@ def _load_sector_authority(
         ) from exc
     if rebuilt.sector_regime_snapshot_sha256 != sector_regime_snapshot_sha256:
         raise PortfolioAuthorityError("Sector/Regime source replay changed the exact persisted SHA")
+    if rebuilt.sector_regime_snapshot_sha256 != persisted.sector_regime_snapshot_sha256:
+        raise PortfolioAuthorityError(
+            "Sector/Regime source replay changed the persisted snapshot SHA"
+        )
     return rebuilt
 
 

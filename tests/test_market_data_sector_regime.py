@@ -6,7 +6,7 @@ from fractions import Fraction
 from inspect import signature
 from pathlib import Path
 from types import SimpleNamespace
-from uuid import NAMESPACE_URL, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 import pytest
 from pydantic import ValidationError
@@ -14,7 +14,7 @@ from sqlalchemy import create_engine, event
 
 from core.market_data import sector_regime
 from core.market_data.artifact_store import TemporaryLocalArtifactStore
-from core.market_data.canonical import canonical_sha256, manifest_sha256
+from core.market_data.canonical import canonical_json_bytes, canonical_sha256, manifest_sha256
 from core.market_data.contracts import DatasetVersionRef, PinnedDatasetRef
 from core.market_data.dataset_publication import (
     DatasetKnownGapCode,
@@ -34,6 +34,7 @@ from core.market_data.krx_normalization import (
     KrxTradability,
     KrxTradeActivity,
 )
+from core.market_data.portfolio import _decode_persisted_canonical_model
 from core.market_data.ranking import (
     RANKING_DEFINITION_V1,
     RankingSnapshot,
@@ -355,6 +356,32 @@ def test_mixed_breadth_and_sector_concentration_threshold() -> None:
         numerator=2, denominator=3
     )
     assert largest.threshold_status is sector_regime.SectorThresholdStatus.ABOVE_THRESHOLD
+
+
+def test_persisted_sector_snapshot_decodes_canonical_tags_and_round_trips() -> None:
+    ranking, manifest, materialization = _fixture()
+    snapshot = _derive(ranking, manifest, materialization)
+    payload = canonical_json_bytes(snapshot)
+
+    assert b'"$uuid":' in payload
+    assert b'"$date":' in payload
+    with pytest.raises(ValidationError):
+        sector_regime.SectorRegimeSnapshot.model_validate_json(payload)
+
+    decoded = _decode_persisted_canonical_model(payload, sector_regime.SectorRegimeSnapshot)
+    assert isinstance(decoded.research_run_id, UUID)
+    assert isinstance(decoded.as_of_date, date)
+    assert decoded.research_run_id == snapshot.research_run_id
+    assert decoded.as_of_date == snapshot.as_of_date == AS_OF
+    assert isinstance(decoded.assignments[0].master_capture_id, UUID)
+    assert isinstance(decoded.breadth_observations[0].daily_capture_id, UUID)
+    assert decoded.assignments[0].master_capture_id == snapshot.assignments[0].master_capture_id
+    assert (
+        decoded.breadth_observations[0].daily_capture_id
+        == snapshot.breadth_observations[0].daily_capture_id
+    )
+    assert decoded.sector_regime_snapshot_sha256 == snapshot.sector_regime_snapshot_sha256
+    assert canonical_json_bytes(decoded) == payload
 
 
 def test_missing_daily_or_master_coverage_and_no_trade_fail_closed() -> None:

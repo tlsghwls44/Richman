@@ -544,6 +544,7 @@ def _persisted_dataset(
     store: TemporaryLocalArtifactStore,
     *,
     business_dates: tuple[date, ...] = (AS_OF,),
+    include_portfolio_rebalance_members: bool = False,
 ) -> tuple[PinnedDatasetRef, str]:
     if not business_dates or len(set(business_dates)) != len(business_dates):
         raise ValueError("fixture dates must be non-empty and unique")
@@ -629,10 +630,55 @@ def _persisted_dataset(
             "PARVAL": "opaque source text",
             "LIST_SHRS": "50000",
         }
+        daily_rows = [daily_row]
+        master_rows = [master_row]
+        if include_portfolio_rebalance_members:
+            if len(business_dates) != 2:
+                raise ValueError("Portfolio rebalance fixture requires exactly two dates")
+            metric_values = (
+                {
+                    "000001": (3_000_000, 300_000, 3_000),
+                    "000002": (2_000_000, 200_000, 2_000),
+                    "000003": (1_000_000, 100_000, 1_000),
+                }
+                if index == 0
+                else {
+                    "000001": (1_000_000, 100_000, 1_000),
+                    "000002": (3_000_000, 300_000, 3_000),
+                    "000003": (2_000_000, 200_000, 2_000),
+                }
+            )
+            closing = 100 if index == 0 else 105
+            daily_rows = [
+                {
+                    **daily_row,
+                    "ISU_CD": code,
+                    "ISU_NM": f"Synthetic {code}",
+                    "TDD_CLSPRC": str(closing),
+                    "TDD_OPNPRC": str(closing - 1),
+                    "TDD_HGPRC": str(closing + 2),
+                    "TDD_LWPRC": str(closing - 2),
+                    "ACC_TRDVOL": str(metrics[2]),
+                    "ACC_TRDVAL": str(metrics[1]),
+                    "MKTCAP": str(metrics[0]),
+                }
+                for code, metrics in metric_values.items()
+            ]
+            master_rows = [
+                {
+                    **master_row,
+                    "ISU_CD": f"STANDARD-{code}",
+                    "ISU_SRT_CD": code,
+                    "ISU_NM": f"Synthetic {code}",
+                    "ISU_ABBRV": f"S{code}",
+                    "ISU_ENG_NM": f"Synthetic {code}",
+                }
+                for code in metric_values
+            ]
         captures.extend(
             (
-                (daily_capture_ids[index], daily_request, [daily_row]),
-                (master_capture_ids[index], master_request, [master_row]),
+                (daily_capture_ids[index], daily_request, daily_rows),
+                (master_capture_ids[index], master_request, master_rows),
             )
         )
     for capture_id, request, rows in captures:
@@ -1853,7 +1899,12 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
     store = TemporaryLocalArtifactStore(tmp_path / "portfolio-artifacts")
     dates = (AS_OF, FUTURE_DATE)
     try:
-        pin, policy_version = _persisted_dataset(engine, store, business_dates=dates)
+        pin, policy_version = _persisted_dataset(
+            engine,
+            store,
+            business_dates=dates,
+            include_portfolio_rebalance_members=True,
+        )
         universe_id = f"phase8-universe-{uuid4().hex}"
         authorities = []
         for business_date in dates:
@@ -1868,6 +1919,7 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
                 store=store,
                 definition=universe_definition,
             )
+            assert universe.snapshot.included_count == 3
             input_pin = ResearchRunInputPin(
                 research_run_id=uuid4(),
                 pinned_dataset=pin,
@@ -1903,7 +1955,7 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
         definition = PortfolioDefinition(
             portfolio_id=f"phase8-{uuid4().hex}",
             portfolio_version="v1",
-            top_k=1,
+            top_k=2,
             initial_cash_krw=1_000_000,
             minimum_cash_reserve_krw=100,
             max_single_name_weight=ExactPortfolioRational(numerator=1, denominator=1),
@@ -1911,6 +1963,10 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
             max_turnover=ExactPortfolioRational(numerator=1, denominator=1),
         )
         first_ranking, first_sector = authorities[0]
+        assert [
+            (entry.rank, entry.short_code)
+            for entry in sorted(first_ranking.entries, key=lambda item: item.rank)
+        ] == [(1, "000001"), (2, "000002"), (3, "000003")]
         with pytest.raises(PortfolioAuthorityError):
             build_portfolio_snapshot(
                 engine=engine,
@@ -1936,9 +1992,11 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
         )
         assert genesis.reused is False
         assert genesis.snapshot.pretrade_equity_krw == 1_000_000
-        assert genesis.snapshot.holdings[0].reference_price.close_krw == 110
-        assert genesis.snapshot.holdings[0].target_quantity == 9_090
-        assert genesis.snapshot.ending_cash_krw == 100
+        assert [item.short_code for item in genesis.snapshot.holdings] == ["000001", "000002"]
+        assert all(item.reference_price.close_krw == 100 for item in genesis.snapshot.holdings)
+        assert all(item.target_quantity == 4_999 for item in genesis.snapshot.holdings)
+        assert genesis.snapshot.ending_cash_krw == 200
+        assert genesis.snapshot.result_grade == "BOUNDED_RESEARCH_PORTFOLIO"
 
         retry = build_portfolio_snapshot(
             engine=engine,
@@ -1972,6 +2030,10 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
             )
 
         second_ranking, second_sector = authorities[1]
+        assert [
+            (entry.rank, entry.short_code)
+            for entry in sorted(second_ranking.entries, key=lambda item: item.rank)
+        ] == [(1, "000002"), (2, "000003"), (3, "000001")]
         successor = build_portfolio_snapshot(
             engine=engine,
             store=store,
@@ -1980,12 +2042,34 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
             definition=definition,
             previous_portfolio_snapshot_sha256=genesis.snapshot.portfolio_snapshot_sha256,
         )
-        assert successor.snapshot.pretrade_equity_krw == 1_090_900
-        assert successor.snapshot.holdings[0].reference_price.close_krw == 120
-        assert successor.snapshot.holdings[0].target_quantity == 9_090
-        assert successor.snapshot.rebalance_deltas[0].quantity_delta == 0
-        assert successor.snapshot.turnover == ExactPortfolioRational(numerator=0, denominator=1)
-        assert successor.snapshot.ending_cash_krw == 100
+        assert successor.snapshot.pretrade_equity_krw == 1_049_990
+        assert successor.snapshot.previous_cash_krw == genesis.snapshot.ending_cash_krw == 200
+        assert (
+            successor.snapshot.previous_portfolio_snapshot_sha256
+            == genesis.snapshot.portfolio_snapshot_sha256
+        )
+        assert [item.short_code for item in successor.snapshot.holdings] == ["000002", "000003"]
+        assert all(item.reference_price.close_krw == 105 for item in successor.snapshot.holdings)
+        assert all(
+            item.reference_price.requested_date == FUTURE_DATE
+            for item in successor.snapshot.holdings
+        )
+        assert all(
+            item.reference_price.close_krw == 105
+            and item.reference_price.requested_date == FUTURE_DATE
+            for item in successor.snapshot.rebalance_deltas
+        )
+        assert all(item.target_quantity == 4_999 for item in successor.snapshot.holdings)
+        assert [
+            (item.short_code, item.current_quantity, item.target_quantity, item.quantity_delta)
+            for item in successor.snapshot.rebalance_deltas
+        ] == [
+            ("000001", 4_999, 0, -4_999),
+            ("000002", 4_999, 4_999, 0),
+            ("000003", 0, 4_999, 4_999),
+        ]
+        assert successor.snapshot.ending_cash_krw == 200
+        assert successor.snapshot.result_grade == "BOUNDED_RESEARCH_PORTFOLIO"
 
         with engine.begin() as connection:
             snapshot_sha = genesis.snapshot.portfolio_snapshot_sha256
@@ -2003,7 +2087,7 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
                     .select_from(portfolio_holdings)
                     .where(portfolio_holdings.c.portfolio_snapshot_sha256 == snapshot_sha)
                 ).scalar_one()
-                == 1
+                == 2
             )
             assert (
                 connection.execute(
@@ -2011,7 +2095,72 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
                     .select_from(portfolio_rebalance_deltas)
                     .where(portfolio_rebalance_deltas.c.portfolio_snapshot_sha256 == snapshot_sha)
                 ).scalar_one()
+                == 2
+            )
+            successor_sha = successor.snapshot.portfolio_snapshot_sha256
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(portfolio_snapshots)
+                    .where(portfolio_snapshots.c.portfolio_snapshot_sha256 == successor_sha)
+                ).scalar_one()
                 == 1
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(portfolio_holdings)
+                    .where(portfolio_holdings.c.portfolio_snapshot_sha256 == successor_sha)
+                ).scalar_one()
+                == 2
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(portfolio_rebalance_deltas)
+                    .where(portfolio_rebalance_deltas.c.portfolio_snapshot_sha256 == successor_sha)
+                ).scalar_one()
+                == 3
+            )
+            persisted_deltas = (
+                connection.execute(
+                    select(portfolio_rebalance_deltas)
+                    .where(
+                        portfolio_rebalance_deltas.c.portfolio_snapshot_sha256
+                        == successor.snapshot.portfolio_snapshot_sha256
+                    )
+                    .order_by(
+                        portfolio_rebalance_deltas.c.market,
+                        portfolio_rebalance_deltas.c.short_code,
+                    )
+                )
+                .mappings()
+                .all()
+            )
+            assert len(persisted_deltas) == 3
+            delta_rows = {row["short_code"]: row for row in persisted_deltas}
+            removed = delta_rows["000001"]
+            assert str(removed["current_quantity"]) == "4999"
+            assert str(removed["target_quantity"]) == "0"
+            assert str(removed["quantity_delta"]) == "-4999"
+            assert (
+                removed["previous_portfolio_snapshot_sha256"]
+                == genesis.snapshot.portfolio_snapshot_sha256
+            )
+
+            added = delta_rows["000003"]
+            assert str(added["current_quantity"]) == "0"
+            assert str(added["target_quantity"]) == "4999"
+            assert str(added["quantity_delta"]) == "4999"
+            assert added["previous_portfolio_snapshot_sha256"] is None
+
+            unchanged = delta_rows["000002"]
+            assert str(unchanged["current_quantity"]) == "4999"
+            assert str(unchanged["target_quantity"]) == "4999"
+            assert str(unchanged["quantity_delta"]) == "0"
+            assert (
+                unchanged["previous_portfolio_snapshot_sha256"]
+                == genesis.snapshot.portfolio_snapshot_sha256
             )
             for table, values in (
                 (portfolio_snapshots, {"portfolio_version": "mutated"}),

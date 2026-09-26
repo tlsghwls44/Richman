@@ -5,12 +5,12 @@ from decimal import Decimal
 from fractions import Fraction
 from inspect import signature
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from pydantic import ValidationError
 
-from core.market_data.canonical import canonical_sha256
+from core.market_data.canonical import canonical_json_bytes, canonical_sha256
 from core.market_data.contracts import DatasetVersionRef, PinnedDatasetRef
 from core.market_data.dataset_publication import DatasetMaterialization
 from core.market_data.krx_normalization import (
@@ -27,6 +27,8 @@ from core.market_data.portfolio import (
     PortfolioConstraintError,
     PortfolioDefinition,
     PortfolioReferencePrice,
+    PortfolioSnapshot,
+    _decode_persisted_canonical_model,
     _derive_portfolio_snapshot,
     _reference_prices,
     build_portfolio_snapshot,
@@ -368,6 +370,40 @@ def test_successor_reprices_previous_holdings_and_emits_union_deltas() -> None:
     assert current.gross_trade_notional_krw == 800
     assert current.turnover == ExactPortfolioRational(numerator=4, denominator=5)
     assert current.ending_cash_krw == 200
+
+
+def test_previous_portfolio_snapshot_decodes_canonical_tags_and_round_trips() -> None:
+    snapshot = _derive((("000001", 1, "sector A"), ("000002", 2, "sector B")))
+    payload = canonical_json_bytes(snapshot)
+
+    assert b'"$uuid":' in payload
+    assert b'"$date":' in payload
+    with pytest.raises(ValidationError):
+        PortfolioSnapshot.model_validate_json(payload)
+
+    decoded = _decode_persisted_canonical_model(payload, PortfolioSnapshot)
+    assert isinstance(decoded.as_of_date, date)
+    assert decoded.as_of_date == snapshot.as_of_date == T1
+    assert decoded.holdings == snapshot.holdings
+    assert decoded.rebalance_deltas == snapshot.rebalance_deltas
+    assert decoded.holdings[0].reference_price.requested_date == T1
+    assert decoded.holdings[0].reference_price.session_date == T1
+    assert (
+        decoded.holdings[0].reference_price.daily_capture_id
+        == snapshot.holdings[0].reference_price.daily_capture_id
+    )
+    assert isinstance(decoded.holdings[0].reference_price.daily_capture_id, UUID)
+    assert decoded.portfolio_snapshot_sha256 == snapshot.portfolio_snapshot_sha256
+    assert canonical_json_bytes(decoded) == payload
+
+
+def test_persisted_canonical_model_rejects_malformed_or_noncanonical_payloads() -> None:
+    with pytest.raises(ValueError, match="malformed canonical UUID tag"):
+        _decode_persisted_canonical_model(b'{"$uuid":"NOT-A-UUID"}', PortfolioSnapshot)
+
+    payload = canonical_json_bytes(_derive((("000001", 1, "sector A"), ("000002", 2, "sector B"))))
+    with pytest.raises(ValueError, match="canonical bytes are not stable"):
+        _decode_persisted_canonical_model(b" " + payload, PortfolioSnapshot)
 
 
 def test_identity_changes_with_definition_price_evidence_and_previous_snapshot() -> None:
