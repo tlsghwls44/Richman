@@ -4,10 +4,19 @@
 
 ```text
 PHASE_8_PORTFOLIO_IMPLEMENTATION=PASS
-PHASE_8_STATUS=IN_PROGRESS_PENDING_CI
-RESULT_GRADE=BOUNDED_RESEARCH_PORTFOLIO
-MIGRATION=0010_phase8_portfolio
-POSTGRES_INTEGRATION=SKIPPED_LOCAL_NO_TEST_DATABASE_URL
+PHASE_8_PORTFOLIO_ACCEPTANCE=PASS
+PHASE_8_PORTFOLIO_STATUS=PASS
+PHASE_8_STATUS=PASS
+PHASE_8_IMPLEMENTATION_COMPLETE=YES
+PHASE_8_CANONICAL_DECODE_BLOCKER=RESOLVED
+PR=45
+IMPLEMENTATION_HEAD=55f09978dcbba176fc5a3a1e8ef824b5fb1a9400
+INITIAL_FOUNDATION_CI=RUN_130_FAIL_RESOLVED
+FOUNDATION_CI=PASS_RUN_131
+PYTEST=598_PASSED_0_SKIPPED_3_WARNINGS
+POSTGRES_INTEGRATION=PASS
+MIGRATION=0010_phase8_portfolio_UNCHANGED
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
 P2_RESEARCH_DATASET_READY=YES
 P2_PIT_DATASET_READY=NO
 P2_BOUNDED_INGEST_READY=NO
@@ -17,7 +26,7 @@ PAPER_READY=NO
 LIVE_READY=NO
 ```
 
-The implementation candidate builds an immutable, exact integer target portfolio from a persisted Phase 5 Ranking and its exact Phase 7 Sector/Regime snapshot. Final Phase 8 acceptance is pending Foundation CI with disposable PostgreSQL.
+The accepted implementation builds an immutable, exact integer target portfolio from a persisted Phase 5 Ranking and its exact Phase 7 Sector/Regime snapshot. Foundation CI Run #131 accepted the implementation with disposable PostgreSQL; Phase 8 remains a bounded research Portfolio package.
 
 ## Authority and price reference
 
@@ -53,10 +62,34 @@ Snapshot identity binds the exact Ranking and Sector/Regime SHAs, prior Portfoli
 
 Migration `0010_phase8_portfolio` adds `portfolio_snapshots`, `portfolio_holdings`, and `portfolio_rebalance_deltas`. Foreign keys bind the snapshot to exact Ranking/Sector/date authority, successors to their prior snapshot, holdings to exact Ranking entries and Sector assignments, and prior delta quantities to prior persisted holdings when present. Parent and children publish in one transaction. A database trigger rejects incomplete publication and protects all published rows from mutation. Exact retry reuses a verified publication; a different semantic result at the same portfolio ID/version/date conflicts. Any failed child insert rolls back the parent and all children.
 
-## Phase boundary and remaining acceptance
+## Phase boundary and remaining limitations
 
 This result is bounded research portfolio construction over the accepted synthetic/evidence fixture. It does not establish PIT readiness, backtest-grade data, alpha or performance, actual fees/taxes, slippage, executable quantity at a broker, paper/live readiness, or operational risk controls.
 
 Phase 9 owns conversion of these target transitions into Trading Intent and all broker/order concepts. This phase adds no BUY/SELL execution command, order identifier, side/order type/TIF, fills, OMS, reconciliation, broker position sync, kill switch, max-loss runtime control, PAPER API, or KIS API. Shorting, leverage, margin, derivatives, fractional shares, optimization, tax/commission/slippage models, and alpha claims are deferred.
 
-Local tests cover definition boundary revalidation, exact rationals, tied selection, equal notional/floor quantities, zero-share rejection, cash/equity conservation, name/sector/turnover limits, provenance identity, stale/future/NO_TRADE prices, and genesis/successor delta arithmetic. The PostgreSQL integration test covers migration 0010, genesis and successor publication, current T repricing, binding/conflict/retry, rights revocation, FK-backed persistence, immutability, incomplete-publication rejection, and rollback. It is skipped locally without `TEST_DATABASE_URL`; Foundation CI is the required database acceptance.
+Local tests cover definition boundary revalidation, exact rationals, tied selection, equal notional/floor quantities, zero-share rejection, cash/equity conservation, name/sector/turnover limits, provenance identity, stale/future/NO_TRADE prices, and genesis/successor delta arithmetic.
+
+## Acceptance evidence — 2026-09-26
+
+PR #45 was accepted after the Run #130 PostgreSQL failure was traced to direct Pydantic JSON parsing of canonical artifact bytes containing `$uuid` and `$date` tags. Rework commit `55f09978dcbba176fc5a3a1e8ef824b5fb1a9400` decodes with the canonical codec, validates the resulting typed model, and requires an exact canonical byte round-trip before a persisted Portfolio or Sector/Regime snapshot is accepted as authority. Regression tests verify tagged UUID/date restoration, byte-for-byte round-trip, malformed UUID rejection, and rejection of noncanonical whitespace.
+
+Foundation CI Run #131 passed on the exact rework head. Backend and Frontend Foundation jobs passed. The disposable PostgreSQL suite reported 598 passed, 0 skipped, and 3 warnings; migration 0010 upgraded and Alembic reported no new upgrade operations. The Portfolio genesis/successor integration completed all checks: exact prior snapshot lineage for removed and unchanged holdings, no prior-holding FK for a new holding, retry and conflict behavior, published-row immutability, incomplete-publication rejection, rollback without partial parent state, and denial after current source rights were revoked. Migration 0010 and Portfolio business semantics were unchanged by the canonical decoding rework.
+
+```text
+PHASE_8_PORTFOLIO_ACCEPTANCE=PASS
+PHASE_8_PORTFOLIO_STATUS=PASS
+PHASE_8_IMPLEMENTATION_COMPLETE=YES
+RESULT_GRADE=BOUNDED_RESEARCH_PORTFOLIO
+P2_RESEARCH_DATASET_READY=YES
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+BACKTEST_GRADE_READY=NO
+TRADING_CORE_READY=NO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=PHASE_9_TRADING_CORE_BOUNDED_IMPLEMENTATION
+```
+
+P2 Research readiness is limited to the exact-pinned synthetic/evidence-backed research fixture. Phase 8 does not establish adjusted-price or corporate-action authority, a full verified session calendar, PIT data readiness, backtest-grade readiness, trading readiness, broker execution, PAPER or LIVE readiness. See the Roadmap for current project state.

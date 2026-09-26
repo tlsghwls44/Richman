@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-26 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 raw Factors accepted / Phase 5 Ranking accepted / Phase 6 bounded synthetic simulator accepted / Phase 7 Sector-Regime accepted / Phase 8 Portfolio implementation candidate pending Foundation CI. Research-fixture readiness remains bounded; PIT/provider/trading gates remain closed
+As of 2026-09-26 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–7 accepted / Phase 8 bounded research Portfolio accepted. Research-fixture readiness remains bounded; PIT/provider/trading gates remain closed
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -595,29 +595,44 @@ Foundation CI Run #126 passed on implementation head `104637bb05a8c8b9f1433ee143
 
 The accepted snapshot uses only exact-date persisted Ranking, KRX Master source-sector labels, and KRX Daily `previous_day_difference`. Every Ranking member receives one source-label assignment and one breadth observation. Equal `1/N` member composition shares, concentration thresholds, breadth counts, net breadth, and regime classification use exact rational arithmetic. Historical inputs and result identity are date-bound and deterministic under input ordering. Public definitions are reconstructed and validated before database access.
 
-The result grade is `BOUNDED_SECTOR_REGIME_RESEARCH`. This is bounded descriptive research evidence; it is not canonical industry taxonomy, portfolio exposure, bull/bear or risk-on/risk-off prediction, market timing, alpha, or performance evidence. Phase 8 may consume the exact pinned descriptive snapshot but portfolio construction remains its own bounded implementation.
+The result grade is `BOUNDED_SECTOR_REGIME_RESEARCH`. This is bounded descriptive research evidence; it is not canonical industry taxonomy, portfolio exposure, bull/bear or risk-on/risk-off prediction, market timing, alpha, or performance evidence. Phase 8 consumed the exact pinned descriptive snapshot in its separate bounded Portfolio implementation.
 
 Readiness remains: `P2_RESEARCH_DATASET_READY=YES` only for `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`; `P2_PIT_DATASET_READY=NO`; `P2_BOUNDED_INGEST_READY=NO`; `MARKET_DATA_GATE=NO_GO`; `BACKTEST_GRADE_READY=NO`; `PAPER_READY=NO`; `LIVE_READY=NO`. Next: `PHASE_8_PORTFOLIO_BOUNDED_IMPLEMENTATION`.
 
-## Phase 8 Portfolio bounded implementation candidate — 2026-09-26
+## Phase 8 Portfolio acceptance closeout — 2026-09-26
 
 ```text
 PHASE_8_PORTFOLIO_IMPLEMENTATION=PASS
-PHASE_8_STATUS=IN_PROGRESS_PENDING_CI
-BASELINE_MAIN_SHA=89a8e91e5648ba255f81e974bee7e9d2e503cebe
-MIGRATION=0010_phase8_portfolio
-POSTGRES_INTEGRATION=SKIPPED_LOCAL_NO_TEST_DATABASE_URL
+PHASE_8_PORTFOLIO_ACCEPTANCE=PASS
+PHASE_8_PORTFOLIO_STATUS=PASS
+PHASE_8_STATUS=PASS
+PHASE_8_IMPLEMENTATION_COMPLETE=YES
+PHASE_8_CANONICAL_DECODE_BLOCKER=RESOLVED
+PR=45
+INITIAL_IMPLEMENTATION_HEAD=06ddd6598afa7e037014f3e81f297740c6f57196
+IMPLEMENTATION_HEAD=55f09978dcbba176fc5a3a1e8ef824b5fb1a9400
+INITIAL_FOUNDATION_CI=RUN_130_FAIL_RESOLVED
+REWORK_COMMIT=55f09978dcbba176fc5a3a1e8ef824b5fb1a9400
+FOUNDATION_CI=PASS_RUN_131
+PYTEST=598_PASSED_0_SKIPPED_3_WARNINGS
+POSTGRES_PORTFOLIO_INTEGRATION=PASS
+MIGRATION_0010=PASS_UNCHANGED
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
 RESULT_GRADE=BOUNDED_RESEARCH_PORTFOLIO
 P2_RESEARCH_DATASET_READY=YES
 P2_PIT_DATASET_READY=NO
 P2_BOUNDED_INGEST_READY=NO
 MARKET_DATA_GATE=NO_GO
 BACKTEST_GRADE_READY=NO
+TRADING_CORE_READY=NO
 PAPER_READY=NO
 LIVE_READY=NO
-NEXT_WORK=FOUNDATION_CI_AND_PHASE_8_ACCEPTANCE
+NEXT_WORK=PHASE_9_TRADING_CORE_BOUNDED_IMPLEMENTATION
+NEXT_ENVIRONMENT=WORK
 ```
 
-The candidate resolves exact persisted Ranking and Sector/Regime snapshots, rechecks their current-rights replay, and uses only exact signal-date Daily CLOSE as a valuation reference. `TOP_K_INCLUDE_ALL_TIES_V1` feeds exact equal selected notional followed by integer floor quantities. It preserves reserve cash and exact realized holding/cash weights, enforces single-name, opaque source-sector and gross-trade turnover caps, and fails closed without hidden reweighting. Genesis uses configured initial cash; successors mark persisted prior quantities at the current exact-date close. Persisted rebalance deltas describe target quantity transitions only and contain no broker order semantics.
+Run #130 exposed a canonical decoding mismatch: persisted model snapshots contain canonical `$uuid` / `$date` tags, so passing their bytes directly to Pydantic JSON validation failed during the first PostgreSQL genesis Portfolio build. Rework commit `55f09978dcbba176fc5a3a1e8ef824b5fb1a9400` routes those bytes through the canonical decoder, validates the reconstructed typed model, and checks exact canonical byte round-trip. Regression tests cover typed tag restoration, exact round-trip, malformed UUID rejection, and noncanonical byte rejection for Portfolio and Sector/Regime authority.
 
-Migration 0010 adds immutable Portfolio snapshots, holdings and deltas with exact Ranking/Sector/date and previous-snapshot references, completeness and immutability guards, exact retry/conflict behavior, and atomic publication. Local unit tests pass; the PostgreSQL genesis/successor integration is present but was skipped because no local `TEST_DATABASE_URL` is configured. See [Phase 8 Portfolio](../phase8/PORTFOLIO.md) for contracts, formulas, provenance, limitations and Phase 9 boundary. Foundation CI/PostgreSQL acceptance remains pending, and no readiness gate is promoted.
+Foundation CI Run #131 passed on the exact rework head. Disposable PostgreSQL ran the complete suite: 598 passed, 0 skipped, 3 warnings. Migration 0010 upgraded successfully, Alembic reported no new operations, and migration semantics were unchanged. The integration verified genesis and successor Portfolio publication, removal/addition/unchanged holding deltas with exact prior-snapshot FK semantics, exact retry and conflict rejection, published-row immutability, incomplete-publication rejection, rollback without partial rows, and denial after source-rights revocation.
+
+The accepted Portfolio retains exact Ranking and Sector/Regime authority and current-rights replay. It uses exact signal-date Daily CLOSE only as a valuation/reference input, floors equal selected notionals to integer quantities, preserves reserve cash, enforces name/opaque-sector/turnover caps without optimization, and publishes immutable target deltas. These deltas are desired quantity transitions, not broker orders. The result grade is `BOUNDED_RESEARCH_PORTFOLIO`; adjusted-price and corporate-action authority, full session-calendar evidence, PIT dataset readiness, backtest-grade readiness, Trading Core, PAPER and LIVE remain unapproved. See [Phase 8 Portfolio](../phase8/PORTFOLIO.md) for detailed contracts and limitations.

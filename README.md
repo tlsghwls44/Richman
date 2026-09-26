@@ -19,7 +19,7 @@ Phase 5 Ranking is accepted for exact persisted FactorSnapshot inputs: exact per
 
 Phase 6 bounded backtesting was accepted through PR #43 after Foundation CI Run #123 passed on implementation head `e03194dc08360896536beaf582c90ccc0a1ea098`: 560 tests passed with 3 warnings, including disposable PostgreSQL integration, migration 0008, and Alembic check. The Run #122 blockers (ORM/migration index parity, stale migration-head assertion, and sequence-type mismatch in a date assertion) were resolved without changing backtest semantics or migration 0008. The simulator uses exact persisted Ranking references, next pinned-date OPEN-to-CLOSE fills, and exact rational costs/returns. Results remain `BOUNDED_SYNTHETIC_BACKTEST`; `BACKTEST_GRADE_READY=NO`. PIT, adjusted-price, corporate-action, and full-session-calendar evidence are absent. See [Phase 6 Backtesting](docs/phase6/BACKTESTING.md).
 
-Phase 7 Sector / Regime was accepted through PR #44 on 2026-09-26: Foundation CI Run #126 passed 579 tests with 3 warnings and PostgreSQL migration 0009 integration. Phase 8 Portfolio implementation is now on `feat/phase8-portfolio` as a local candidate pending Foundation CI/PostgreSQL acceptance. It resolves exact persisted Ranking and Sector/Regime references, uses exact signal-date Daily CLOSE as a valuation reference, floors equal selected notionals to integer quantities, preserves reserve cash, validates name/sector/turnover limits without optimization, and publishes immutable target deltas. Local integration is pending a configured disposable PostgreSQL database. The result is `BOUNDED_RESEARCH_PORTFOLIO`; it is not a broker order and does not promote backtest, PAPER, or LIVE readiness. See [Phase 8 Portfolio](docs/phase8/PORTFOLIO.md).
+Phase 7 Sector / Regime was accepted through PR #44 on 2026-09-26. Phase 8 Portfolio was accepted through PR #45 after canonical artifact decoding was fixed and Foundation CI Run #131 passed on head `55f09978dcbba176fc5a3a1e8ef824b5fb1a9400`: 598 tests passed, 0 skipped, and 3 warnings with disposable PostgreSQL. The Portfolio resolves exact persisted Ranking and Sector/Regime references, rechecks current rights, uses exact signal-date Daily CLOSE only as a valuation reference, preserves reserve cash, validates name/sector/turnover limits without optimization, and publishes immutable target deltas. It remains `BOUNDED_RESEARCH_PORTFOLIO`; it is not a broker order and does not promote backtest, PAPER, or LIVE readiness. See [Phase 8 Portfolio](docs/phase8/PORTFOLIO.md).
 
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
@@ -27,8 +27,8 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 
 ### Current Position
 
-- Current Phase: Phase 8 — Portfolio (bounded implementation candidate pending Foundation CI)
-- Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking; Phase 6 Backtesting; Phase 7 Sector / Regime
+- Current Phase: Phase 9 — Trading Core (bounded implementation next)
+- Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking; Phase 6 Backtesting; Phase 7 Sector / Regime; Phase 8 Portfolio
 - P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
 - P2-10: `PASS` (bounded exact-pin research fixture acceptance)
 - Phase 2 bounded implementation: `COMPLETE`
@@ -37,8 +37,9 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 - Phase 5 Ranking: `PASS` — exact-pinned deterministic raw-factor ranking
 - Phase 6 Backtesting: `PASS` — `BOUNDED_SYNTHETIC_BACKTEST` only; backtest-grade readiness remains `NO`
 - Phase 7 Sector / Regime: `PASS` — `BOUNDED_SECTOR_REGIME_RESEARCH` only; descriptive evidence, not portfolio exposure or a timing signal
-- Phase 8 Portfolio: `IN_PROGRESS_PENDING_CI` — `BOUNDED_RESEARCH_PORTFOLIO` implementation candidate; PostgreSQL/Foundation CI acceptance pending
-- Next work: `PHASE_8_PORTFOLIO_BOUNDED_IMPLEMENTATION`
+- Phase 8 Portfolio: `PASS` — `BOUNDED_RESEARCH_PORTFOLIO`; portfolio construction only, with no broker or execution authority
+- Phase 8 implementation: `PASS` — PR #45, Foundation CI Run #131
+- Next work: `PHASE_9_TRADING_CORE_BOUNDED_IMPLEMENTATION`
 
 PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
 
@@ -54,7 +55,7 @@ PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned f
 | Phase 5 | Ranking | ✅ PASS — DETERMINISTIC EXACT-PINNED RANKING |
 | Phase 6 | Backtesting | ✅ PASS — BOUNDED SYNTHETIC SIMULATOR |
 | Phase 7 | Sector / Regime | ✅ PASS — BOUNDED DESCRIPTIVE RESEARCH SNAPSHOT |
-| Phase 8 | Portfolio | 🟡 IMPLEMENTATION CANDIDATE — PENDING FOUNDATION CI |
+| Phase 8 | Portfolio | ✅ PASS — BOUNDED RESEARCH PORTFOLIO; NO BROKER / EXECUTION AUTHORITY |
 | Phase 9 | Trading Core | ⬜ NOT_STARTED |
 | Phase 10 | KIS PAPER | ⬜ NOT_STARTED |
 | Phase 11 | Dashboard | ⬜ NOT_STARTED |
@@ -154,7 +155,56 @@ BACKTEST_GRADE_READY=NO
 MARKET_DATA_GATE=NO_GO
 PAPER_READY=NO
 LIVE_READY=NO
-NEXT_WORK=PHASE_8_PORTFOLIO_BOUNDED_IMPLEMENTATION
+PHASE_8_PORTFOLIO_IMPLEMENTATION=PASS
+PHASE_8_PORTFOLIO_ACCEPTANCE=PASS
+PHASE_8_PORTFOLIO_STATUS=PASS
+PHASE_8_STATUS=PASS
+PHASE_8_IMPLEMENTATION_COMPLETE=YES
+PHASE_8_PR=45
+PHASE_8_IMPLEMENTATION_HEAD=55f09978dcbba176fc5a3a1e8ef824b5fb1a9400
+PHASE_8_FOUNDATION_CI=PASS_RUN_131
+PHASE_8_PYTEST=598_PASSED_0_SKIPPED_3_WARNINGS
+PHASE_8_POSTGRES_INTEGRATION=PASS
+PHASE_8_MIGRATION_0010=PASS_UNCHANGED
+PHASE_8_ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+RESULT_GRADE=BOUNDED_RESEARCH_PORTFOLIO
+PHASE_8_NEXT_WORK=PHASE_9_TRADING_CORE_BOUNDED_IMPLEMENTATION
+NEXT_WORK=PHASE_9_TRADING_CORE_BOUNDED_IMPLEMENTATION
+NEXT_ENVIRONMENT=WORK
+```
+
+### Phase 8 Portfolio acceptance closeout — 2026-09-26
+
+PR #45 passed Foundation CI Run #131 on implementation head `55f09978dcbba176fc5a3a1e8ef824b5fb1a9400`. Backend and Frontend jobs passed; PostgreSQL-backed full pytest reported 598 passed, 0 skipped, and 3 warnings. The initial Run #130 failure was traced to decoding persisted canonical `$uuid` and `$date` tags with direct Pydantic JSON parsing. The rework now decodes through the canonical codec, validates the typed model, and requires exact canonical-byte round-trip before using persisted Portfolio or Sector/Regime authority.
+
+The PostgreSQL integration verified genesis and successor publication. Successor deltas retained exact prior-snapshot lineage for removed and unchanged holdings; a newly added holding had no prior holding reference. Exact retry, conflict rejection, published-row immutability, incomplete-publication rejection, rollback without a partial parent, and current-rights revocation all passed. Migration `0010_phase8_portfolio` was unchanged; Alembic reported no new upgrade operations.
+
+Phase 8 is accepted as `BOUNDED_RESEARCH_PORTFOLIO` only. Rebalance deltas describe target quantity transitions, not orders. The result does not establish PIT data readiness, adjusted-price or corporate-action authority, a full session calendar, backtest-grade readiness, or trading readiness.
+
+```text
+PHASE_8_PORTFOLIO_IMPLEMENTATION=PASS
+PHASE_8_PORTFOLIO_ACCEPTANCE=PASS
+PHASE_8_PORTFOLIO_STATUS=PASS
+PHASE_8_STATUS=PASS
+PHASE_8_IMPLEMENTATION_COMPLETE=YES
+PHASE_8_CANONICAL_DECODE_BLOCKER=RESOLVED
+PHASE_8_PR=45
+PHASE_8_IMPLEMENTATION_HEAD=55f09978dcbba176fc5a3a1e8ef824b5fb1a9400
+PHASE_8_FOUNDATION_CI=PASS_RUN_131
+PHASE_8_PYTEST=598_PASSED_0_SKIPPED_3_WARNINGS
+PHASE_8_POSTGRES_PORTFOLIO_INTEGRATION=PASS
+PHASE_8_MIGRATION_0010=PASS_UNCHANGED
+PHASE_8_ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+RESULT_GRADE=BOUNDED_RESEARCH_PORTFOLIO
+P2_RESEARCH_DATASET_READY=YES
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+BACKTEST_GRADE_READY=NO
+TRADING_CORE_READY=NO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=PHASE_9_TRADING_CORE_BOUNDED_IMPLEMENTATION
 NEXT_ENVIRONMENT=WORK
 ```
 
@@ -166,6 +216,8 @@ NEXT_ENVIRONMENT=WORK
 - [Phase 3 Universe](docs/phase3/UNIVERSE.md)
 - [Phase 4 Factors](docs/phase4/FACTORS.md)
 - [Phase 5 Ranking](docs/phase5/RANKING.md)
+- [Phase 6 Backtesting](docs/phase6/BACKTESTING.md)
+- [Phase 8 Portfolio](docs/phase8/PORTFOLIO.md)
 
 README_PROGRESS_BOARD_POLICY=ACCEPTED_STATE_ONLY
 PHASE_4_ACCEPTANCE=PASS
