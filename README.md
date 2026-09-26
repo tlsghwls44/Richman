@@ -19,13 +19,15 @@ Phase 5 Ranking is accepted for exact persisted FactorSnapshot inputs: exact per
 
 Phase 6 bounded backtesting was accepted through PR #43 after Foundation CI Run #123 passed on implementation head `e03194dc08360896536beaf582c90ccc0a1ea098`: 560 tests passed with 3 warnings, including disposable PostgreSQL integration, migration 0008, and Alembic check. The Run #122 blockers (ORM/migration index parity, stale migration-head assertion, and sequence-type mismatch in a date assertion) were resolved without changing backtest semantics or migration 0008. The simulator uses exact persisted Ranking references, next pinned-date OPEN-to-CLOSE fills, and exact rational costs/returns. Results remain `BOUNDED_SYNTHETIC_BACKTEST`; `BACKTEST_GRADE_READY=NO`. PIT, adjusted-price, corporate-action, and full-session-calendar evidence are absent. See [Phase 6 Backtesting](docs/phase6/BACKTESTING.md).
 
+Phase 7 Sector / Regime was accepted through PR #44 on 2026-09-26: Foundation CI Run #126 passed 579 tests with 3 warnings and PostgreSQL migration 0009 integration. Phase 8 Portfolio implementation is now on `feat/phase8-portfolio` as a local candidate pending Foundation CI/PostgreSQL acceptance. It resolves exact persisted Ranking and Sector/Regime references, uses exact signal-date Daily CLOSE as a valuation reference, floors equal selected notionals to integer quantities, preserves reserve cash, validates name/sector/turnover limits without optimization, and publishes immutable target deltas. Local integration is pending a configured disposable PostgreSQL database. The result is `BOUNDED_RESEARCH_PORTFOLIO`; it is not a broker order and does not promote backtest, PAPER, or LIVE readiness. See [Phase 8 Portfolio](docs/phase8/PORTFOLIO.md).
+
 Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
 
 ## Project Progress
 
 ### Current Position
 
-- Current Phase: Phase 7 — Sector / Regime (accepted bounded descriptive research snapshot)
+- Current Phase: Phase 8 — Portfolio (bounded implementation candidate pending Foundation CI)
 - Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking; Phase 6 Backtesting; Phase 7 Sector / Regime
 - P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
 - P2-10: `PASS` (bounded exact-pin research fixture acceptance)
@@ -35,6 +37,7 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 - Phase 5 Ranking: `PASS` — exact-pinned deterministic raw-factor ranking
 - Phase 6 Backtesting: `PASS` — `BOUNDED_SYNTHETIC_BACKTEST` only; backtest-grade readiness remains `NO`
 - Phase 7 Sector / Regime: `PASS` — `BOUNDED_SECTOR_REGIME_RESEARCH` only; descriptive evidence, not portfolio exposure or a timing signal
+- Phase 8 Portfolio: `IN_PROGRESS_PENDING_CI` — `BOUNDED_RESEARCH_PORTFOLIO` implementation candidate; PostgreSQL/Foundation CI acceptance pending
 - Next work: `PHASE_8_PORTFOLIO_BOUNDED_IMPLEMENTATION`
 
 PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
@@ -51,7 +54,7 @@ PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned f
 | Phase 5 | Ranking | ✅ PASS — DETERMINISTIC EXACT-PINNED RANKING |
 | Phase 6 | Backtesting | ✅ PASS — BOUNDED SYNTHETIC SIMULATOR |
 | Phase 7 | Sector / Regime | ✅ PASS — BOUNDED DESCRIPTIVE RESEARCH SNAPSHOT |
-| Phase 8 | Portfolio | ⬜ NOT_STARTED |
+| Phase 8 | Portfolio | 🟡 IMPLEMENTATION CANDIDATE — PENDING FOUNDATION CI |
 | Phase 9 | Trading Core | ⬜ NOT_STARTED |
 | Phase 10 | KIS PAPER | ⬜ NOT_STARTED |
 | Phase 11 | Dashboard | ⬜ NOT_STARTED |

@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-26 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 raw Factors accepted / Phase 5 Ranking accepted / Phase 6 bounded synthetic simulator accepted / Phase 7 Sector-Regime accepted. Research-fixture readiness remains bounded; PIT/provider/trading gates remain closed
+As of 2026-09-26 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phase 3 Universe accepted / Phase 4 raw Factors accepted / Phase 5 Ranking accepted / Phase 6 bounded synthetic simulator accepted / Phase 7 Sector-Regime accepted / Phase 8 Portfolio implementation candidate pending Foundation CI. Research-fixture readiness remains bounded; PIT/provider/trading gates remain closed
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -14,7 +14,7 @@ As of 2026-09-26 | Status: Phase 1 accepted / Phase 2 bounded implementation com
 | 5 | Ranking | 정규화·결측·기여도 설명; exact FactorSnapshot pin과 immutable publication |
 | 6 | Backtesting | Cost/fill/PIT/bias/OOS 재현성 |
 | 7 | Sector / Regime | 과거 구성·threshold·exposure 검증 |
-| 8 | Portfolio | 제약·정수 수량·turnover·cash |
+| 8 | Portfolio | 제약·정수 수량·turnover·cash; exact Ranking/Sector pin, immutable bounded result |
 | 9 | Trading Core | Risk/OMS/state/reconciliation critical tests |
 | 10 | KIS PAPER | 현재 공식 명세·계정 계약·timeout/partial 시험 |
 | 11 | Dashboard | 실제 데이터 기반 운영/연구 화면 |
@@ -598,3 +598,26 @@ The accepted snapshot uses only exact-date persisted Ranking, KRX Master source-
 The result grade is `BOUNDED_SECTOR_REGIME_RESEARCH`. This is bounded descriptive research evidence; it is not canonical industry taxonomy, portfolio exposure, bull/bear or risk-on/risk-off prediction, market timing, alpha, or performance evidence. Phase 8 may consume the exact pinned descriptive snapshot but portfolio construction remains its own bounded implementation.
 
 Readiness remains: `P2_RESEARCH_DATASET_READY=YES` only for `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`; `P2_PIT_DATASET_READY=NO`; `P2_BOUNDED_INGEST_READY=NO`; `MARKET_DATA_GATE=NO_GO`; `BACKTEST_GRADE_READY=NO`; `PAPER_READY=NO`; `LIVE_READY=NO`. Next: `PHASE_8_PORTFOLIO_BOUNDED_IMPLEMENTATION`.
+
+## Phase 8 Portfolio bounded implementation candidate — 2026-09-26
+
+```text
+PHASE_8_PORTFOLIO_IMPLEMENTATION=PASS
+PHASE_8_STATUS=IN_PROGRESS_PENDING_CI
+BASELINE_MAIN_SHA=89a8e91e5648ba255f81e974bee7e9d2e503cebe
+MIGRATION=0010_phase8_portfolio
+POSTGRES_INTEGRATION=SKIPPED_LOCAL_NO_TEST_DATABASE_URL
+RESULT_GRADE=BOUNDED_RESEARCH_PORTFOLIO
+P2_RESEARCH_DATASET_READY=YES
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+BACKTEST_GRADE_READY=NO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=FOUNDATION_CI_AND_PHASE_8_ACCEPTANCE
+```
+
+The candidate resolves exact persisted Ranking and Sector/Regime snapshots, rechecks their current-rights replay, and uses only exact signal-date Daily CLOSE as a valuation reference. `TOP_K_INCLUDE_ALL_TIES_V1` feeds exact equal selected notional followed by integer floor quantities. It preserves reserve cash and exact realized holding/cash weights, enforces single-name, opaque source-sector and gross-trade turnover caps, and fails closed without hidden reweighting. Genesis uses configured initial cash; successors mark persisted prior quantities at the current exact-date close. Persisted rebalance deltas describe target quantity transitions only and contain no broker order semantics.
+
+Migration 0010 adds immutable Portfolio snapshots, holdings and deltas with exact Ranking/Sector/date and previous-snapshot references, completeness and immutability guards, exact retry/conflict behavior, and atomic publication. Local unit tests pass; the PostgreSQL genesis/successor integration is present but was skipped because no local `TEST_DATABASE_URL` is configured. See [Phase 8 Portfolio](../phase8/PORTFOLIO.md) for contracts, formulas, provenance, limitations and Phase 9 boundary. Foundation CI/PostgreSQL acceptance remains pending, and no readiness gate is promoted.

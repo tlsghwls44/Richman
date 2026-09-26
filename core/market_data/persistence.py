@@ -1465,6 +1465,252 @@ Index(
     sector_regime_snapshots.c.as_of_date,
 )
 
+portfolio_snapshots = Table(
+    "portfolio_snapshots",
+    market_data_metadata,
+    Column("portfolio_snapshot_sha256", Text, nullable=False),
+    Column("portfolio_id", Text, nullable=False),
+    Column("portfolio_version", Text, nullable=False),
+    Column("as_of_date", Date, nullable=False),
+    Column("definition_sha256", Text, nullable=False),
+    Column("canonical_definition", LargeBinary, nullable=False),
+    Column("ranking_snapshot_sha256", Text, nullable=False),
+    Column("sector_regime_snapshot_sha256", Text, nullable=False),
+    Column("previous_portfolio_snapshot_sha256", Text, nullable=True),
+    Column("dataset_id", Text, nullable=False),
+    Column("dataset_version", Text, nullable=False),
+    Column("manifest_sha256", Text, nullable=False),
+    Column("materialization_sha256", Text, nullable=False),
+    Column("universe_id", Text, nullable=False),
+    Column("universe_version", Text, nullable=False),
+    Column("pretrade_equity_krw", Text, nullable=False),
+    Column("previous_cash_krw", Text, nullable=True),
+    Column("investable_budget_krw", Text, nullable=False),
+    Column("ending_cash_krw", Text, nullable=False),
+    Column("cash_weight_numerator", Text, nullable=False),
+    Column("cash_weight_denominator", Text, nullable=False),
+    Column("gross_trade_notional_krw", Text, nullable=False),
+    Column("turnover_numerator", Text, nullable=False),
+    Column("turnover_denominator", Text, nullable=False),
+    Column("holding_count", BigInteger, nullable=False),
+    Column("delta_count", BigInteger, nullable=False),
+    Column("result_grade", Text, nullable=False),
+    Column("canonical_snapshot", LargeBinary, nullable=False),
+    Column("publication_state", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("published_at", DateTime(timezone=True), nullable=True),
+    PrimaryKeyConstraint("portfolio_snapshot_sha256", name="pk_portfolio_snapshots"),
+    UniqueConstraint(
+        "portfolio_id",
+        "portfolio_version",
+        "as_of_date",
+        name="uq_portfolio_snapshots_logical_date",
+    ),
+    UniqueConstraint(
+        "portfolio_snapshot_sha256",
+        "ranking_snapshot_sha256",
+        "sector_regime_snapshot_sha256",
+        name="uq_portfolio_snapshots_exact_authority",
+    ),
+    ForeignKeyConstraint(
+        ["ranking_snapshot_sha256"],
+        ["market_data.ranking_snapshots.ranking_snapshot_sha256"],
+        name="fk_portfolio_snapshots_ranking",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["sector_regime_snapshot_sha256", "ranking_snapshot_sha256", "as_of_date"],
+        [
+            "market_data.sector_regime_snapshots.sector_regime_snapshot_sha256",
+            "market_data.sector_regime_snapshots.ranking_snapshot_sha256",
+            "market_data.sector_regime_snapshots.as_of_date",
+        ],
+        name="fk_portfolio_snapshots_exact_sector_ranking_date",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["previous_portfolio_snapshot_sha256"],
+        ["market_data.portfolio_snapshots.portfolio_snapshot_sha256"],
+        name="fk_portfolio_snapshots_previous",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "portfolio_snapshot_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND definition_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND manifest_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND materialization_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_portfolio_snapshots_hashes",
+    ),
+    CheckConstraint(
+        "btrim(portfolio_id) <> '' AND btrim(portfolio_version) <> '' "
+        "AND btrim(dataset_id) <> '' AND btrim(dataset_version) <> '' "
+        "AND btrim(universe_id) <> '' AND btrim(universe_version) <> ''",
+        name="ck_portfolio_snapshots_identity",
+    ),
+    CheckConstraint(
+        "pretrade_equity_krw ~ '^[1-9][0-9]*$' "
+        "AND (previous_cash_krw IS NULL OR previous_cash_krw ~ '^(0|[1-9][0-9]*)$') "
+        "AND investable_budget_krw ~ '^(0|[1-9][0-9]*)$' "
+        "AND ending_cash_krw ~ '^(0|[1-9][0-9]*)$' "
+        "AND gross_trade_notional_krw ~ '^(0|[1-9][0-9]*)$' "
+        "AND cash_weight_numerator ~ '^(0|[1-9][0-9]*)$' "
+        "AND cash_weight_denominator ~ '^[1-9][0-9]*$' "
+        "AND turnover_numerator ~ '^(0|[1-9][0-9]*)$' "
+        "AND turnover_denominator ~ '^[1-9][0-9]*$'",
+        name="ck_portfolio_snapshots_exact_values",
+    ),
+    CheckConstraint(
+        "holding_count > 0 AND delta_count >= holding_count "
+        "AND result_grade = 'BOUNDED_RESEARCH_PORTFOLIO'",
+        name="ck_portfolio_snapshots_counts_grade",
+    ),
+    CheckConstraint(
+        "octet_length(canonical_definition) > 0 AND octet_length(canonical_snapshot) > 0",
+        name="ck_portfolio_snapshots_canonical_nonempty",
+    ),
+    CheckConstraint(
+        "(publication_state = 'DRAFT' AND published_at IS NULL) OR "
+        "(publication_state = 'PUBLISHED' AND published_at IS NOT NULL)",
+        name="ck_portfolio_snapshots_publication_state",
+    ),
+)
+
+portfolio_holdings = Table(
+    "portfolio_holdings",
+    market_data_metadata,
+    Column("portfolio_snapshot_sha256", Text, nullable=False),
+    Column("ranking_snapshot_sha256", Text, nullable=False),
+    Column("sector_regime_snapshot_sha256", Text, nullable=False),
+    Column("market", Text, nullable=False),
+    Column("short_code", Text, nullable=False),
+    Column("standard_code", Text, nullable=False),
+    Column("signal_rank", BigInteger, nullable=False),
+    Column("source_ranking_entry_sha256", Text, nullable=False),
+    Column("source_sector_label", Text, nullable=False),
+    Column("sector_assignment_sha256", Text, nullable=False),
+    Column("reference_close_krw", Text, nullable=False),
+    Column("daily_evidence_sha256", Text, nullable=False),
+    Column("target_quantity", Text, nullable=False),
+    Column("holding_value_krw", Text, nullable=False),
+    Column("realized_weight_numerator", Text, nullable=False),
+    Column("realized_weight_denominator", Text, nullable=False),
+    Column("holding_sha256", Text, nullable=False),
+    Column("canonical_holding", LargeBinary, nullable=False),
+    PrimaryKeyConstraint(
+        "portfolio_snapshot_sha256", "market", "short_code", name="pk_portfolio_holdings"
+    ),
+    ForeignKeyConstraint(
+        ["portfolio_snapshot_sha256", "ranking_snapshot_sha256", "sector_regime_snapshot_sha256"],
+        [
+            "market_data.portfolio_snapshots.portfolio_snapshot_sha256",
+            "market_data.portfolio_snapshots.ranking_snapshot_sha256",
+            "market_data.portfolio_snapshots.sector_regime_snapshot_sha256",
+        ],
+        name="fk_portfolio_holdings_snapshot_authority",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["ranking_snapshot_sha256", "market", "short_code"],
+        [
+            "market_data.ranking_entries.ranking_snapshot_sha256",
+            "market_data.ranking_entries.market",
+            "market_data.ranking_entries.short_code",
+        ],
+        name="fk_portfolio_holdings_exact_ranking_entry",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["sector_regime_snapshot_sha256", "market", "short_code"],
+        [
+            "market_data.sector_assignments.sector_regime_snapshot_sha256",
+            "market_data.sector_assignments.market",
+            "market_data.sector_assignments.short_code",
+        ],
+        name="fk_portfolio_holdings_exact_sector_assignment",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "market IN ('KOSPI', 'KOSDAQ') AND btrim(short_code) <> '' "
+        "AND btrim(standard_code) <> '' AND btrim(source_sector_label) <> '' "
+        "AND signal_rank > 0",
+        name="ck_portfolio_holdings_security_identity",
+    ),
+    CheckConstraint(
+        "source_ranking_entry_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND sector_assignment_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND daily_evidence_sha256 ~ '^[0-9a-f]{64}$' "
+        "AND holding_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_portfolio_holdings_hashes",
+    ),
+    CheckConstraint(
+        "reference_close_krw ~ '^[1-9][0-9]*$' "
+        "AND target_quantity ~ '^[1-9][0-9]*$' "
+        "AND holding_value_krw ~ '^[1-9][0-9]*$' "
+        "AND realized_weight_numerator ~ '^[1-9][0-9]*$' "
+        "AND realized_weight_denominator ~ '^[1-9][0-9]*$'",
+        name="ck_portfolio_holdings_exact_values",
+    ),
+    CheckConstraint("octet_length(canonical_holding) > 0", name="ck_portfolio_holdings_canonical"),
+)
+
+portfolio_rebalance_deltas = Table(
+    "portfolio_rebalance_deltas",
+    market_data_metadata,
+    Column("portfolio_snapshot_sha256", Text, nullable=False),
+    Column("previous_portfolio_snapshot_sha256", Text, nullable=True),
+    Column("market", Text, nullable=False),
+    Column("short_code", Text, nullable=False),
+    Column("current_quantity", Text, nullable=False),
+    Column("target_quantity", Text, nullable=False),
+    Column("quantity_delta", Text, nullable=False),
+    Column("reference_close_krw", Text, nullable=False),
+    Column("daily_evidence_sha256", Text, nullable=False),
+    Column("absolute_delta_notional_krw", Text, nullable=False),
+    Column("delta_sha256", Text, nullable=False),
+    Column("canonical_delta", LargeBinary, nullable=False),
+    PrimaryKeyConstraint(
+        "portfolio_snapshot_sha256",
+        "market",
+        "short_code",
+        name="pk_portfolio_rebalance_deltas",
+    ),
+    ForeignKeyConstraint(
+        ["portfolio_snapshot_sha256"],
+        ["market_data.portfolio_snapshots.portfolio_snapshot_sha256"],
+        name="fk_portfolio_rebalance_deltas_snapshot",
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["previous_portfolio_snapshot_sha256", "market", "short_code"],
+        [
+            "market_data.portfolio_holdings.portfolio_snapshot_sha256",
+            "market_data.portfolio_holdings.market",
+            "market_data.portfolio_holdings.short_code",
+        ],
+        name="fk_portfolio_rebalance_deltas_previous_holding",
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint(
+        "market IN ('KOSPI', 'KOSDAQ') AND btrim(short_code) <> ''",
+        name="ck_portfolio_rebalance_deltas_identity",
+    ),
+    CheckConstraint(
+        "current_quantity ~ '^(0|[1-9][0-9]*)$' "
+        "AND target_quantity ~ '^(0|[1-9][0-9]*)$' "
+        "AND quantity_delta ~ '^(0|[1-9][0-9]*|-[1-9][0-9]*)$' "
+        "AND reference_close_krw ~ '^[1-9][0-9]*$' "
+        "AND absolute_delta_notional_krw ~ '^(0|[1-9][0-9]*)$'",
+        name="ck_portfolio_rebalance_deltas_exact_values",
+    ),
+    CheckConstraint(
+        "daily_evidence_sha256 ~ '^[0-9a-f]{64}$' AND delta_sha256 ~ '^[0-9a-f]{64}$'",
+        name="ck_portfolio_rebalance_deltas_hashes",
+    ),
+    CheckConstraint(
+        "octet_length(canonical_delta) > 0", name="ck_portfolio_rebalance_deltas_canonical"
+    ),
+)
+
 backtest_runs = Table(
     "backtest_runs",
     market_data_metadata,
@@ -1714,6 +1960,9 @@ __all__ = [
     "ranking_entries",
     "ranking_factor_contributions",
     "ranking_snapshots",
+    "portfolio_holdings",
+    "portfolio_rebalance_deltas",
+    "portfolio_snapshots",
     "sector_assignments",
     "sector_breadth_observations",
     "sector_exposures",
