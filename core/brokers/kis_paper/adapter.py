@@ -386,6 +386,7 @@ class KISPaperExecutionService:
         reconciliation = reconcile_persisted_orders(
             engine=self._engine,
             external_snapshots=snapshots,
+            order_sha256s=(order_sha256,),
         )
         projection = load_oms_projection(engine=self._engine, order_sha256=order_sha256)
         return KISPaperReconciliationResult(

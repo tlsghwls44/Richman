@@ -591,23 +591,77 @@ def reconcile_persisted_orders(
     *,
     engine: Engine,
     external_snapshots: Sequence[NormalizedExternalOrderSnapshot],
+    order_sha256s: Sequence[str] | None = None,
+    allow_external_orphans: bool = False,
 ) -> ReconciliationPublicationResult:
-    """Persist deterministic order findings and explicitly resolve proven UNKNOWN states."""
+    """Persist deterministic order findings and explicitly resolve proven UNKNOWN states.
+
+    With ``order_sha256s=None``, reconcile every persisted OMS order. A supplied sequence
+    limits the locked local order set and snapshots to those exact orders. Scoped callers may
+    explicitly include external orphan snapshots; keys matching another persisted OMS order
+    are rejected.
+    """
 
     if not isinstance(engine, Engine):
         raise TypeError("engine must be a SQLAlchemy Engine")
+    if not isinstance(allow_external_orphans, bool):
+        raise TypeError("allow_external_orphans must be a boolean")
+    scoped_order_sha256s: tuple[str, ...] | None = None
+    if order_sha256s is not None:
+        if isinstance(order_sha256s, (str, bytes)) or not isinstance(order_sha256s, Sequence):
+            raise TypeError("order_sha256s must be a sequence of lowercase SHA-256 values")
+        requested_order_sha256s = tuple(order_sha256s)
+        if not requested_order_sha256s:
+            raise ValueError("order_sha256s must contain at least one OMS order")
+        for order_sha256 in requested_order_sha256s:
+            if not isinstance(order_sha256, str):
+                raise TypeError("order_sha256s entries must be strings")
+            _hash_text(order_sha256, "order_sha256")
+        if len(set(requested_order_sha256s)) != len(requested_order_sha256s):
+            raise ValueError("order_sha256s must not contain duplicate OMS orders")
+        scoped_order_sha256s = tuple(sorted(requested_order_sha256s))
+    elif allow_external_orphans:
+        raise ValueError("allow_external_orphans requires an explicit OMS order scope")
+
     external = tuple(
         _fresh_model(item, NormalizedExternalOrderSnapshot, "external snapshot")
         for item in external_snapshots
     )
+    external_out_of_scope_keys: set[str] = set()
+    if scoped_order_sha256s is not None:
+        allowed_order_sha256s = set(scoped_order_sha256s)
+        external_out_of_scope_keys = {
+            item.order_correlation_key
+            for item in external
+            if item.order_correlation_key not in allowed_order_sha256s
+        }
+        if external_out_of_scope_keys and not allow_external_orphans:
+            raise ValueError("scoped reconciliation snapshot is outside the requested OMS orders")
+
     with engine.begin() as connection:
-        order_rows = (
-            connection.execute(
-                select(oms_orders).order_by(oms_orders.c.order_sha256).with_for_update()
+        order_statement = select(oms_orders).order_by(oms_orders.c.order_sha256).with_for_update()
+        if scoped_order_sha256s is not None:
+            order_statement = order_statement.where(
+                oms_orders.c.order_sha256.in_(scoped_order_sha256s)
             )
-            .mappings()
-            .all()
-        )
+        order_rows = connection.execute(order_statement).mappings().all()
+        if scoped_order_sha256s is not None:
+            persisted_order_sha256s = {str(row["order_sha256"]) for row in order_rows}
+            if persisted_order_sha256s != set(scoped_order_sha256s):
+                raise TradingCoreNotFoundError("an exact requested OMS order was not persisted")
+            if external_out_of_scope_keys:
+                persisted_external_keys = set(
+                    connection.execute(
+                        select(oms_orders.c.order_sha256).where(
+                            oms_orders.c.order_sha256.in_(external_out_of_scope_keys)
+                        )
+                    ).scalars()
+                )
+                if persisted_external_keys:
+                    raise ValueError(
+                        "scoped reconciliation snapshot matches an out-of-scope persisted OMS order"
+                    )
+
         orders: dict[str, OMSOrder] = {}
         projections: dict[str, OMSProjection] = {}
         for row in order_rows:

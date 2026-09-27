@@ -162,6 +162,7 @@ from core.trading.oms import OMSDuplicateConflictError, OMSStateError
 from core.trading.persistence import oms_events, oms_orders, reconciliation_runs, trading_batches
 from core.trading.service import (
     TradingCoreAuthorityError,
+    TradingCoreNotFoundError,
     append_execution_observation,
     build_trading_batch,
     load_oms_projection,
@@ -2221,6 +2222,44 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
                 ),
             )
         )
+        unrelated_projection_before = load_oms_projection(
+            engine=engine, order_sha256=unknown_order.order_sha256
+        )
+        with engine.connect() as connection:
+            unrelated_event_count_before = connection.execute(
+                select(func.count())
+                .select_from(oms_events)
+                .where(oms_events.c.order_sha256 == unknown_order.order_sha256)
+            ).scalar_one()
+        zero_match_transport = FakeKISPaperTransport(
+            query_pages=(KISOrderQueryPage(output1=fake_irrelevant_rows),)
+        )
+        zero_match_reconciliation = KISPaperExecutionService(
+            engine=engine,
+            store=store,
+            transport=zero_match_transport,
+        ).reconcile_order(order_sha256=accepted_order.order_sha256)
+        assert zero_match_reconciliation.correlation is not None
+        assert zero_match_reconciliation.correlation.snapshot is None
+        assert zero_match_reconciliation.reason_code == "UNKNOWN_ZERO_EXACT_MATCH"
+        zero_match_findings = zero_match_reconciliation.reconciliation.reconciliation.findings
+        assert [(item.finding_type.value, item.order_sha256) for item in zero_match_findings] == [
+            ("EXTERNAL_MISSING", accepted_order.order_sha256)
+        ]
+        assert load_oms_projection(engine=engine, order_sha256=unknown_order.order_sha256) == (
+            unrelated_projection_before
+        )
+        with engine.connect() as connection:
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(oms_events)
+                    .where(oms_events.c.order_sha256 == unknown_order.order_sha256)
+                ).scalar_one()
+                == unrelated_event_count_before
+            )
+        assert zero_match_transport.query_calls == 1
+
         accepted_reconciliation = KISPaperExecutionService(
             engine=engine,
             store=store,
@@ -2229,6 +2268,40 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
         assert accepted_reconciliation.correlation is not None
         assert accepted_reconciliation.correlation.page_count == 2
         assert accepted_reconciliation.projection.state == OMSState.PARTIALLY_FILLED
+        accepted_findings = accepted_reconciliation.reconciliation.reconciliation.findings
+        accepted_reconciliation_run = accepted_reconciliation.reconciliation.reconciliation
+        assert [(item.finding_type.value, item.order_sha256) for item in accepted_findings] == [
+            ("MATCHED", accepted_order.order_sha256)
+        ]
+        assert load_oms_projection(engine=engine, order_sha256=unknown_order.order_sha256) == (
+            unrelated_projection_before
+        )
+        with engine.connect() as connection:
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(oms_events)
+                    .where(oms_events.c.order_sha256 == unknown_order.order_sha256)
+                ).scalar_one()
+                == unrelated_event_count_before
+            )
+            accepted_reconciliation_input = json.loads(
+                bytes(
+                    connection.execute(
+                        select(reconciliation_runs.c.canonical_input).where(
+                            reconciliation_runs.c.reconciliation_run_sha256
+                            == accepted_reconciliation_run.reconciliation_run_sha256
+                        )
+                    ).scalar_one()
+                )
+            )
+        assert [item[0] for item in accepted_reconciliation_input["local_order_states"]] == [
+            accepted_order.order_sha256
+        ]
+        assert [
+            item["order_correlation_key"]
+            for item in accepted_reconciliation_input["external_snapshots"]
+        ] == [accepted_order.order_sha256]
         assert accepted_query_transport.query_calls == 2
 
         accepted_restart_transport = FakeKISPaperTransport()
@@ -2290,6 +2363,10 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
             finding.finding_type.value == "UNKNOWN_RESOLVED"
             and finding.order_sha256 == unknown_order.order_sha256
             for finding in unknown_reconciliation.reconciliation.reconciliation.findings
+        )
+        assert any(
+            event.event_type == OMSEventType.RECONCILIATION_RESOLVED
+            for event in unknown_reconciliation.projection.events
         )
         assert unknown_query_transport.query_calls == 1
         unknown_restart_transport = FakeKISPaperTransport()
@@ -2596,6 +2673,77 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
                 cumulative_fill_notional_krw=0,
             ),
         )
+        scoped_reconciliation = reconcile_persisted_orders(
+            engine=engine,
+            external_snapshots=(reconciliation_inputs[0],),
+            order_sha256s=(first_order.order_sha256,),
+        )
+        assert [
+            (item.finding_type.value, item.order_sha256)
+            for item in scoped_reconciliation.reconciliation.findings
+        ] == [("MATCHED", first_order.order_sha256)]
+        with engine.connect() as connection:
+            scoped_reconciliation_input = json.loads(
+                bytes(
+                    connection.execute(
+                        select(reconciliation_runs.c.canonical_input).where(
+                            reconciliation_runs.c.reconciliation_run_sha256
+                            == scoped_reconciliation.reconciliation.reconciliation_run_sha256
+                        )
+                    ).scalar_one()
+                )
+            )
+        assert [item[0] for item in scoped_reconciliation_input["local_order_states"]] == [
+            first_order.order_sha256
+        ]
+        assert [
+            item["order_correlation_key"]
+            for item in scoped_reconciliation_input["external_snapshots"]
+        ] == [first_order.order_sha256]
+        assert canonical_sha256(scoped_reconciliation_input) == (
+            scoped_reconciliation.reconciliation.reconciliation_input_sha256
+        )
+        scoped_orphan_reconciliation = reconcile_persisted_orders(
+            engine=engine,
+            external_snapshots=(reconciliation_inputs[0], reconciliation_inputs[2]),
+            order_sha256s=(first_order.order_sha256,),
+            allow_external_orphans=True,
+        )
+        assert {
+            item.finding_type.value for item in scoped_orphan_reconciliation.reconciliation.findings
+        } == {"MATCHED", "EXTERNAL_ORPHAN"}
+        with pytest.raises(ValueError, match="lowercase SHA-256"):
+            reconcile_persisted_orders(
+                engine=engine,
+                external_snapshots=(),
+                order_sha256s=("malformed",),
+            )
+        with pytest.raises(ValueError, match="duplicate"):
+            reconcile_persisted_orders(
+                engine=engine,
+                external_snapshots=(),
+                order_sha256s=(first_order.order_sha256, first_order.order_sha256),
+            )
+        with pytest.raises(TradingCoreNotFoundError, match="not persisted"):
+            reconcile_persisted_orders(
+                engine=engine,
+                external_snapshots=(),
+                order_sha256s=("f" * 64,),
+            )
+        with pytest.raises(ValueError, match="outside the requested"):
+            reconcile_persisted_orders(
+                engine=engine,
+                external_snapshots=(reconciliation_inputs[0],),
+                order_sha256s=(second_order.order_sha256,),
+            )
+        with pytest.raises(ValueError, match="out-of-scope persisted OMS order"):
+            reconcile_persisted_orders(
+                engine=engine,
+                external_snapshots=(reconciliation_inputs[0], reconciliation_inputs[1]),
+                order_sha256s=(first_order.order_sha256,),
+                allow_external_orphans=True,
+            )
+
         reconciliation = reconcile_persisted_orders(
             engine=engine, external_snapshots=reconciliation_inputs
         )
