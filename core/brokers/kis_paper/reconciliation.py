@@ -23,7 +23,7 @@ from core.brokers.kis_paper.mapping import (
     reference_from_query_row,
     reference_matches_row,
 )
-from core.brokers.kis_paper.transport import KISOrderQueryPage, KISPaperTransport
+from core.brokers.kis_paper.transport import KISOrderQueryPage, KISPaperReadTransport
 from core.market_data.canonical import canonical_sha256
 from core.trading.contracts import NormalizedExternalOrderSnapshot, OMSState
 
@@ -59,7 +59,7 @@ def query_date_is_within_provider_window(*, order_date: date, now: datetime) -> 
 
 def read_all_order_query_rows(
     *,
-    transport: KISPaperTransport,
+    transport: KISPaperReadTransport,
     access_token: SecretStr,
     context: KISExecutionContext,
 ) -> tuple[tuple[NormalizedKISOrderRow, ...], int]:

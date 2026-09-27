@@ -7,9 +7,35 @@ Provider authority: official [KIS Developers](https://apiportal.koreainvestment.
 
 ## Boundary
 
-This package implements an immutable KIS request contract and a **fake transport only**. It makes no HTTPS request, does not issue a KIS token, does not inquire an account, and does not submit a real order. It does not accept AppKey, AppSecret, account number, or access-token configuration. The existing `trading_enabled`, `live_trading_enabled`, and `TradingMode.LIVE` guards are unchanged. `TRADING_CORE_READY=NO`, `PAPER_READY=NO`, `LIVE_READY=NO`, and `REAL_PAPER_CALL_ALLOWED=NO` remain.
+The order execution adapter remains **fake-only**. A separate Stage A `RealKISPaperReadOnlyTransport` now contains real HTTP code for token acquisition, balance, buy-availability, and daily order-history reads; it is default-disabled and has no order submission method. No KIS HTTP request has been made. Fake submission and reconciliation behavior remains unchanged. The existing `trading_enabled`, `live_trading_enabled`, and `TradingMode.LIVE` guards are unchanged. `TRADING_CORE_READY=NO`, `PAPER_READY=NO`, `LIVE_READY=NO`, and `REAL_PAPER_CALL_ALLOWED=NO` remain.
 
 Phase 9 stays the order, rights, and OMS state authority. Before a new attempt, the adapter reconstructs the exact persisted Phase 9 batch and calls `build_trading_batch` with that exact Portfolio and definition. Phase 9 replays Portfolio and current rights; the adapter verifies the same exact OMS order is returned. KIS code is isolated under `core/brokers/kis_paper/`.
+
+## Stage A real PAPER read transport
+
+`KISPaperReadTransport` describes token and read operations. `KISPaperSubmissionTransport` adds the simulation submission capability. `FakeKISPaperTransport` implements both; `RealKISPaperReadOnlyTransport` implements only the read capability. `KISPaperExecutionService` continues to accept the exact fake transport class and rejects the real transport before any HTTP call. There is no order-cash endpoint, `submit_order`, modify, cancel, or WebSocket implementation in the real transport.
+
+The real transport can only be constructed when `APP_ENV=PAPER`, `KIS_PAPER_TRANSPORT_ENABLED=true`, all four explicit PAPER values are present, and the caller supplies a `KISPaperRateLimitProfile`. The supported environment values are `KIS_PAPER_APP_KEY`, `KIS_PAPER_APP_SECRET`, `KIS_PAPER_ACCOUNT_NUMBER` (8 digits), and `KIS_PAPER_ACCOUNT_PRODUCT_CODE` (2 digits). Legacy `KIS_APP_*`, `KIS_ACCOUNT_NUMBER`, and `KIS_LIVE_*` names are ignored. Secrets use `SecretStr`; account identity stays within the config and transport boundary. Normal research, backtest, and local startup do not require broker config. Constructing a transport performs no request.
+
+The production client is pinned to `https://openapivts.koreainvestment.com:29443`, uses TLS verification, disables redirects and environment proxies, and has bounded connect/write/read/pool timeouts and one connection. HTTPX is a runtime dependency. Tests inject only `httpx.MockTransport`; CI does not make authenticated requests or require KIS credentials. No `verify=False`, base-URL override, or LIVE host configuration is exposed.
+
+Token responses stay in memory. A synchronized single-flight cache uses the earliest of provider expiry, `expires_in`, and a 24-hour bound, minus a safety margin. Token issuance has a separate limiter; account reads share a serialized limiter. Both intervals and the transient retry delay come from the required explicit rate profile because the provider/account-specific limits still need confirmation. Reads have at most one bounded transient retry; HTTP 429 follows a bounded `Retry-After` or configured profile delay, and HTTP 401 can trigger one token refresh and one read retry. Token issuance is never automatically retried.
+
+Read operations use `VTTC8434R` balance (`AFHR_FLPR_YN=N`, KRX scope), `VTTC8908R` buy availability, and `VTTC0081R` daily order history. Order history passes KIS `CTX_AREA_FK100` / `CTX_AREA_NK100` continuation context and preserves the provider's 15-row PAPER page bound. Results stay raw for the existing normalization boundary. Evidence and structured logs allow only timestamp, operation, HTTP status, `rt_cd`, `msg_cd`, latency, normalized outcome, and opaque `paper_account_scope_id`; raw bodies, provider messages, headers, tokens, full account identity, and credentials are excluded.
+
+```text
+PHASE_10_REAL_PAPER_READONLY_TRANSPORT_IMPLEMENTATION=PASS
+IMPLEMENTATION_RESULT=LOCAL_CODE_READINESS_ONLY
+REAL_KIS_READONLY_TRANSPORT_IMPLEMENTED=YES
+REAL_KIS_CONNECTIVITY_VERIFIED=NO
+KIS_AUTHENTICATED_CALL=NO
+PAPER_EXECUTION=NO
+REAL_ORDER_SUBMISSION_CODE_PRESENT=NO
+PAPER_READY=NO
+REAL_PAPER_CALL_ALLOWED=NO
+```
+
+Provider request fields follow the official [KIS domestic-stock examples](https://github.com/koreainvestment/open-trading-api/tree/main/examples_llm/domestic_stock); actual credential/account binding and provider connectivity remain unverified. User configuration and provider-specific rate-profile confirmation are still pending.
 
 ## Bounded V1 contract
 

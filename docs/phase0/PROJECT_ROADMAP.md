@@ -798,7 +798,27 @@ LIVE_READY=NO
 REAL_PAPER_CALL_ALLOWED=NO
 DOCS_FINALIZED=YES
 SEPARATE_DOCS_PR_CREATED=NO
-NEXT_RECOMMENDED_WORK=PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT
+NEXT_RECOMMENDED_WORK=PHASE_10_REAL_PAPER_READONLY_TRANSPORT_CI_ACCEPTANCE_AND_MERGE
 ```
 
-The adapter is bounded and accepted. Actual PAPER transport readiness remains unapproved. Next work is the strict, read-only `PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT`; no order is authorized by this acceptance. See [Phase 10 KIS PAPER Adapter](../phase10/KIS_PAPER_ADAPTER.md).
+The fake adapter is bounded and accepted. Stage A now includes a separate default-disabled real read-only transport; no authenticated request, account binding, PAPER execution, or order submission has been performed. Next work is `PHASE_10_REAL_PAPER_READONLY_TRANSPORT_CI_ACCEPTANCE_AND_MERGE`. See [Phase 10 KIS PAPER Adapter](../phase10/KIS_PAPER_ADAPTER.md).
+
+## Phase 10 Stage A real PAPER read-only transport implementation
+
+The new transport is separated from the existing fake-only execution service. It supports only token acquisition, KRX balance inquiry, BUY availability inquiry, and paginated daily order-history inquiry. It pins the PAPER HTTPS endpoint, verifies TLS, disables redirects, keeps credentials and account identity inside the transport/config boundary, and accepts only an explicit operator-supplied rate profile. Runtime `httpx` is used as the single HTTP stack. Tests use `httpx.MockTransport`; CI requires no KIS secret and performs no authenticated KIS request.
+
+```text
+PHASE_10_REAL_PAPER_READONLY_TRANSPORT_IMPLEMENTATION=PASS
+IMPLEMENTATION_RESULT=LOCAL_CODE_READINESS_ONLY
+REAL_KIS_READONLY_TRANSPORT_IMPLEMENTED=YES
+REAL_KIS_CONNECTIVITY_VERIFIED=NO
+KIS_AUTHENTICATED_CALL=NO
+BROKER_CREDENTIALS_USED=NO
+PAPER_EXECUTION=NO
+REAL_ORDER_SUBMISSION_CODE_PRESENT=NO
+MIGRATION_CHANGED=NO
+PAPER_READY=NO
+LIVE_READY=NO
+REAL_PAPER_CALL_ALLOWED=NO
+NEXT_WORK=PHASE_10_REAL_PAPER_READONLY_TRANSPORT_CI_ACCEPTANCE_AND_MERGE
+```

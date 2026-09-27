@@ -41,7 +41,7 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 - Phase 8 Portfolio: `PASS` — `BOUNDED_RESEARCH_PORTFOLIO`; portfolio construction only, with no broker or execution authority
 - Phase 8 implementation: `PASS` — PR #45, Foundation CI Run #131
 - Phase 10 KIS PAPER: `PASS` — `BOUNDED_KIS_PAPER_ADAPTER_SIMULATION`; PR #47, Foundation CI Run #144 passed 649 tests with 0 skips. Fake transport only; no real KIS call, credentials, PAPER execution, or LIVE enablement. See [Phase 10 KIS PAPER Adapter](docs/phase10/KIS_PAPER_ADAPTER.md).
-- Next work: `PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT` (strict, read-only)
+- Next work: `PHASE_10_REAL_PAPER_READONLY_TRANSPORT_CI_ACCEPTANCE_AND_MERGE`; implementation code alone does not verify provider connectivity or account binding.
 
 PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
 
@@ -416,5 +416,9 @@ PAPER_READY=NO
 LIVE_READY=NO
 REAL_PAPER_CALL_ALLOWED=NO
 RESULT_GRADE=BOUNDED_KIS_PAPER_ADAPTER_SIMULATION
-NEXT_RECOMMENDED_WORK=PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT
+NEXT_WORK=PHASE_10_REAL_PAPER_READONLY_TRANSPORT_CI_ACCEPTANCE_AND_MERGE
 ```
+
+## Phase 10 Stage A: real KIS PAPER read-only transport
+
+The separate synchronous HTTP transport supports token acquisition, balance, buy-availability, and paginated daily order-history reads against a fixed PAPER endpoint. It is disabled by default and requires explicit PAPER-only credentials plus an operator-supplied rate profile. It has no order submission, modify, or cancel operation; the Phase 10 execution service remains fake-only. All transport tests use `httpx.MockTransport`. No authenticated KIS call or PAPER execution was performed, and `PAPER_READY`, `LIVE_READY`, and `REAL_PAPER_CALL_ALLOWED` remain `NO`. See [Phase 10 KIS PAPER Adapter](docs/phase10/KIS_PAPER_ADAPTER.md).
