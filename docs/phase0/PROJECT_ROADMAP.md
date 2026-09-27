@@ -717,3 +717,88 @@ NEXT_ENVIRONMENT=WORK
 ```
 
 Phase 9 bounded Trading Core acceptance is complete. This accepts synthetic internal OMS and reconciliation behavior only; it does not authorize KIS, broker transport, PAPER, LIVE, or operational trading. See [Phase 9 Trading Core](../phase9/TRADING_CORE.md).
+
+## Phase 10 KIS PAPER bounded adapter implementation — 2026-09-27
+
+The Phase 10 implementation is based on the official KIS Developers domestic-stock API Excel contract confirmed for this package on 2026-09-27. The provider workbook is intentionally not committed. The scope is PAPER request and response simulation using `FakeKISPaperTransport`; actual KIS network calls, account inquiries, credential use, token issuance, order submission, modify/cancel, and WebSocket are not implemented.
+
+The adapter requires a caller supplied positive integer LIMIT price and enforces the Phase 9 approved reference-notional ceiling. It uses no-margin `nrcvb_buy_amt` for BUY preflight and exact `PDNO` balance quantities for SELL preflight. One immutable submission attempt per exact OMS order is persisted before submission; UNKNOWN blocks resubmission and can only be resolved by all-page REST-query normalization and Phase 9 reconciliation. The exact persisted Phase 9 batch is revalidated through its public batch builder, preserving current-rights replay.
+
+## Phase 10 KIS PAPER bounded adapter acceptance — 2026-09-27
+
+The bounded adapter is accepted as `BOUNDED_KIS_PAPER_ADAPTER_SIMULATION` after Foundation CI Run #144 passed on source implementation head `5e647a3df1c9ac8f00b5210ef24c70d58514883f`. PR #47 retains the Phase 10 feature commit `1e703683ec1504f331da298cdf478f3c018e6990` and the pre-PR single-order reconciliation correction `710f0f8e95cf5f97119a7076d4d25bb8a8cbf49a`. That correction ensures querying order A does not create false missing-order findings or alter events/projection for unqueried order B. A follow-up closes two query-contract gaps: accepts the official blank `cncl_yn` value and requires an UNKNOWN candidate's unique request fingerprint to have an order time strictly after the persisted attempt and within five minutes.
+
+The provider contract authority is the official KIS Developers domestic-stock API Excel. The implementation is fake-only: no real HTTP/KIS network, credential use, token issuance, account inquiry, PAPER execution, LIVE path, modify/cancel, or WebSocket. It requires an explicit positive integer KRX LIMIT price and caps quantity × price at the Phase 9 approved reference notional. BUY preflight uses `nrcvb_buy_amt`; SELL requires one `PDNO` balance row and checks both `ord_psbl_qty` and `hldg_qty`. One immutable attempt is persisted before submission; a later invocation does not reacquire a token, repeat preflight, or resubmit. Phase 9 remains the rights and OMS state authority.
+
+Foundation CI Run #144: backend and frontend passed; full pytest reported 649 passed, 0 skipped, 3 warnings. Disposable PostgreSQL integration, migration 0012, and Alembic check passed. Wheel/sdist build, installed-wheel smoke, dependency audit, and client-secret isolation also passed. The final documentation closeout is in this PR; merge remains gated on a green Foundation CI rerun for the docs-updated PR head.
+
+```text
+PHASE_10_KIS_PAPER_ADAPTER_ACCEPTANCE=PASS
+PHASE_10_KIS_PAPER_ADAPTER_STATUS=PASS
+PHASE_10_KIS_PAPER_ADAPTER_IMPLEMENTATION_COMPLETE=YES
+PR_NUMBER=47
+SOURCE_ACCEPTANCE_HEAD=5e647a3df1c9ac8f00b5210ef24c70d58514883f
+FOUNDATION_CI=PASS_RUN_144
+BACKEND_FOUNDATION=PASS
+FRONTEND_FOUNDATION=PASS
+PYTEST_FULL=649_PASSED_0_SKIPPED_3_WARNINGS
+POSTGRES_KIS_PAPER_INTEGRATION=PASS
+MIGRATION_0012=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+CURRENT_RIGHTS_RECHECK=PASS
+ORDER_PRICE_POLICY=EXPLICIT_LIMIT_PRICE_REQUIRED_V1
+EXECUTION_NOTIONAL_CAP=PASS
+ORDER_REQUEST_CONTRACT=PASS
+BUY_PREFLIGHT=PASS
+SELL_PREFLIGHT=PASS
+PRE_SUBMIT_ATTEMPT_PERSISTENCE=PASS
+ONE_ATTEMPT_PER_OMS_ORDER=PASS
+RESTART_NO_RESUBMIT=PASS
+SECOND_SUBMISSION_TRANSPORT_CALL=0
+SUBMISSION_ACCEPTED_MAPPING=PASS
+SUBMISSION_REJECTED_MAPPING=PASS
+SUBMISSION_UNKNOWN_MAPPING=PASS
+BROKER_ORDER_REFERENCE=PASS
+SECRET_PERSISTENCE=NONE
+QUERY_PAGINATION=PASS
+QUERY_EXACT_CORRELATION=PASS
+PARTIAL_FILL_MAPPING=PASS
+UNKNOWN_ZERO_MATCH=PASS
+UNKNOWN_AMBIGUOUS_MATCH=PASS
+UNKNOWN_EXACT_MATCH_RECONCILIATION=PASS
+AUTO_RESUBMIT=FORBIDDEN
+SINGLE_ORDER_RECONCILIATION_SCOPE=PASS
+UNQUERIED_ORDER_FALSE_MISSING=PASS
+ZERO_MATCH_SCOPE_ISOLATION=PASS
+NON_TARGET_EVENT_COUNT_UNCHANGED=PASS
+NON_TARGET_PROJECTION_UNCHANGED=PASS
+SCOPED_RECONCILIATION_IDENTITY=PASS
+PHASE9_GLOBAL_RECONCILIATION_PRESERVED=PASS
+PHASE9_STATE_AUTHORITY_PRESERVED=YES
+CRASH_RESTART_NO_RESUBMIT=PASS
+FK_INTEGRITY=PASS
+IMMUTABILITY=PASS
+ATOMICITY=PASS
+SECRET_SAFETY=PASS
+REAL_KIS_NETWORK_TRANSPORT=NOT_IMPLEMENTED
+BROKER_TRANSPORT=FAKE_ONLY
+KIS_API_CALLED=NO
+BROKER_CREDENTIALS_USED=NO
+MODIFY_CANCEL_SUPPORTED=NO
+WEBSOCKET_IMPLEMENTED=NO
+TRADING_ENABLE_GUARD_CHANGED=NO
+LIVE_ENABLE_GUARD_CHANGED=NO
+RESULT_GRADE=BOUNDED_KIS_PAPER_ADAPTER_SIMULATION
+BOUNDED_TRADING_CORE_READY=YES
+BOUNDED_KIS_PAPER_ADAPTER_READY=YES
+PHASE_10_OVERALL_COMPLETE=NO
+TRADING_CORE_READY=NO
+PAPER_READY=NO
+LIVE_READY=NO
+REAL_PAPER_CALL_ALLOWED=NO
+DOCS_FINALIZED=YES
+SEPARATE_DOCS_PR_CREATED=NO
+NEXT_RECOMMENDED_WORK=PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT
+```
+
+The adapter is bounded and accepted. Actual PAPER transport readiness remains unapproved. Next work is the strict, read-only `PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT`; no order is authorized by this acceptance. See [Phase 10 KIS PAPER Adapter](../phase10/KIS_PAPER_ADAPTER.md).

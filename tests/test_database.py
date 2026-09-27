@@ -37,6 +37,8 @@ EXPECTED_MARKET_DATA_TABLES = {
     "oms_events",
     "reconciliation_runs",
     "reconciliation_findings",
+    "kis_paper_submission_attempts",
+    "kis_paper_broker_order_references",
     "raw_artifacts",
     "research_run_input_pins",
     "sector_assignments",
@@ -73,7 +75,7 @@ def test_postgres_connection_session_and_migration(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0011_phase9_trading_core"
+                == "0012_phase10_kis_paper_adapter"
             )
             inspector = inspect(connection)
             assert "alembic_version" in inspector.get_table_names(schema="public")

@@ -2,6 +2,7 @@
 
 from alembic import context
 
+from core.brokers.kis_paper import persistence as kis_paper_persistence  # noqa: F401
 from core.config import AppEnvironment, load_settings
 from core.database import create_database_engine
 from core.market_data.persistence import MARKET_DATA_SCHEMA, market_data_metadata

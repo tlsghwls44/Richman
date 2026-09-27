@@ -219,6 +219,8 @@ def test_installed_wheel_contains_market_data_package() -> None:
         "core/market_data/backtesting.py",
         "core/market_data/canonical.py",
         "core/market_data/contracts.py",
+        "core/brokers/__init__.py",
+        "core/brokers/kis_paper/adapter.py",
     } <= paths
 
 

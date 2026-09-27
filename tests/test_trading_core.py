@@ -34,7 +34,12 @@ from core.trading.contracts import (
 from core.trading.oms import OMSProjection, OMSStateError, make_event, replay_oms_events
 from core.trading.reconciliation import reconcile_orders
 from core.trading.risk import build_batch, derive_intents
-from core.trading.service import _verify_children, build_trading_batch
+from core.trading.service import (
+    TradingCoreNotFoundError,
+    _verify_children,
+    build_trading_batch,
+    reconcile_persisted_orders,
+)
 
 PORTFOLIO_SHA = "a" * 64
 
@@ -451,6 +456,64 @@ def test_public_definition_is_reconstructed_before_database_access() -> None:
             )
     with pytest.raises(ValidationError):
         _definition(max_order_quantity=1.5)
+
+
+def test_scoped_reconciliation_rejects_invalid_or_unpersisted_order_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from core.trading import service as trading_service
+
+    metadata = MetaData()
+    orders_table = Table(
+        "oms_orders",
+        metadata,
+        Column("order_sha256", String, primary_key=True),
+    )
+    engine = create_engine("sqlite://")
+    try:
+        metadata.create_all(engine)
+        monkeypatch.setattr(trading_service, "oms_orders", orders_table)
+
+        with pytest.raises(ValueError, match="lowercase SHA-256"):
+            reconcile_persisted_orders(
+                engine=engine,
+                external_snapshots=(),
+                order_sha256s=("malformed",),
+            )
+        with pytest.raises(ValueError, match="duplicate"):
+            reconcile_persisted_orders(
+                engine=engine,
+                external_snapshots=(),
+                order_sha256s=("a" * 64, "a" * 64),
+            )
+        with pytest.raises(ValueError, match="at least one"):
+            reconcile_persisted_orders(
+                engine=engine,
+                external_snapshots=(),
+                order_sha256s=(),
+            )
+        with pytest.raises(ValueError, match="outside the requested"):
+            reconcile_persisted_orders(
+                engine=engine,
+                external_snapshots=(
+                    NormalizedExternalOrderSnapshot(
+                        order_correlation_key="b" * 64,
+                        state=OMSState.ACKNOWLEDGED,
+                        requested_quantity=1,
+                        cumulative_filled_quantity=0,
+                        cumulative_fill_notional_krw=0,
+                    ),
+                ),
+                order_sha256s=("a" * 64,),
+            )
+        with pytest.raises(TradingCoreNotFoundError, match="not persisted"):
+            reconcile_persisted_orders(
+                engine=engine,
+                external_snapshots=(),
+                order_sha256s=("a" * 64,),
+            )
+    finally:
+        engine.dispose()
 
 
 def test_ready_submit_ack_partial_fill_and_filled_replay() -> None:

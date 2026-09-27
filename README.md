@@ -27,7 +27,7 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 
 ### Current Position
 
-- Current Phase: Phase 9 — Trading Core (bounded acceptance PASS; broker/PAPER/LIVE gates closed)
+- Current Phase: Phase 10 — bounded KIS PAPER adapter accepted (`PASS`; actual PAPER/LIVE gates remain closed)
 - Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking; Phase 6 Backtesting; Phase 7 Sector / Regime; Phase 8 Portfolio; Phase 9 bounded Trading Core
 - Phase 9 Trading Core: `PASS` — PR #46, Foundation CI Run #137. The accepted bounded core replays exact Portfolio authority with current-rights checks, derives and risk-gates intents, and persists internal OMS events and reconciliation. Result grade is `BOUNDED_TRADING_CORE_SIMULATION`; there is no broker transport, KIS call, PAPER execution, or LIVE enablement. See [Phase 9 Trading Core](docs/phase9/TRADING_CORE.md).
 - P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
@@ -40,7 +40,8 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 - Phase 7 Sector / Regime: `PASS` — `BOUNDED_SECTOR_REGIME_RESEARCH` only; descriptive evidence, not portfolio exposure or a timing signal
 - Phase 8 Portfolio: `PASS` — `BOUNDED_RESEARCH_PORTFOLIO`; portfolio construction only, with no broker or execution authority
 - Phase 8 implementation: `PASS` — PR #45, Foundation CI Run #131
-- Next work: `PHASE_10_KIS_PAPER_READ_ONLY_IMPLEMENTATION_AUDIT`
+- Phase 10 KIS PAPER: `PASS` — `BOUNDED_KIS_PAPER_ADAPTER_SIMULATION`; PR #47, Foundation CI Run #144 passed 649 tests with 0 skips. Fake transport only; no real KIS call, credentials, PAPER execution, or LIVE enablement. See [Phase 10 KIS PAPER Adapter](docs/phase10/KIS_PAPER_ADAPTER.md).
+- Next work: `PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT` (strict, read-only)
 
 PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
 
@@ -58,7 +59,7 @@ PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned f
 | Phase 7 | Sector / Regime | ✅ PASS — BOUNDED DESCRIPTIVE RESEARCH SNAPSHOT |
 | Phase 8 | Portfolio | ✅ PASS — BOUNDED RESEARCH PORTFOLIO; NO BROKER / EXECUTION AUTHORITY |
 | Phase 9 | Trading Core | ✅ PASS — BOUNDED SIMULATION; NO BROKER AUTHORITY |
-| Phase 10 | KIS PAPER | ⬜ NOT_STARTED |
+| Phase 10 | KIS PAPER | ✅ PASS — BOUNDED FAKE-ONLY ADAPTER; PAPER READINESS CLOSED |
 | Phase 11 | Dashboard | ⬜ NOT_STARTED |
 | Phase 12 | Operations | ⬜ NOT_STARTED |
 | Phase 13 | Long PAPER Validation | ⬜ NOT_STARTED |
@@ -396,3 +397,24 @@ PR #43 accepts Phase 6 bounded backtesting. Foundation CI Run #123 passed on Pyt
 Phase 7 adds exact-Ranking-bound point-in-time source-sector assignments, equal Ranking-member composition shares, a versioned concentration threshold, and a bounded breadth classification derived only from exact-date KRX `previous_day_difference`. Source sector text is preserved as opaque provider evidence. The restricted result grade is `BOUNDED_SECTOR_REGIME_RESEARCH`; it makes no taxonomy, portfolio-exposure, market-timing, return-forecast, or alpha claim. See [Phase 7 Sector Regime](docs/phase7/SECTOR_REGIME.md).
 
 Migration `0009_phase7_sector_regime` persists immutable snapshots and evidence with exact Ranking/RankingEntry foreign keys and atomic publication guards. Foundation CI Run #126 passed on implementation head `104637bb05a8c8b9f1433ee1436e98ba9609964d`: 579 tests passed with 3 warnings and no skips, including disposable PostgreSQL integration, migration 0009, and Alembic check. Backend and Frontend Foundation jobs passed. Exact-date KRX Master source labels and Daily breadth inputs, complete Ranking-member coverage, exact rational arithmetic, deterministic identity, database completeness/immutability guards, retry/conflict handling, rollback, and current-rights recheck passed acceptance. PR #44 accepts Phase 7 as `BOUNDED_SECTOR_REGIME_RESEARCH`; it does not establish a canonical industry taxonomy, portfolio exposure, bull/bear or risk-on/risk-off prediction, market timing, alpha, or performance. `P2_RESEARCH_DATASET_READY=YES` remains limited to `EXACT_PINNED_SYNTHETIC_EVIDENCE_BOUNDED_RESEARCH`; `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `BACKTEST_GRADE_READY=NO`, `PAPER_READY=NO`, and `LIVE_READY=NO` remain unchanged. Next: `PHASE_8_PORTFOLIO_BOUNDED_IMPLEMENTATION`.
+
+
+## Phase 10 KIS PAPER adapter acceptance — 2026-09-27
+
+PR #47 passed Foundation CI Run #144 on source implementation head `5e647a3df1c9ac8f00b5210ef24c70d58514883f`. Backend and Frontend Foundation jobs passed; the full suite reported 649 passed, 0 skipped, and 3 warnings. Disposable PostgreSQL exercised the KIS PAPER integration, migration `0012_phase10_kis_paper_adapter`, and Alembic check; packaging, installed-wheel smoke, dependency audit, and frontend checks passed.
+
+This accepts only `BOUNDED_KIS_PAPER_ADAPTER_SIMULATION`. Requests remain explicit KRX LIMIT only, capped by Phase 9 approved notional; BUY and SELL preflight, immutable one-attempt persistence, restart no-resubmit, full-page REST reconciliation, and single-order Phase 9 scope passed. The accepted KIS Excel sample's blank `cncl_yn` is handled, and UNKNOWN matching is time-bounded after the persisted attempt. No real transport, credentials, token issuance, account inquiry, modify/cancel, WebSocket, or PAPER order was used.
+
+```text
+PHASE_10_KIS_PAPER_ADAPTER_ACCEPTANCE=PASS
+PHASE_10_KIS_PAPER_ADAPTER_STATUS=PASS
+PHASE_10_KIS_PAPER_ADAPTER_IMPLEMENTATION_COMPLETE=YES
+BOUNDED_KIS_PAPER_ADAPTER_READY=YES
+PHASE_10_OVERALL_COMPLETE=NO
+TRADING_CORE_READY=NO
+PAPER_READY=NO
+LIVE_READY=NO
+REAL_PAPER_CALL_ALLOWED=NO
+RESULT_GRADE=BOUNDED_KIS_PAPER_ADAPTER_SIMULATION
+NEXT_RECOMMENDED_WORK=PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT
+```
