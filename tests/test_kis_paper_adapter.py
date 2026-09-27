@@ -381,9 +381,7 @@ def test_query_row_maps_ack_partial_full_and_terminal_reject() -> None:
 
 def test_official_blank_cancel_indicator_is_accepted_for_rejected_order() -> None:
     _, attempt, reference = _accepted_reference()
-    row = normalize_order_query_row(
-        _provider_row(rejected=3, remaining=0, cancel_indicator="")
-    )
+    row = normalize_order_query_row(_provider_row(rejected=3, remaining=0, cancel_indicator=""))
     assert row.cancel_indicator == ""
     result = correlate_order_query(
         rows=(row,),
