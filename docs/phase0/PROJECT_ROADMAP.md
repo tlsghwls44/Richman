@@ -860,3 +860,24 @@ NEXT_RECOMMENDED_WORK=PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_ENABLEMENT_AUDIT
 ```
 
 Connectivity verification and actual account/provider rate-profile confirmation remain for the next strict read-only gate. No actual PAPER order is authorized.
+
+## Phase 10 read-only connectivity harness implementation
+
+The operator CLI now has three reviewed entry points: offline preflight, UUIDv4 scope generation, and a serial authenticated read sequence. Preflight checks an exact clean runtime SHA, PAPER-only configuration with guards closed, explicit rate limits and confirmation metadata, ignored local `.env`, scope ID, read-only transport capability, and an external unused JSONL path. Sequence evidence is allowlisted and scanned in-process against runtime secret values before any output is written. Optional availability requires an operator-selected PDNO and positive query price; order history requires an explicit KST date in the supported window and uses the existing pagination/normalization boundary.
+
+All harness tests use synthetic credentials and `httpx.MockTransport`. This implementation did not call KIS, use broker credentials, execute PAPER activity, or add persistence. Alembic head remains `0012_phase10_kis_paper_adapter`; `PAPER_READY`, `LIVE_READY`, and `REAL_PAPER_CALL_ALLOWED` remain `NO`. See [KIS PAPER read-only connectivity](../phase10/KIS_PAPER_READONLY_CONNECTIVITY.md).
+
+```text
+PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_HARNESS_IMPLEMENTATION=LOCAL_CODE_READY
+READONLY_CONNECTIVITY_HARNESS_READY=YES
+REAL_KIS_CONNECTIVITY_VERIFIED=NO
+KIS_AUTHENTICATED_CALL=NO
+BROKER_CREDENTIALS_USED=NO
+PAPER_EXECUTION=NO
+REAL_PAPER_CALL_ALLOWED=NO
+CI_REAL_KIS_CALL=NO
+CI_KIS_SECRET_REQUIRED=NO
+MIGRATION_CHANGED=NO
+ALEMBIC_HEAD=0012_phase10_kis_paper_adapter
+NEXT_WORK=PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_HARNESS_CI_ACCEPTANCE_AND_MERGE
+```

@@ -42,7 +42,8 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 - Phase 8 implementation: `PASS` — PR #45, Foundation CI Run #131
 - Phase 10 KIS PAPER fake adapter: `PASS` — PR #47, Foundation CI Run #144 passed 649 tests with 0 skips. Fake-only submission and reconciliation; no actual KIS call or PAPER execution.
 - Phase 10 Stage A real read-only transport code: `PASS` — PR #48, Foundation CI Run #147 passed 679 tests, 0 skipped, 3 warnings, with disposable PostgreSQL. Backend and Frontend passed; migration 0012 is unchanged. Transport tests use `httpx.MockTransport`; no KIS authentication, credentials, connectivity, account binding, or PAPER execution was used. `PAPER_READY=NO`, `LIVE_READY=NO`, and `REAL_PAPER_CALL_ALLOWED=NO`. See [Phase 10 KIS PAPER Adapter](docs/phase10/KIS_PAPER_ADAPTER.md).
-- Next work after merge: `PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_ENABLEMENT_AUDIT`.
+- Phase 10 read-only connectivity harness: local implementation uses offline preflight, UUIDv4 scope IDs, explicit rate-profile inputs, a serial read sequence, and allowlisted external JSONL evidence. All tests use synthetic values and `httpx.MockTransport`; no KIS call, credential use, or PAPER execution occurred. See [KIS PAPER read-only connectivity](docs/phase10/KIS_PAPER_READONLY_CONNECTIVITY.md).
+- Next work: `PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_HARNESS_CI_ACCEPTANCE_AND_MERGE`.
 
 PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
 
@@ -425,3 +426,20 @@ NEXT_WORK=PHASE_10_REAL_PAPER_READONLY_TRANSPORT_CI_ACCEPTANCE_AND_MERGE
 PR #48 passed Foundation CI Run #147 on implementation head `6fad21486b8805b79aa54117d2c1d1303a1e12cb`: backend and frontend passed, with 679 tests passed, 0 skipped, and 3 warnings. Disposable PostgreSQL integration, Alembic check with no new operations, Ruff, mypy, wheel/sdist build, installed-wheel smoke, and dependency audits passed. The existing migration `0012_phase10_kis_paper_adapter` is unchanged.
 
 The separate synchronous HTTP transport supports token acquisition, balance, buy-availability, and paginated daily order-history reads against the fixed PAPER endpoint `https://openapivts.koreainvestment.com:29443`. HTTPS verification is enabled and redirects are disabled. It is default-disabled, requires `APP_ENV=PAPER`, an explicit enable flag, all four PAPER-only credentials, and an operator-supplied rate profile. The token cache is in-memory only and bounded to the earliest safe expiry and 24 hours; token acquisition and reads are rate-limited and single-flight/serialized as appropriate. Reads have bounded retry and sanitized evidence. The real class has no order, modify, cancel, WebSocket, or LIVE method; the execution service remains fake-only. CI uses `httpx.MockTransport` and requires no KIS credentials. No authenticated KIS call, account binding, or PAPER execution was performed. `PAPER_READY=NO`, `LIVE_READY=NO`, and `REAL_PAPER_CALL_ALLOWED=NO`. Next work after merge is `PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_ENABLEMENT_AUDIT`. See [Phase 10 KIS PAPER Adapter](docs/phase10/KIS_PAPER_ADAPTER.md).
+
+## Phase 10 read-only connectivity harness
+
+`services.kis_paper_readonly.cli` provides an offline `preflight`, a UUIDv4 `generate-scope-id`, and an explicit `run-read-sequence` for the future token → balance → optional availability → bounded order-history check. Plain invocation has no network behavior. The harness requires an exact clean-checkout `GIT_SHA`, all PAPER configuration values, an explicit operator-confirmed rate profile, a stable account scope ID, and a new JSONL evidence path outside the repository. It exposes only the read transport protocol. Harness tests use synthetic credentials and `httpx.MockTransport`; no KIS request has been made, and readiness remains local-code only. See [KIS PAPER read-only connectivity](docs/phase10/KIS_PAPER_READONLY_CONNECTIVITY.md).
+
+```text
+READONLY_CONNECTIVITY_HARNESS_READY=YES
+REAL_KIS_CONNECTIVITY_VERIFIED=NO
+KIS_AUTHENTICATED_CALL=NO
+BROKER_CREDENTIALS_USED=NO
+PAPER_EXECUTION=NO
+REAL_PAPER_CALL_ALLOWED=NO
+PAPER_READY=NO
+LIVE_READY=NO
+CI_REAL_KIS_CALL=NO
+CI_KIS_SECRET_REQUIRED=NO
+```

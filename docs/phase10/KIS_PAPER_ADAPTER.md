@@ -37,6 +37,27 @@ REAL_PAPER_CALL_ALLOWED=NO
 
 Provider request fields follow the official [KIS domestic-stock examples](https://github.com/koreainvestment/open-trading-api/tree/main/examples_llm/domestic_stock); actual credential/account binding and provider connectivity remain unverified. User configuration and provider-specific rate-profile confirmation are still pending.
 
+## Read-only connectivity harness
+
+The operator harness is under `services/kis_paper_readonly/`. It provides offline `preflight`, `generate-scope-id`, and explicit `run-read-sequence` commands. Plain invocation performs no network request. Preflight requires PAPER-only environment and mode, disabled trading guards, all four PAPER values present, exact runtime SHA, clean tracked/untracked source state, ignored local `.env`, a lowercase UUIDv4 scope, an explicit rate profile with source/date metadata, a reviewed read-only transport surface, and a new JSONL evidence path outside the repository.
+
+The authenticated command uses only `KISPaperReadTransport` methods and runs token, balance, optional operator-parameterized availability (`PDNO`, positive price, `ORD_DVSN=00`), then explicitly dated KST order history. The existing all-page order parser validates rows; zero rows is valid. Any failure stops later calls, and the harness adds no retries of its own. Its in-process leak scan checks console summary, candidate JSONL, and normalized errors against runtime secret values before output. The exact evidence field allowlist is documented in [KIS PAPER read-only connectivity](KIS_PAPER_READONLY_CONNECTIVITY.md).
+
+Harness implementation and tests use synthetic credentials and `httpx.MockTransport`; no KIS call has been made. It does not import the execution service or submission transport and has no order, cancel, or modify CLI option. Evidence is file-only; no persistence or migration was added. Migration head remains `0012_phase10_kis_paper_adapter`.
+
+```text
+READONLY_CONNECTIVITY_HARNESS_READY=YES
+REAL_KIS_CONNECTIVITY_VERIFIED=NO
+KIS_AUTHENTICATED_CALL=NO
+BROKER_CREDENTIALS_USED=NO
+PAPER_EXECUTION=NO
+REAL_PAPER_CALL_ALLOWED=NO
+PAPER_READY=NO
+LIVE_READY=NO
+CI_REAL_KIS_CALL=NO
+CI_KIS_SECRET_REQUIRED=NO
+```
+
 ## Bounded V1 contract
 
 - PAPER domestic cash equities, KOSPI/KOSDAQ, long only, KRX regular-session scope, serial single-order workflow.
