@@ -526,9 +526,7 @@ def test_fake_transport_models_token_preflight_timeout_and_malformed_response() 
 def test_reference_and_attempt_canonical_identities_are_stable() -> None:
     _, attempt, reference = _accepted_reference()
     row = normalize_order_query_row(_provider_row())
-    rebuilt = reference_from_query_row(
-        attempt=attempt, row=row, created_at=ATTEMPT_CREATED_AT
-    )
+    rebuilt = reference_from_query_row(attempt=attempt, row=row, created_at=ATTEMPT_CREATED_AT)
     assert rebuilt == reference
     assert attempt_matches_row(attempt, row)
     assert attempt.canonical_attempt
