@@ -717,3 +717,29 @@ NEXT_ENVIRONMENT=WORK
 ```
 
 Phase 9 bounded Trading Core acceptance is complete. This accepts synthetic internal OMS and reconciliation behavior only; it does not authorize KIS, broker transport, PAPER, LIVE, or operational trading. See [Phase 9 Trading Core](../phase9/TRADING_CORE.md).
+
+## Phase 10 KIS PAPER bounded adapter implementation — 2026-09-27
+
+The Phase 10 implementation is based on the official KIS Developers domestic-stock API Excel contract confirmed for this package on 2026-09-27. The provider workbook is intentionally not committed. The scope is PAPER request and response simulation using `FakeKISPaperTransport`; actual KIS network calls, account inquiries, credential use, token issuance, order submission, modify/cancel, and WebSocket are not implemented.
+
+The adapter requires a caller supplied positive integer LIMIT price and enforces the Phase 9 approved reference-notional ceiling. It uses no-margin `nrcvb_buy_amt` for BUY preflight and exact `PDNO` balance quantities for SELL preflight. One immutable submission attempt per exact OMS order is persisted before submission; UNKNOWN blocks resubmission and can only be resolved by all-page REST-query normalization and Phase 9 reconciliation. The exact persisted Phase 9 batch is revalidated through its public batch builder, preserving current-rights replay.
+
+```text
+PHASE_10_KIS_PAPER_ADAPTER_IMPLEMENTATION=IN_PROGRESS
+PHASE_10_STATUS=IN_PROGRESS_PENDING_CI
+MIGRATION=0012_phase10_kis_paper_adapter
+RESULT_GRADE=BOUNDED_KIS_PAPER_ADAPTER_SIMULATION
+REAL_KIS_NETWORK_TRANSPORT=NOT_IMPLEMENTED
+BROKER_TRANSPORT=FAKE_ONLY
+TRADING_ENABLE_GUARD_CHANGED=NO
+LIVE_ENABLE_GUARD_CHANGED=NO
+BOUNDED_TRADING_CORE_READY=YES
+BOUNDED_KIS_PAPER_ADAPTER_READY=NO
+TRADING_CORE_READY=NO
+PAPER_READY=NO
+LIVE_READY=NO
+REAL_PAPER_CALL_ALLOWED=NO
+NEXT_WORK=PHASE_10_KIS_PAPER_ADAPTER_CI_ACCEPTANCE_AND_MERGE
+```
+
+This branch implementation is not an acceptance closeout. Local checks do not promote readiness; CI acceptance and merge remain next. See [Phase 10 KIS PAPER Adapter](../phase10/KIS_PAPER_ADAPTER.md).

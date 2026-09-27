@@ -19,6 +19,21 @@ from sqlalchemy import Engine, func, insert, select, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 
+from core.brokers.kis_paper.adapter import (
+    KISPaperAttemptAlreadyConsumedError,
+    KISPaperExecutionService,
+)
+from core.brokers.kis_paper.contracts import (
+    KISExecutionContext,
+    KISPaperSubmissionAttempt,
+)
+from core.brokers.kis_paper.persistence import (
+    kis_paper_broker_order_references,
+    kis_paper_submission_attempts,
+    load_submission_attempt,
+    persist_submission_attempt,
+)
+from core.brokers.kis_paper.transport import FakeKISPaperTransport, KISOrderQueryPage
 from core.config import Settings
 from core.database import create_database_engine
 from core.market_data import portfolio as portfolio_module
@@ -156,6 +171,7 @@ from core.trading.service import (
 ROOT = Path(__file__).resolve().parents[1]
 AS_OF = date(2025, 3, 6)
 FUTURE_DATE = date(2025, 3, 7)
+P10_DATE = date(2026, 9, 25)
 TRUSTED_NOW = datetime(2026, 9, 25, 0, 0, tzinfo=UTC)
 RUN_STARTED_AT = datetime(2025, 3, 6, 0, 0, tzinfo=UTC)
 FETCHED_AT = datetime(2025, 3, 6, 0, 1, tzinfo=UTC)
@@ -1180,7 +1196,7 @@ def test_ranking_migration_publish_retry_immutability_binding_and_rollback(
                 connection.execute(
                     text("SELECT version_num FROM public.alembic_version")
                 ).scalar_one()
-                == "0011_phase9_trading_core"
+                == "0012_phase10_kis_paper_adapter"
             )
 
         pin, policy_version = _persisted_dataset(engine, store)
@@ -1480,7 +1496,7 @@ def test_backtest_migration_authority_publication_retry_immutability_rollback_an
                 connection.execute(
                     text("SELECT version_num FROM public.alembic_version")
                 ).scalar_one()
-                == "0011_phase9_trading_core"
+                == "0012_phase10_kis_paper_adapter"
             )
         pinned_dataset, policy_version = _persisted_dataset(
             engine,
@@ -2105,6 +2121,269 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
         )
         assert len(second_ready.batch.oms_orders) == len(second_ready.batch.intents)
 
+        p10_orders = second_ready.batch.oms_orders
+        accepted_order = next(order for order in p10_orders if order.short_code == "000001")
+        unknown_order = next(order for order in p10_orders if order.short_code == "000002")
+        p10_context = KISExecutionContext(
+            paper_account_scope_id="00000000-0000-4000-8000-000000000010",
+            trading_date_kst=P10_DATE,
+        )
+
+        def query_row(
+            order,
+            *,
+            order_number: str,
+            branch: str,
+            order_time: str,
+            filled: int,
+        ) -> dict[str, str]:
+            return {
+                "ord_dt": P10_DATE.strftime("%Y%m%d"),
+                "ord_gno_brno": branch,
+                "odno": order_number,
+                "orgn_odno": "",
+                "ord_tmd": order_time,
+                "pdno": order.short_code,
+                "sll_buy_dvsn_cd": "02" if order.side.value == "BUY" else "01",
+                "excg_id_dvsn_cd": "KRX",
+                "ord_qty": str(order.requested_quantity),
+                "ord_unpr": "100",
+                "tot_ccld_qty": str(filled),
+                "tot_ccld_amt": str(filled * 100),
+                "rmn_qty": str(order.requested_quantity - filled),
+                "rjct_qty": "0",
+                "cncl_cfrm_qty": "0",
+                "cncl_yn": "N",
+                "avg_prvs": "100" if filled else "0",
+            }
+
+        fake_irrelevant_rows = tuple(
+            {
+                "ord_dt": P10_DATE.strftime("%Y%m%d"),
+                "ord_gno_brno": "00999",
+                "odno": f"FAKE-{index:02d}",
+                "orgn_odno": "",
+                "ord_tmd": "090000",
+                "pdno": "999999",
+                "sll_buy_dvsn_cd": "02",
+                "excg_id_dvsn_cd": "KRX",
+                "ord_qty": "1",
+                "ord_unpr": "100",
+                "tot_ccld_qty": "0",
+                "tot_ccld_amt": "0",
+                "rmn_qty": "1",
+                "rjct_qty": "0",
+                "cncl_cfrm_qty": "0",
+                "cncl_yn": "N",
+                "avg_prvs": "0",
+            }
+            for index in range(15)
+        )
+        accepted_transport = FakeKISPaperTransport(
+            buy_preflight_response={
+                "rt_cd": "0",
+                "output": {"nrcvb_buy_amt": str(accepted_order.reference_notional_krw)},
+            },
+            submission_response={
+                "rt_cd": "0",
+                "output": {
+                    "KRX_FWDG_ORD_ORGNO": "00301",
+                    "ODNO": "P10-ACCEPTED-1",
+                    "ORD_TMD": "090101",
+                },
+            },
+        )
+        accepted_service = KISPaperExecutionService(
+            engine=engine,
+            store=store,
+            transport=accepted_transport,
+        )
+        accepted_result = accepted_service.submit_order(
+            order_sha256=accepted_order.order_sha256,
+            limit_price_krw=100,
+            context=p10_context,
+        )
+        assert accepted_result.disposition.value == "ACCEPTED"
+        assert accepted_transport.submit_calls == 1
+        accepted_query_transport = FakeKISPaperTransport(
+            query_pages=(
+                KISOrderQueryPage(output1=fake_irrelevant_rows),
+                KISOrderQueryPage(
+                    output1=(
+                        query_row(
+                            accepted_order,
+                            order_number="P10-ACCEPTED-1",
+                            branch="00301",
+                            order_time="090101",
+                            filled=1,
+                        ),
+                    )
+                ),
+            )
+        )
+        accepted_reconciliation = KISPaperExecutionService(
+            engine=engine,
+            store=store,
+            transport=accepted_query_transport,
+        ).reconcile_order(order_sha256=accepted_order.order_sha256)
+        assert accepted_reconciliation.correlation is not None
+        assert accepted_reconciliation.correlation.page_count == 2
+        assert accepted_reconciliation.projection.state == OMSState.PARTIALLY_FILLED
+        assert accepted_query_transport.query_calls == 2
+
+        accepted_restart_transport = FakeKISPaperTransport()
+        with pytest.raises(KISPaperAttemptAlreadyConsumedError):
+            KISPaperExecutionService(
+                engine=engine,
+                store=store,
+                transport=accepted_restart_transport,
+            ).submit_order(
+                order_sha256=accepted_order.order_sha256,
+                limit_price_krw=100,
+                context=p10_context,
+            )
+        assert accepted_restart_transport.submit_calls == 0
+        assert accepted_restart_transport.token_calls == 0
+        assert accepted_restart_transport.buy_preflight_calls == 0
+
+        unknown_transport = FakeKISPaperTransport(
+            buy_preflight_response={
+                "rt_cd": "0",
+                "output": {"nrcvb_buy_amt": str(unknown_order.reference_notional_krw)},
+            },
+            submission_error=TimeoutError("synthetic timeout"),
+        )
+        unknown_service = KISPaperExecutionService(
+            engine=engine,
+            store=store,
+            transport=unknown_transport,
+        )
+        unknown_result = unknown_service.submit_order(
+            order_sha256=unknown_order.order_sha256,
+            limit_price_krw=100,
+            context=p10_context,
+        )
+        assert unknown_result.disposition.value == "UNKNOWN"
+        assert unknown_transport.submit_calls == 1
+        unknown_query_transport = FakeKISPaperTransport(
+            query_pages=(
+                KISOrderQueryPage(
+                    output1=(
+                        query_row(
+                            unknown_order,
+                            order_number="P10-UNKNOWN-2",
+                            branch="00302",
+                            order_time="090202",
+                            filled=2,
+                        ),
+                    )
+                ),
+            )
+        )
+        unknown_reconciliation = KISPaperExecutionService(
+            engine=engine,
+            store=store,
+            transport=unknown_query_transport,
+        ).reconcile_order(order_sha256=unknown_order.order_sha256)
+        assert unknown_reconciliation.projection.state == OMSState.PARTIALLY_FILLED
+        assert any(
+            finding.finding_type.value == "UNKNOWN_RESOLVED"
+            and finding.order_sha256 == unknown_order.order_sha256
+            for finding in unknown_reconciliation.reconciliation.reconciliation.findings
+        )
+        assert unknown_query_transport.query_calls == 1
+        unknown_restart_transport = FakeKISPaperTransport()
+        with pytest.raises(KISPaperAttemptAlreadyConsumedError):
+            KISPaperExecutionService(
+                engine=engine,
+                store=store,
+                transport=unknown_restart_transport,
+            ).submit_order(
+                order_sha256=unknown_order.order_sha256,
+                limit_price_krw=100,
+                context=p10_context,
+            )
+        assert unknown_restart_transport.submit_calls == 0
+
+        accepted_attempt = load_submission_attempt(
+            engine=engine, oms_order_sha256=accepted_order.order_sha256
+        )
+        assert accepted_attempt is not None
+        invalid_attempt_values = accepted_attempt.model_dump(
+            mode="python", exclude={"attempt_sha256"}
+        )
+        invalid_attempt_values["oms_order_sha256"] = "f" * 64
+        invalid_attempt = KISPaperSubmissionAttempt.model_validate(
+            {
+                **invalid_attempt_values,
+                "attempt_sha256": canonical_sha256(invalid_attempt_values),
+            }
+        )
+        with pytest.raises(DBAPIError):
+            persist_submission_attempt(engine=engine, attempt=invalid_attempt)
+        with engine.connect() as connection:
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(kis_paper_submission_attempts)
+                    .where(
+                        kis_paper_submission_attempts.c.attempt_sha256
+                        == invalid_attempt.attempt_sha256
+                    )
+                ).scalar_one()
+                == 0
+            )
+
+        with engine.begin() as connection:
+            for order in (accepted_order, unknown_order):
+                assert (
+                    connection.execute(
+                        select(func.count())
+                        .select_from(kis_paper_submission_attempts)
+                        .where(
+                            kis_paper_submission_attempts.c.oms_order_sha256 == order.order_sha256
+                        )
+                    ).scalar_one()
+                    == 1
+                )
+            accepted_attempt = load_submission_attempt(
+                engine=engine, oms_order_sha256=accepted_order.order_sha256
+            )
+            assert accepted_attempt is not None
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(kis_paper_broker_order_references)
+                    .where(
+                        kis_paper_broker_order_references.c.attempt_sha256
+                        == accepted_attempt.attempt_sha256
+                    )
+                ).scalar_one()
+                == 1
+            )
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(kis_paper_submission_attempts)
+                        .where(
+                            kis_paper_submission_attempts.c.attempt_sha256
+                            == accepted_attempt.attempt_sha256
+                        )
+                        .values(paper_account_scope_id="mutated-scope")
+                    )
+            accepted_reference = accepted_result.broker_order_reference
+            assert accepted_reference is not None
+            with pytest.raises(DBAPIError):
+                with connection.begin_nested():
+                    connection.execute(
+                        update(kis_paper_broker_order_references)
+                        .where(
+                            kis_paper_broker_order_references.c.broker_order_reference_sha256
+                            == accepted_reference.broker_order_reference_sha256
+                        )
+                        .values(paper_account_scope_id="mutated-scope")
+                    )
+
         risk_blocked_definition = trading_definition.model_copy(
             update={
                 "trading_core_version": "v1-quantity-blocked",
@@ -2676,5 +2955,35 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
                 portfolio_snapshot_sha256=genesis.snapshot.portfolio_snapshot_sha256,
                 definition=trading_definition,
             )
+        rights_revoked_transport = FakeKISPaperTransport(
+            buy_preflight_response={
+                "rt_cd": "0",
+                "output": {"nrcvb_buy_amt": str(first_order.reference_notional_krw)},
+            },
+            submission_response={
+                "rt_cd": "0",
+                "output": {
+                    "KRX_FWDG_ORD_ORGNO": "00303",
+                    "ODNO": "MUST-NOT-SUBMIT",
+                    "ORD_TMD": "090303",
+                },
+            },
+        )
+        with pytest.raises(TradingCoreAuthorityError):
+            KISPaperExecutionService(
+                engine=engine,
+                store=store,
+                transport=rights_revoked_transport,
+            ).submit_order(
+                order_sha256=first_order.order_sha256,
+                limit_price_krw=100,
+                context=KISExecutionContext(
+                    paper_account_scope_id="00000000-0000-4000-8000-000000000011",
+                    trading_date_kst=P10_DATE,
+                ),
+            )
+        assert rights_revoked_transport.token_calls == 0
+        assert rights_revoked_transport.buy_preflight_calls == 0
+        assert rights_revoked_transport.submit_calls == 0
     finally:
         engine.dispose()

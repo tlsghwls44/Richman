@@ -10,6 +10,10 @@ from sqlalchemy import delete, inspect, select
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.exc import IntegrityError
 
+from core.brokers.kis_paper.persistence import (
+    kis_paper_broker_order_references,
+    kis_paper_submission_attempts,
+)
 from core.config import Settings
 from core.database import create_database_engine
 from core.market_data.canonical import (
@@ -72,6 +76,8 @@ EXPECTED_TABLES = {
     "oms_events",
     "reconciliation_runs",
     "reconciliation_findings",
+    "kis_paper_submission_attempts",
+    "kis_paper_broker_order_references",
     "raw_artifacts",
     "research_run_input_pins",
     "sector_assignments",
@@ -170,6 +176,8 @@ def _manifest_fixture() -> tuple[ArtifactCaptureRef, ValidationFinding, DatasetM
 
 def test_metadata_declares_only_bounded_market_data_tables() -> None:
     assert market_data_metadata.schema == MARKET_DATA_SCHEMA
+    assert kis_paper_submission_attempts in market_data_metadata.tables.values()
+    assert kis_paper_broker_order_references in market_data_metadata.tables.values()
     assert set(market_data_metadata.tables) == {
         f"{MARKET_DATA_SCHEMA}.{name}" for name in EXPECTED_TABLES
     }
@@ -201,7 +209,7 @@ def test_market_data_schema_constraints_and_lineage(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0011_phase9_trading_core"
+                == "0012_phase10_kis_paper_adapter"
             )
 
             expected_primary_keys = {
@@ -684,7 +692,7 @@ def test_market_data_downgrade_preserves_public_and_reupgrades(
                 connection.exec_driver_sql(
                     "SELECT version_num FROM public.alembic_version"
                 ).scalar_one()
-                == "0011_phase9_trading_core"
+                == "0012_phase10_kis_paper_adapter"
             )
     finally:
         engine.dispose()
