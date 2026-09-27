@@ -27,9 +27,9 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 
 ### Current Position
 
-- Current Phase: Phase 9 — Trading Core (bounded implementation pending Foundation CI)
-- Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking; Phase 6 Backtesting; Phase 7 Sector / Regime; Phase 8 Portfolio
-- Phase 9 Trading Core implementation is underway from `main@97ffeb05e515e24d42b501696a4974deb831cfc1`. It derives intents from exact published Portfolio deltas after current-rights replay, applies all-or-nothing bounded risk, persists internal OMS orders and immutable events, reconstructs state by event replay, and records normalized order reconciliation. Result grade is `BOUNDED_TRADING_CORE_SIMULATION`; broker transport, KIS calls, PAPER execution, and LIVE enablement remain out of scope. See [Phase 9 Trading Core](docs/phase9/TRADING_CORE.md).
+- Current Phase: Phase 9 — Trading Core (bounded acceptance PASS; broker/PAPER/LIVE gates closed)
+- Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking; Phase 6 Backtesting; Phase 7 Sector / Regime; Phase 8 Portfolio; Phase 9 bounded Trading Core
+- Phase 9 Trading Core: `PASS` — PR #46, Foundation CI Run #137. The accepted bounded core replays exact Portfolio authority with current-rights checks, derives and risk-gates intents, and persists internal OMS events and reconciliation. Result grade is `BOUNDED_TRADING_CORE_SIMULATION`; there is no broker transport, KIS call, PAPER execution, or LIVE enablement. See [Phase 9 Trading Core](docs/phase9/TRADING_CORE.md).
 - P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
 - P2-10: `PASS` (bounded exact-pin research fixture acceptance)
 - Phase 2 bounded implementation: `COMPLETE`
@@ -40,7 +40,7 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 - Phase 7 Sector / Regime: `PASS` — `BOUNDED_SECTOR_REGIME_RESEARCH` only; descriptive evidence, not portfolio exposure or a timing signal
 - Phase 8 Portfolio: `PASS` — `BOUNDED_RESEARCH_PORTFOLIO`; portfolio construction only, with no broker or execution authority
 - Phase 8 implementation: `PASS` — PR #45, Foundation CI Run #131
-- Next work: `PHASE_9_TRADING_CORE_BOUNDED_IMPLEMENTATION`
+- Next work: `PHASE_10_KIS_PAPER_READ_ONLY_IMPLEMENTATION_AUDIT`
 
 PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
 
@@ -57,7 +57,7 @@ PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned f
 | Phase 6 | Backtesting | ✅ PASS — BOUNDED SYNTHETIC SIMULATOR |
 | Phase 7 | Sector / Regime | ✅ PASS — BOUNDED DESCRIPTIVE RESEARCH SNAPSHOT |
 | Phase 8 | Portfolio | ✅ PASS — BOUNDED RESEARCH PORTFOLIO; NO BROKER / EXECUTION AUTHORITY |
-| Phase 9 | Trading Core | ⬜ NOT_STARTED |
+| Phase 9 | Trading Core | ✅ PASS — BOUNDED SIMULATION; NO BROKER AUTHORITY |
 | Phase 10 | KIS PAPER | ⬜ NOT_STARTED |
 | Phase 11 | Dashboard | ⬜ NOT_STARTED |
 | Phase 12 | Operations | ⬜ NOT_STARTED |
@@ -206,6 +206,39 @@ TRADING_CORE_READY=NO
 PAPER_READY=NO
 LIVE_READY=NO
 NEXT_WORK=PHASE_9_TRADING_CORE_BOUNDED_IMPLEMENTATION
+NEXT_ENVIRONMENT=WORK
+```
+
+### Phase 9 Trading Core acceptance closeout — 2026-09-27
+
+PR #46 passed Foundation CI Run #137 on acceptance head `2d50af057905a6897c86cdcd33576b25cb110364`. Backend and Frontend passed; the disposable PostgreSQL run completed 625 tests with 3 warnings. Migration `0011_phase9_trading_core`, Alembic check, wheel/sdist build, installed-wheel smoke, and dependency audit passed.
+
+Rework history is retained: Run #134 exposed child-row readback ordering and was addressed in `1a8097f6577a6204bb22142a55590706d2b4b0fb`; Run #135 exposed global TradingIntent persistence scope and was addressed in `917817ea1f672b1daf3f0c8b4a40e31ab422e822`. Run #136 exposed a stale test expectation before rights revocation. Commit `2d50af057905a6897c86cdcd33576b25cb110364` now checks exact retry reuse before revocation and checks Trading Core rejection immediately after actual source-rights revocation. Trading semantics and migration 0011 were unchanged by this acceptance-harness correction.
+
+Phase 9 is accepted as `BOUNDED_TRADING_CORE_SIMULATION` only. No KIS API, broker credentials, broker transport, PAPER execution, or LIVE enablement was used. Trading and live enablement remain disabled.
+
+```text
+PHASE_9_TRADING_CORE_ACCEPTANCE=PASS
+PHASE_9_TRADING_CORE_STATUS=PASS
+PHASE_9_IMPLEMENTATION_COMPLETE=YES
+PHASE_9_PR=46
+PHASE_9_ACCEPTANCE_HEAD=2d50af057905a6897c86cdcd33576b25cb110364
+FOUNDATION_CI=PASS_RUN_137
+PYTEST=625_PASSED_3_WARNINGS
+POSTGRES_TRADING_CORE_INTEGRATION=PASS
+MIGRATION_0011=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+BOUNDED_TRADING_CORE_READY=YES
+P2_RESEARCH_DATASET_READY=YES
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+BACKTEST_GRADE_READY=NO
+RESULT_GRADE=BOUNDED_TRADING_CORE_SIMULATION
+TRADING_CORE_READY=NO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=PHASE_10_KIS_PAPER_READ_ONLY_IMPLEMENTATION_AUDIT
 NEXT_ENVIRONMENT=WORK
 ```
 

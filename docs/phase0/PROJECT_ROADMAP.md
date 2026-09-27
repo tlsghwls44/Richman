@@ -637,7 +637,7 @@ Foundation CI Run #131 passed on the exact rework head. Disposable PostgreSQL ra
 
 The accepted Portfolio retains exact Ranking and Sector/Regime authority and current-rights replay. It uses exact signal-date Daily CLOSE only as a valuation/reference input, floors equal selected notionals to integer quantities, preserves reserve cash, enforces name/opaque-sector/turnover caps without optimization, and publishes immutable target deltas. These deltas are desired quantity transitions, not broker orders. The result grade is `BOUNDED_RESEARCH_PORTFOLIO`; adjusted-price and corporate-action authority, full session-calendar evidence, PIT dataset readiness, backtest-grade readiness, Trading Core, PAPER and LIVE remain unapproved. See [Phase 8 Portfolio](../phase8/PORTFOLIO.md) for detailed contracts and limitations.
 
-## Phase 9 Trading Core bounded implementation
+## Phase 9 Trading Core acceptance closeout — 2026-09-27
 
 The implementation starts from `main@97ffeb05e515e24d42b501696a4974deb831cfc1` on `feat/phase9-trading-core`. Its public batch builder accepts an exact Portfolio SHA and a versioned Trading Core definition, resolves only a published Portfolio, checks canonical rows, replays current rights through Phase 8's authoritative Ranking and Sector/Regime path, reconstructs the exact Portfolio, and then derives `NONZERO_PORTFOLIO_DELTA_V1` intents. Caller supplied delta and risk-approved intent lists are not an authority input.
 
@@ -645,43 +645,65 @@ The bounded risk gate uses exact integer quantities and reference notionals. `AL
 
 Migration `0011_phase9_trading_core` adds exact Portfolio and delta lineage, batch-atomic publication, immutable identity rows, event-source persistence, and append-only reconciliation records. The result is `BOUNDED_TRADING_CORE_SIMULATION`; it is not broker execution evidence. `BROKER_TRANSPORT=NONE`; Phase 9 does not call KIS, use broker credentials, execute PAPER, or enable LIVE. Settings safety remains unchanged. Phase 10 owns official API research, authentication, PAPER account binding, adapter transport, real PAPER execution and broker/account reconciliation.
 
+Run #134 failed on persisted child-row readback; commit `1a8097f6577a6204bb22142a55590706d2b4b0fb` corrected identity-keyed readback. Run #135 exposed global TradingIntent persistence scope; commit `917817ea1f672b1daf3f0c8b4a40e31ab422e822` made persistence identities batch-scoped. Run #136 then failed on a stale harness assertion placed before rights revocation. Commit `2d50af057905a6897c86cdcd33576b25cb110364` now proves the pre-revocation exact retry is reused and separately proves that the same batch request is rejected immediately after source rights are actually revoked. The harness correction changed no Trading Core semantics and did not alter migration 0011.
+
+Foundation CI Run #137 passed on the exact acceptance head `2d50af057905a6897c86cdcd33576b25cb110364`: Backend and Frontend passed, and disposable PostgreSQL ran the full suite with 625 passed and 3 warnings. PostgreSQL applied migration 0011; the current-schema Alembic check reported no new upgrade operations. Wheel/sdist build, installed-wheel smoke, and dependency audit passed.
+
 ```text
 PHASE_9_TRADING_CORE_IMPLEMENTATION=PASS
-PHASE_9_STATUS=IN_PROGRESS_PENDING_CI
+PHASE_9_TRADING_CORE_ACCEPTANCE=PASS
+PHASE_9_TRADING_CORE_STATUS=PASS
+PHASE_9_STATUS=PASS
+PHASE_9_IMPLEMENTATION_COMPLETE=YES
+PR_NUMBER=46
 BASELINE_MAIN_SHA=97ffeb05e515e24d42b501696a4974deb831cfc1
-TRADING_CORE_CONTRACT=PASS
-PORTFOLIO_AUTHORITY=CURRENT_RIGHTS_REPLAY_AND_EXACT_RECONSTRUCTION
-CURRENT_RIGHTS_RECHECK=IMPLEMENTED_PENDING_POSTGRES
+PHASE_9_ACCEPTANCE_HEAD=2d50af057905a6897c86cdcd33576b25cb110364
+FOUNDATION_CI=PASS_RUN_137
+BACKEND_FOUNDATION=PASS
+FRONTEND_FOUNDATION=PASS
+PYTEST=625_PASSED_3_WARNINGS
+POSTGRES_TRADING_CORE_INTEGRATION=PASS
+MIGRATION_0011=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+PORTFOLIO_AUTHORITY=PASS
+CURRENT_RIGHTS_RECHECK=PASS
 INTENT_POLICY=NONZERO_PORTFOLIO_DELTA_V1
-NO_ACTION_POLICY=DETERMINISTIC_NO_ACTION
-SIDE_MAPPING=POSITIVE_BUY_NEGATIVE_SELL_ABSOLUTE_QUANTITY
+NO_ACTION_POLICY=PASS
+SIDE_MAPPING=PASS
 NO_SHORT_GUARD=PASS
-RISK_POLICY=BOUNDED_REFERENCE_NOTIONAL_RISK_V1
-ALL_OR_NOTHING_BATCH_RISK=ALL_OR_NOTHING_BATCH_RISK_V1
-RISK_DECISIONS=VERSIONED_PER_INTENT
-OMS_ORDER_CONTRACT=INTERNAL_READY_ORDER_NO_BROKER_ID
-OMS_STATE_MACHINE=OMS_STATE_MACHINE_V1
-PARTIAL_FILL_MODEL=CUMULATIVE_MONOTONIC_INTEGER
-UNKNOWN_STATE_POLICY=EXPLICIT_RECONCILIATION_REQUIRED
-AUTO_RESUBMIT=FORBIDDEN
-EVENT_SOURCING=IMMUTABLE_APPEND_ONLY_REPLAY
-DUPLICATE_EVENT_IDEMPOTENCY=EXACT_SEMANTICS_REUSE
+RISK_POLICY=PASS
+ALL_OR_NOTHING_BATCH_RISK=PASS
+RISK_BLOCKED_ZERO_OMS_ORDERS=PASS
+READY_BATCH=PASS
+OMS_ORDER_CONTRACT=PASS
+OMS_STATE_MACHINE=PASS
+CANCEL_FILL_RACE=PASS
+PARTIAL_FILL_MODEL=PASS
+OVERFILL_REJECTED=PASS
+FILL_REGRESSION_REJECTED=PASS
+EVENT_SOURCING=PASS
+DUPLICATE_EVENT_IDEMPOTENCY=PASS
 CONFLICTING_DUPLICATE_REJECTION=PASS
-CRASH_RESTART_REPLAY=PERSISTED_EVENT_HISTORY_ONLY
-RECONCILIATION_CONTRACT=ORDER_RECONCILIATION_V1
-UNKNOWN_RECONCILIATION=EXPLICIT_RESOLUTION_EVENT
-EXTERNAL_ORPHAN_HANDLING=FINDING_ONLY
-TRADING_CORE_PERSISTENCE=0011_phase9_trading_core
-IDEMPOTENCY=DETERMINISTIC_HASH_AND_EXACT_RETRY
-IMMUTABILITY=IDENTITY_ROWS_EVENTS_AND_FINDINGS
-ATOMICITY=BATCH_AND_ORDER_EVENT_TRANSACTIONS
-PUBLIC_BOUNDARY_REVALIDATION=FRESH_CANONICAL_RECONSTRUCTION
+UNKNOWN_STATE_POLICY=PASS
+AUTO_RESUBMIT=FORBIDDEN
+UNKNOWN_RECONCILIATION=PASS
+CRASH_RESTART_REPLAY=PASS
+RECONCILIATION_CONTRACT=PASS
+NON_UNKNOWN_SILENT_CORRECTION=FORBIDDEN
+EXTERNAL_ORPHAN_HANDLING=PASS
+RECONCILIATION_PERSISTENCE=PASS
+IDEMPOTENCY=PASS
+CONFLICT_REJECTION=PASS
+IMMUTABILITY=PASS
+ATOMICITY=PASS
+PUBLIC_BOUNDARY_REVALIDATION=PASS
 BROKER_TRANSPORT=NONE
 KIS_API_CALLED=NO
 BROKER_CREDENTIALS_USED=NO
 TRADING_ENABLE_GUARD_CHANGED=NO
 LIVE_ENABLE_GUARD_CHANGED=NO
 RESULT_GRADE=BOUNDED_TRADING_CORE_SIMULATION
+BOUNDED_TRADING_CORE_READY=YES
 P2_RESEARCH_DATASET_READY=YES
 P2_PIT_DATASET_READY=NO
 P2_BOUNDED_INGEST_READY=NO
@@ -690,17 +712,8 @@ BACKTEST_GRADE_READY=NO
 TRADING_CORE_READY=NO
 PAPER_READY=NO
 LIVE_READY=NO
-MIGRATION_CHANGED=YES
-TEST_RESULT=501_PASSED_119_SKIPPED_3_WARNINGS
-POSTGRES_INTEGRATION=SKIPPED_LOCAL
-POSTGRES_SKIP_REASON=TEST_DATABASE_URL_UNSET
-RUFF=PASS
-MYPY=PASS
-GIT_DIFF_CHECK=PASS
-OFFLINE_MIGRATION_SQL=PASS
-ALEMBIC_CHECK=PENDING_POSTGRES
-DOCS_UPDATED=YES
-NEXT_WORK=PHASE_9_FOUNDATION_CI_AND_ACCEPTANCE
+NEXT_WORK=PHASE_10_KIS_PAPER_READ_ONLY_IMPLEMENTATION_AUDIT
+NEXT_ENVIRONMENT=WORK
 ```
 
-Local implementation completion is separate from Phase 9 acceptance. Foundation CI with disposable PostgreSQL decides migration, Alembic parity, exact lineage, transactional publication, event concurrency/restart, and current-rights acceptance. See [Phase 9 Trading Core](../phase9/TRADING_CORE.md).
+Phase 9 bounded Trading Core acceptance is complete. This accepts synthetic internal OMS and reconciliation behavior only; it does not authorize KIS, broker transport, PAPER, LIVE, or operational trading. See [Phase 9 Trading Core](../phase9/TRADING_CORE.md).

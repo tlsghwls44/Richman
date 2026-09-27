@@ -1,6 +1,6 @@
 # Phase 9 Trading Core
 
-Status: `IN_PROGRESS_PENDING_CI`. Result grade: `BOUNDED_TRADING_CORE_SIMULATION`.
+Status: `PASS`. Result grade: `BOUNDED_TRADING_CORE_SIMULATION`.
 
 Phase 9 consumes one exact, published `PortfolioSnapshot` by SHA and a freshly reconstructed `TradingCoreDefinition`. The public batch builder does not accept caller supplied deltas, holdings, prices, quantities, ranking inputs, or approved intents. It reloads the published canonical Portfolio, checks its child rows, replays the persisted Ranking and Sector/Regime lineage against current source rights, reconstructs the Portfolio, and requires the exact snapshot SHA and canonical bytes to match before deriving any intent.
 
@@ -53,4 +53,46 @@ Initial publication inserts the batch, all intents, all risk decisions, and the 
 
 `BROKER_TRANSPORT=NONE`. Phase 9 does not call KIS, issue credentials, query an account, submit or cancel a real order, look up a broker order number, or execute PAPER or LIVE. Foundation safety remains `TRADING_ENABLED=false` and `LIVE_TRADING_ENABLED=false`; `TradingMode.LIVE` remains unavailable. `TRADING_CORE_READY=NO`, `PAPER_READY=NO`, and `LIVE_READY=NO` remain.
 
-Phase 10 is the first phase for official KIS API research, authentication, PAPER account binding, broker adapter, actual PAPER submission, broker order lookup, timeout behavior against the adapter, actual partial-fill behavior, and account/position reconciliation. Phase 9 implementation completion is pending Foundation CI and PostgreSQL acceptance.
+## Acceptance closeout — 2026-09-27
+
+Foundation CI Run #137 passed on acceptance head `2d50af057905a6897c86cdcd33576b25cb110364`. Backend and Frontend jobs passed; disposable PostgreSQL ran the full suite with 625 passed and 3 warnings. Migration `0011_phase9_trading_core` upgraded in the PostgreSQL test fixture, Alembic reported no new upgrade operations, and wheel/sdist build, installed-wheel smoke, and dependency audit passed.
+
+The failed runs remain documented: Run #134 found child-row readback ordering, fixed by `1a8097f6577a6204bb22142a55590706d2b4b0fb`; Run #135 found global TradingIntent persistence scope, fixed by `917817ea1f672b1daf3f0c8b4a40e31ab422e822`; Run #136 found that the test expected rights denial before any revocation. Acceptance commit `2d50af057905a6897c86cdcd33576b25cb110364` now verifies that an exact retry is reused while rights are active and that the same Trading request is denied after the source policy is actually marked `REVOKED`. The acceptance harness correction did not change Trading Core semantics or migration 0011.
+
+```text
+PHASE_9_TRADING_CORE_ACCEPTANCE=PASS
+PHASE_9_TRADING_CORE_STATUS=PASS
+PHASE_9_IMPLEMENTATION_COMPLETE=YES
+PHASE_9_PR=46
+PHASE_9_ACCEPTANCE_HEAD=2d50af057905a6897c86cdcd33576b25cb110364
+FOUNDATION_CI=PASS_RUN_137
+PYTEST=625_PASSED_3_WARNINGS
+POSTGRES_TRADING_CORE_INTEGRATION=PASS
+MIGRATION_0011=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+PORTFOLIO_AUTHORITY=PASS
+CURRENT_RIGHTS_RECHECK=PASS
+IDEMPOTENCY=PASS
+CONFLICT_REJECTION=PASS
+IMMUTABILITY=PASS
+ATOMICITY=PASS
+BROKER_TRANSPORT=NONE
+KIS_API_CALLED=NO
+BROKER_CREDENTIALS_USED=NO
+TRADING_ENABLED=false
+LIVE_TRADING_ENABLED=false
+RESULT_GRADE=BOUNDED_TRADING_CORE_SIMULATION
+BOUNDED_TRADING_CORE_READY=YES
+P2_RESEARCH_DATASET_READY=YES
+P2_PIT_DATASET_READY=NO
+P2_BOUNDED_INGEST_READY=NO
+MARKET_DATA_GATE=NO_GO
+BACKTEST_GRADE_READY=NO
+TRADING_CORE_READY=NO
+PAPER_READY=NO
+LIVE_READY=NO
+NEXT_WORK=PHASE_10_KIS_PAPER_READ_ONLY_IMPLEMENTATION_AUDIT
+NEXT_ENVIRONMENT=WORK
+```
+
+Phase 10 is the next strict, read-only KIS API contract audit. It must not be treated as authorization for authenticated requests or actual PAPER execution. Phase 9 accepts the bounded synthetic Trading Core only; broker/PAPER/LIVE readiness remains closed.
