@@ -295,7 +295,7 @@ class NormalizedKISOrderRow(ContractModel):
     remaining_quantity: int = Field(strict=True, ge=0)
     rejected_quantity: int = Field(strict=True, ge=0)
     cancel_confirmed_quantity: int = Field(strict=True, ge=0)
-    cancel_indicator: Literal["Y", "N"]
+    cancel_indicator: Literal["Y", "N", ""]
     average_price_krw: int = Field(strict=True, ge=0)
 
     @model_validator(mode="after")

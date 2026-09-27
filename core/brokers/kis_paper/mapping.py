@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import cast
+from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
@@ -27,6 +28,8 @@ from core.trading.contracts import OMSOrder, OrderSide
 _PROVIDER_UINT_RE = re.compile(r"^[0-9]+$")
 _PROVIDER_DATE_RE = re.compile(r"^[0-9]{8}$")
 _ORDER_TIME_RE = re.compile(r"^[0-9]{6}$")
+KST = ZoneInfo("Asia/Seoul")
+UNKNOWN_MATCH_MAX_AGE = timedelta(minutes=5)
 
 
 class KISProviderContractError(ValueError):
@@ -104,6 +107,12 @@ def _provider_uint(value: object, field: str, *, positive: bool = False) -> int:
     if positive and parsed <= 0:
         raise KISProviderContractError(f"provider {field} must be positive")
     return parsed
+
+
+def _provider_cancel_indicator(value: object) -> str:
+    if not isinstance(value, str) or value not in {"Y", "N", ""}:
+        raise KISProviderContractError("provider cncl_yn is malformed")
+    return value
 
 
 def _successful_response(response: object, *, operation: str) -> Mapping[str, object]:
@@ -300,7 +309,7 @@ def normalize_order_query_row(row: object) -> NormalizedKISOrderRow:
             "remaining_quantity": _provider_uint(row.get("rmn_qty"), "rmn_qty"),
             "rejected_quantity": _provider_uint(row.get("rjct_qty"), "rjct_qty"),
             "cancel_confirmed_quantity": _provider_uint(row.get("cncl_cfrm_qty"), "cncl_cfrm_qty"),
-            "cancel_indicator": _provider_text(row.get("cncl_yn"), "cncl_yn"),
+            "cancel_indicator": _provider_cancel_indicator(row.get("cncl_yn")),
             "average_price_krw": _provider_uint(row.get("avg_prvs"), "avg_prvs"),
         }
         return NormalizedKISOrderRow.model_validate(values)
@@ -341,16 +350,25 @@ def reference_from_query_row(
 
 
 def attempt_matches_row(attempt: KISPaperSubmissionAttempt, row: NormalizedKISOrderRow) -> bool:
-    """Match only fields known before an ambiguous submission; caller requires one row."""
+    """Match the request fingerprint only within the persisted attempt's KST time window."""
 
-    return (
+    if not (
         row.trading_date_kst == attempt.trading_date_kst
         and row.pdno == attempt.pdno
         and row.side == attempt.side
         and row.requested_quantity == attempt.requested_quantity
         and row.limit_price_krw == attempt.limit_price_krw
         and row.exchange == attempt.exchange
-    )
+    ):
+        return False
+    attempt_time = attempt.created_at.astimezone(KST)
+    if attempt_time.date() != attempt.trading_date_kst:
+        return False
+    row_time = datetime.strptime(
+        f"{row.trading_date_kst:%Y%m%d}{row.ord_tmd}", "%Y%m%d%H%M%S"
+    ).replace(tzinfo=KST)
+    age = row_time - attempt_time
+    return timedelta(0) < age <= UNKNOWN_MATCH_MAX_AGE
 
 
 def reference_matches_row(reference: BrokerOrderReference, row: NormalizedKISOrderRow) -> bool:

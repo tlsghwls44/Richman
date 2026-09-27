@@ -47,6 +47,7 @@ from core.trading.risk import build_batch
 
 NOW = datetime(2026, 9, 27, 1, 0, tzinfo=UTC)
 TRADE_DATE = date(2026, 9, 28)
+ATTEMPT_CREATED_AT = datetime(2026, 9, 28, 0, 0, tzinfo=UTC)
 SCOPE = "00000000-0000-4000-8000-000000000001"
 
 
@@ -91,7 +92,7 @@ def _request_attempt(
     request = build_order_request(
         order=_order(side), limit_price_krw=limit_price, context=_context()
     )
-    attempt = make_submission_attempt(request=request, created_at=NOW)
+    attempt = make_submission_attempt(request=request, created_at=ATTEMPT_CREATED_AT)
     return request, attempt
 
 
@@ -149,7 +150,7 @@ def _accepted_reference(
         },
         request=request,
         attempt=attempt,
-        created_at=NOW,
+        created_at=ATTEMPT_CREATED_AT,
     )
     assert result.broker_order_reference is not None
     return request, attempt, result.broker_order_reference
@@ -378,6 +379,23 @@ def test_query_row_maps_ack_partial_full_and_terminal_reject() -> None:
         assert correlation.snapshot.external_order_id == reference.broker_order_reference_sha256
 
 
+def test_official_blank_cancel_indicator_is_accepted_for_rejected_order() -> None:
+    _, attempt, reference = _accepted_reference()
+    row = normalize_order_query_row(
+        _provider_row(rejected=3, remaining=0, cancel_indicator="")
+    )
+    assert row.cancel_indicator == ""
+    result = correlate_order_query(
+        rows=(row,),
+        attempt=attempt,
+        existing_reference=reference,
+        created_at=ATTEMPT_CREATED_AT,
+        page_count=1,
+    )
+    assert result.snapshot is not None
+    assert result.snapshot.state.value == "REJECTED"
+
+
 def test_query_strict_integer_and_quantity_coherence_rejects_malformed_rows() -> None:
     for patch in (
         {"ord_qty": "3.0"},
@@ -413,16 +431,36 @@ def test_unknown_query_requires_one_exact_candidate_across_all_pages() -> None:
     )
     assert duplicate.snapshot is None
     assert duplicate.reason_code == "UNKNOWN_AMBIGUOUS_EXACT_MATCH"
+    preexisting = normalize_order_query_row(
+        _provider_row(order_number="987654320", order_time="085959")
+    )
+    assert not attempt_matches_row(attempt, preexisting)
     exact_match = correlate_order_query(
-        rows=(unrelated, exact),
+        rows=(unrelated, preexisting, exact),
         attempt=attempt,
         existing_reference=None,
         created_at=NOW,
-        page_count=2,
+        page_count=3,
     )
     assert exact_match.snapshot is not None
     assert exact_match.reference is not None
     assert exact_match.snapshot.state.value == "ACKNOWLEDGED"
+
+
+def test_unknown_query_does_not_resolve_preexisting_same_tuple() -> None:
+    _, attempt = _request_attempt()
+    preexisting = normalize_order_query_row(
+        _provider_row(order_number="987654320", order_time="085959")
+    )
+    result = correlate_order_query(
+        rows=(preexisting,),
+        attempt=attempt,
+        existing_reference=None,
+        created_at=NOW,
+        page_count=1,
+    )
+    assert result.snapshot is None
+    assert result.reason_code == "UNKNOWN_ZERO_EXACT_MATCH"
 
 
 def test_known_reference_does_not_match_on_odno_alone() -> None:
