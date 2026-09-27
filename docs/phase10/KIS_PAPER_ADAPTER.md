@@ -71,12 +71,18 @@ PHASE_10_KIS_PAPER_ADAPTER_STATUS=PASS
 PHASE_10_KIS_PAPER_ADAPTER_IMPLEMENTATION_COMPLETE=YES
 BOUNDED_TRADING_CORE_READY=YES
 BOUNDED_KIS_PAPER_ADAPTER_READY=YES
+REAL_KIS_READONLY_TRANSPORT_IMPLEMENTED=YES
+REAL_KIS_READONLY_TRANSPORT_CODE_READY=YES
+REAL_KIS_CONNECTIVITY_VERIFIED=NO
+KIS_AUTHENTICATED_CALL=NO
 TRADING_CORE_READY=NO
 PAPER_READY=NO
 LIVE_READY=NO
 REAL_PAPER_CALL_ALLOWED=NO
-REAL_KIS_NETWORK_TRANSPORT=NOT_IMPLEMENTED
-BROKER_TRANSPORT=FAKE_ONLY
+REAL_ORDER_ENDPOINT_IMPLEMENTED=NO
+REAL_ORDER_SUBMISSION_ENABLED=NO
+EXECUTION_TRANSPORT=FAKE_ONLY
+READ_ONLY_TRANSPORT=DEFAULT_DISABLED
 KIS_API_CALLED=NO
 BROKER_CREDENTIALS_USED=NO
 TRADING_ENABLE_GUARD_CHANGED=NO
@@ -86,8 +92,10 @@ MODIFY_CANCEL_DEFERRED=YES
 WEBSOCKET_REQUIRED=NO
 WEBSOCKET_IMPLEMENTED=NO
 AUTO_RESUBMIT=FORBIDDEN
+MIGRATION_CHANGED=NO
+MIGRATION_HEAD=0012_phase10_kis_paper_adapter
 RESULT_GRADE=BOUNDED_KIS_PAPER_ADAPTER_SIMULATION
-NEXT_RECOMMENDED_WORK=PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT
+NEXT_RECOMMENDED_WORK=PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_ENABLEMENT_AUDIT
 ```
 
 ## CI acceptance closeout — 2026-09-27
@@ -96,3 +104,39 @@ PR #47 passed Foundation CI Run #144 on source implementation head `5e647a3df1c9
 
 The code history in this PR includes feature commit `1e703683ec1504f331da298cdf478f3c018e6990`, pre-PR scoped reconciliation correction `710f0f8e95cf5f97119a7076d4d25bb8a8cbf49a`, and a post-PR query-contract correction for blank `cncl_yn` and time-bounded UNKNOWN matching. This accepts only the fake bounded simulation. Actual KIS transport, credentials, account-specific limits, token lifecycle against KIS, kill/size and symbol allowlists, market-hours controls, evidence capture, and a first PAPER test procedure remain for the next strict read-only real transport readiness audit. No actual PAPER order is authorized.
 
+## Stage A CI acceptance closeout — 2026-09-27
+
+PR #48 passed Foundation CI Run #147 on implementation head `6fad21486b8805b79aa54117d2c1d1303a1e12cb`. Backend and Frontend passed; PostgreSQL-backed pytest reported 679 passed, 0 skipped, and 3 warnings. Ruff, format check, mypy, disposable PostgreSQL integration, `alembic check` (no new upgrade operations), wheel/sdist build, installed-wheel smoke, and dependency audits passed. Runtime `httpx>=0.28,<1` is included, and the built wheel/sdist passed CI.
+
+The accepted scope is a separate, default-disabled read-only transport. It has four operations only: token acquisition, balance, buy availability, and paginated order history. The host is fixed at `https://openapivts.koreainvestment.com:29443`; TLS verification is on and redirects are off. Construction requires `APP_ENV=PAPER`, explicit `KIS_PAPER_TRANSPORT_ENABLED=true`, the four `KIS_PAPER_*` configuration values, and an explicit rate profile. The token request is `POST /oauth2/tokenP` with `grant_type=client_credentials`, `appkey`, and `appsecret`. The in-memory cache uses the earliest safe expiry, a 24-hour cap, a safety margin, and single-flight acquisition. Reads are serialized; retry, 401 refresh, 403 rejection, rate-limit, malformed-response, provider-code, evidence, and HTTP-library logging behavior passed MockTransport tests.
+
+The real transport has no cash-order endpoint, order submission TR IDs, `submit_order`, modify, cancel, WebSocket, or LIVE capability. The existing execution service rejects the real class before a request. CI requires no KIS credentials and makes no KIS call; transport tests use synthetic fixtures and `httpx.MockTransport`. The run used disposable PostgreSQL only. The implementation did not perform an authenticated call, use broker credentials, read or bind an account, or execute a PAPER order. Existing fake submission/reconciliation, scoped Phase 9, and migration tests passed; the adapter/persistence logic and migration 0012 were unchanged.
+
+```text
+PHASE_10_REAL_PAPER_READONLY_TRANSPORT_ACCEPTANCE=PASS
+IMPLEMENTATION_HEAD=6fad21486b8805b79aa54117d2c1d1303a1e12cb
+FOUNDATION_CI=PASS_RUN_147
+PYTEST_FULL=679_PASSED_0_SKIPPED_3_WARNINGS
+POSTGRES_INTEGRATION=PASS
+HTTPX_RUNTIME_DEPENDENCY=PASS
+REAL_KIS_READONLY_TRANSPORT_IMPLEMENTED=YES
+REAL_KIS_READONLY_TRANSPORT_CODE_READY=YES
+REAL_KIS_CONNECTIVITY_VERIFIED=NO
+REAL_PAPER_READ_GATE_COMPLETE=NO
+KIS_AUTHENTICATED_CALL=NO
+BROKER_CREDENTIALS_USED=NO
+PAPER_EXECUTION=NO
+REAL_ORDER_ENDPOINT_IMPLEMENTED=NO
+REAL_ORDER_SUBMISSION_ENABLED=NO
+MIGRATION_CHANGED=NO
+MIGRATION_HEAD=0012_phase10_kis_paper_adapter
+PAPER_READY=NO
+TRADING_CORE_READY=NO
+LIVE_READY=NO
+REAL_PAPER_CALL_ALLOWED=NO
+DOCS_FINALIZED=YES
+SEPARATE_DOCS_PR_CREATED=NO
+NEXT_RECOMMENDED_WORK=PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_ENABLEMENT_AUDIT
+```
+
+This acceptance establishes implementation and CI only. Provider authentication, credential provisioning, account binding, account-specific rate-profile confirmation, and connectivity remain unverified. Actual authenticated reads require the next explicit connectivity enablement audit; no order call is permitted.
