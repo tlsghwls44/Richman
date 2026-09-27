@@ -2326,10 +2326,12 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
             },
             submission_error=TimeoutError("synthetic timeout"),
         )
+        p10_submission_time = datetime(2026, 9, 25, 0, 1, tzinfo=UTC)
         unknown_service = KISPaperExecutionService(
             engine=engine,
             store=store,
             transport=unknown_transport,
+            clock=lambda: p10_submission_time,
         )
         unknown_result = unknown_service.submit_order(
             order_sha256=unknown_order.order_sha256,
