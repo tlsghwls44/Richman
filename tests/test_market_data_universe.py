@@ -2445,13 +2445,17 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
                 sector_regime_snapshot_sha256=authorities[1][1].sector_regime_snapshot_sha256,
                 definition=definition,
             )
-        with pytest.raises(TradingCoreAuthorityError):
-            build_trading_batch(
-                engine=engine,
-                store=store,
-                portfolio_snapshot_sha256=genesis.snapshot.portfolio_snapshot_sha256,
-                definition=trading_definition,
-            )
+        retry_after_unrelated_bad_portfolio = build_trading_batch(
+            engine=engine,
+            store=store,
+            portfolio_snapshot_sha256=genesis.snapshot.portfolio_snapshot_sha256,
+            definition=trading_definition,
+        )
+        assert retry_after_unrelated_bad_portfolio.reused is True
+        assert (
+            retry_after_unrelated_bad_portfolio.batch.batch_sha256
+            == trading_publication.batch.batch_sha256
+        )
 
         second_ranking, second_sector = authorities[1]
         assert [
@@ -2664,6 +2668,13 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
                 ranking_snapshot_sha256=first_ranking.ranking_snapshot_sha256,
                 sector_regime_snapshot_sha256=first_sector.sector_regime_snapshot_sha256,
                 definition=definition,
+            )
+        with pytest.raises(TradingCoreAuthorityError):
+            build_trading_batch(
+                engine=engine,
+                store=store,
+                portfolio_snapshot_sha256=genesis.snapshot.portfolio_snapshot_sha256,
+                definition=trading_definition,
             )
     finally:
         engine.dispose()
