@@ -20,6 +20,12 @@ def test_live_rejected_in_every_environment(environment: AppEnvironment) -> None
         Settings(app_env=environment, trading_mode=TradingMode.LIVE)
 
 
+@pytest.mark.parametrize("field", ["trading_enabled", "live_trading_enabled"])
+def test_trading_enable_fields_are_directly_rejected(field: str) -> None:
+    with pytest.raises(ValidationError, match="Trading enable is unavailable"):
+        Settings(**{field: True})
+
+
 @pytest.mark.parametrize("key", ["TRADING_ENABLED", "LIVE_TRADING_ENABLED"])
 @pytest.mark.parametrize("value", ["true", "TRUE", "1", "yes", "on", "invalid"])
 def test_enable_and_ambiguous_flags_rejected(
