@@ -1,6 +1,6 @@
-# Phase 10 KIS PAPER Adapter — bounded implementation
+# Phase 10 KIS PAPER Adapter — bounded acceptance
 
-Status: `IN_PROGRESS_PENDING_CI`
+Status: `PASS`
 Result grade: `BOUNDED_KIS_PAPER_ADAPTER_SIMULATION`
 `SPEC_AUTHORITY=OFFICIAL_KIS_EXCEL`
 Provider authority: official [KIS Developers](https://apiportal.koreainvestment.com/) domestic-stock API Excel contract, confirmed for this package on **2026-09-27**. The provider workbook is not committed (`PROVIDER_SPEC_FILE_COMMITTED=NO`).
@@ -31,7 +31,7 @@ An accepted result requires provider `rt_cd == "0"` and nonblank `KRX_FWDG_ORD_O
 
 ## REST query and Phase 9 integration
 
-The fake daily query models pages of at most 15 `output1` rows and continuation, and limits query dates to the provider's most recent three calendar months in KST. Reconciliation reads every page before evaluating zero, one, or multiple matches. A known broker reference requires exact compatible date, branch/organization, ODNO, security, side, quantity, limit price, time, and KRX exchange. An UNKNOWN attempt without response identifiers can be correlated only when one row exactly matches every request field known before submission; duplicate candidates remain ambiguous.
+The fake daily query models pages of at most 15 `output1` rows and continuation, and limits query dates to the provider's most recent three calendar months in KST. Reconciliation reads every page before evaluating zero, one, or multiple matches. A known broker reference requires exact compatible date, branch/organization, ODNO, security, side, quantity, limit price, time, and KRX exchange. An UNKNOWN attempt without response identifiers can be correlated only when exactly one row matches every request field known before submission and its KST order time is strictly after the persisted attempt and no more than five minutes later. A pre-attempt row, zero matches, multiple matches, or a late match remains unresolved. The official query example's blank `cncl_yn` is accepted as blank; it is not coerced to an affirmative cancellation value.
 
 Output1 maps `ord_qty`, `tot_ccld_qty`, `tot_ccld_amt`, `rmn_qty`, `rjct_qty`, `cncl_cfrm_qty`, `cncl_yn`, `avg_prvs`, `ord_dt`, `ord_gno_brno`, `odno`, and `orgn_odno`. Output2 aggregates are never treated as an individual order. A coherent zero fill maps to `ACKNOWLEDGED`, an intermediate fill to `PARTIALLY_FILLED`, a complete fill to `FILLED`, and a proven terminal full rejection to `REJECTED`. Impossible totals, cancellation evidence, and unrepresentable asynchronous rejection stay unresolved.
 
@@ -40,9 +40,11 @@ The KIS adapter returns normalized evidence. The orchestration service delegates
 ## Readiness
 
 ```text
-PHASE_10_STATUS=IN_PROGRESS_PENDING_CI
+PHASE_10_KIS_PAPER_ADAPTER_ACCEPTANCE=PASS
+PHASE_10_KIS_PAPER_ADAPTER_STATUS=PASS
+PHASE_10_KIS_PAPER_ADAPTER_IMPLEMENTATION_COMPLETE=YES
 BOUNDED_TRADING_CORE_READY=YES
-BOUNDED_KIS_PAPER_ADAPTER_READY=NO
+BOUNDED_KIS_PAPER_ADAPTER_READY=YES
 TRADING_CORE_READY=NO
 PAPER_READY=NO
 LIVE_READY=NO
@@ -54,9 +56,17 @@ BROKER_CREDENTIALS_USED=NO
 TRADING_ENABLE_GUARD_CHANGED=NO
 LIVE_ENABLE_GUARD_CHANGED=NO
 MODIFY_CANCEL_SUPPORTED=NO
+MODIFY_CANCEL_DEFERRED=YES
 WEBSOCKET_REQUIRED=NO
 WEBSOCKET_IMPLEMENTED=NO
 AUTO_RESUBMIT=FORBIDDEN
+RESULT_GRADE=BOUNDED_KIS_PAPER_ADAPTER_SIMULATION
+NEXT_RECOMMENDED_WORK=PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT
 ```
 
-The result grade is restricted to `BOUNDED_KIS_PAPER_ADAPTER_SIMULATION`; it is not evidence of actual PAPER execution. After local implementation PASS, next work is `PHASE_10_KIS_PAPER_ADAPTER_CI_ACCEPTANCE_AND_MERGE`. Real PAPER execution is not authorized.
+## CI acceptance closeout — 2026-09-27
+
+PR #47 passed Foundation CI Run #144 on source implementation head `5e647a3df1c9ac8f00b5210ef24c70d58514883f`. Backend and Frontend Foundation jobs passed. Full pytest reported 649 passed, 0 skipped, and 3 warnings with disposable PostgreSQL enabled. Migration `0012_phase10_kis_paper_adapter`, Alembic check, wheel/sdist build, installed-wheel smoke, dependency audit, and frontend client-secret isolation passed. PostgreSQL integration exercised attempt/reference foreign keys and binding, immutable triggers, one-attempt uniqueness, attempt-before-submit, restart recovery without resubmission, current-rights replay, and single-order reconciliation isolation.
+
+The code history in this PR includes feature commit `1e703683ec1504f331da298cdf478f3c018e6990`, pre-PR scoped reconciliation correction `710f0f8e95cf5f97119a7076d4d25bb8a8cbf49a`, and a post-PR query-contract correction for blank `cncl_yn` and time-bounded UNKNOWN matching. This accepts only the fake bounded simulation. Actual KIS transport, credentials, account-specific limits, token lifecycle against KIS, kill/size and symbol allowlists, market-hours controls, evidence capture, and a first PAPER test procedure remain for the next strict read-only real transport readiness audit. No actual PAPER order is authorized.
+
