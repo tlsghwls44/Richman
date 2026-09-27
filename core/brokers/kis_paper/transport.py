@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from pydantic import SecretStr
 
@@ -23,8 +23,9 @@ class KISOrderQueryPage:
     next_page_token: str | None = None
 
 
-class KISPaperTransport(Protocol):
-    """Future transport boundary. This Phase exposes only its fake implementation."""
+@runtime_checkable
+class KISPaperReadTransport(Protocol):
+    """Authenticated PAPER read capability, including token acquisition."""
 
     def acquire_token(self) -> KISTokenContract: ...
 
@@ -34,10 +35,6 @@ class KISPaperTransport(Protocol):
 
     def balance(self, request: KISCashOrderRequest, access_token: SecretStr) -> ProviderObject: ...
 
-    def submit_order(
-        self, request: KISCashOrderRequest, access_token: SecretStr
-    ) -> ProviderObject: ...
-
     def query_orders_page(
         self,
         *,
@@ -46,6 +43,19 @@ class KISPaperTransport(Protocol):
         access_token: SecretStr,
         page_token: str | None,
     ) -> KISOrderQueryPage: ...
+
+
+@runtime_checkable
+class KISPaperSubmissionTransport(KISPaperReadTransport, Protocol):
+    """Fake-simulation submission capability; never implemented by the real transport."""
+
+    def submit_order(
+        self, request: KISCashOrderRequest, access_token: SecretStr
+    ) -> ProviderObject: ...
+
+
+# Kept for source compatibility with the Phase 10 fake adapter's original protocol name.
+KISPaperTransport = KISPaperSubmissionTransport
 
 
 class FakeKISPaperTransport:

@@ -1,4 +1,4 @@
-"""Fake-only Phase 10 KIS PAPER adapter contracts and orchestration."""
+"""Phase 10 KIS PAPER contracts; order execution remains fake-only."""
 
 from core.brokers.kis_paper.contracts import (
     BOUNDED_KIS_PAPER_ADAPTER_RESULT_GRADE,

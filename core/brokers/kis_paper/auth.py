@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from threading import RLock
 from zoneinfo import ZoneInfo
 
 from pydantic import SecretStr, field_validator
@@ -88,50 +89,75 @@ def _parse_provider_expiry(value: str) -> datetime:
 
 
 class KISTokenCache:
-    """Cache a fake-provider token until the earliest documented expiry bound."""
+    """Thread-safe in-memory cache bounded by the earliest safe token expiry."""
 
     def __init__(self, *, safety_margin: timedelta = TOKEN_EXPIRY_SAFETY_MARGIN) -> None:
         if safety_margin < timedelta(0):
             raise ValueError("safety_margin cannot be negative")
         self._safety_margin = safety_margin
         self._entry: CachedKISToken | None = None
+        self._response: KISTokenContract | None = None
+        self._lock = RLock()
 
     def get_or_acquire(
         self,
         acquire: Callable[[], KISTokenContract],
         *,
-        now: datetime,
+        now: datetime | Callable[[], datetime],
     ) -> SecretStr:
-        if now.tzinfo is None or now.utcoffset() is None:
-            raise ValueError("token cache clock must be timezone-aware")
-        current = self._entry.use_at(now) if self._entry is not None else None
-        if current is not None:
-            return current
+        return self.get_or_acquire_contract(acquire, now=now).access_token
 
-        response = acquire()
-        if not isinstance(response, KISTokenContract):
-            raise TypeError("token acquisition must return a KISTokenContract")
-        issued_at = now.astimezone(UTC)
-        provider_expiry = _parse_provider_expiry(response.access_token_token_expired)
-        expires_in_deadline = issued_at + timedelta(
-            seconds=min(response.expires_in, int(MAX_PERSONAL_PAPER_TOKEN_LIFETIME.total_seconds()))
-        )
-        bounded_deadline = (
-            min(
-                provider_expiry,
-                expires_in_deadline,
-                issued_at + MAX_PERSONAL_PAPER_TOKEN_LIFETIME,
+    def get_or_acquire_contract(
+        self,
+        acquire: Callable[[], KISTokenContract],
+        *,
+        now: datetime | Callable[[], datetime],
+    ) -> KISTokenContract:
+        def read_clock() -> datetime:
+            value = now() if callable(now) else now
+            if value.tzinfo is None or value.utcoffset() is None:
+                raise ValueError("token cache clock must be timezone-aware")
+            return value
+
+        with self._lock:
+            checked_at = read_clock()
+            current = self._entry.use_at(checked_at) if self._entry is not None else None
+            if current is not None:
+                if self._response is None:
+                    raise RuntimeError("token cache contract state is inconsistent")
+                return self._response
+
+            # Holding the lock across acquisition provides single-flight refresh.
+            response = acquire()
+            if not isinstance(response, KISTokenContract):
+                raise TypeError("token acquisition must return a KISTokenContract")
+            issued_at = read_clock().astimezone(UTC)
+            provider_expiry = _parse_provider_expiry(response.access_token_token_expired)
+            expires_in_deadline = issued_at + timedelta(
+                seconds=min(
+                    response.expires_in,
+                    int(MAX_PERSONAL_PAPER_TOKEN_LIFETIME.total_seconds()),
+                )
             )
-            - self._safety_margin
-        )
-        if bounded_deadline <= issued_at:
-            raise ValueError("provider token expires before the safe cache window")
-        self._entry = CachedKISToken(
-            access_token=response.access_token,
-            expires_at=bounded_deadline,
-            token_type=response.token_type,
-        )
-        return response.access_token
+            bounded_deadline = (
+                min(
+                    provider_expiry,
+                    expires_in_deadline,
+                    issued_at + MAX_PERSONAL_PAPER_TOKEN_LIFETIME,
+                )
+                - self._safety_margin
+            )
+            if bounded_deadline <= issued_at:
+                raise ValueError("provider token expires before the safe cache window")
+            self._entry = CachedKISToken(
+                access_token=response.access_token,
+                expires_at=bounded_deadline,
+                token_type=response.token_type,
+            )
+            self._response = response
+            return response
 
     def clear(self) -> None:
-        self._entry = None
+        with self._lock:
+            self._entry = None
+            self._response = None

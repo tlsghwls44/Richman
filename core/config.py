@@ -1,5 +1,6 @@
 """Typed configuration. Phase 1 cannot enable trading in any environment."""
 
+import re
 from enum import StrEnum
 from typing import Any, Literal, Self
 
@@ -40,6 +41,11 @@ class Settings(BaseSettings):
     trading_mode: TradingMode = TradingMode.PAPER
     trading_enabled: bool = False
     live_trading_enabled: bool = False
+    kis_paper_app_key: SecretStr | None = Field(default=None, repr=False)
+    kis_paper_app_secret: SecretStr | None = Field(default=None, repr=False)
+    kis_paper_account_number: SecretStr | None = Field(default=None, repr=False)
+    kis_paper_account_product_code: SecretStr | None = Field(default=None, repr=False)
+    kis_paper_transport_enabled: bool = False
     git_sha: str = "unknown-local"
     database_url: SecretStr | None = Field(default=None, repr=False)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
@@ -49,7 +55,9 @@ class Settings(BaseSettings):
     def normalize_enum(cls, value: Any) -> Any:
         return value.strip().upper() if isinstance(value, str) else value
 
-    @field_validator("trading_enabled", "live_trading_enabled", mode="before")
+    @field_validator(
+        "trading_enabled", "live_trading_enabled", "kis_paper_transport_enabled", mode="before"
+    )
     @classmethod
     def explicit_boolean(cls, value: Any) -> bool:
         if type(value) is bool:
@@ -57,6 +65,36 @@ class Settings(BaseSettings):
         if isinstance(value, str) and value.strip().lower() in {"true", "false"}:
             return value.strip().lower() == "true"
         raise ValueError("Use an explicit true or false value")
+
+    @field_validator(
+        "kis_paper_app_key",
+        "kis_paper_app_secret",
+        "kis_paper_account_number",
+        "kis_paper_account_product_code",
+        mode="before",
+    )
+    @classmethod
+    def hide_and_validate_paper_secrets(cls, value: Any) -> SecretStr | None:
+        if value is None or value == "":
+            return None
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError("KIS PAPER secret configuration is invalid")
+        return SecretStr(raw)
+
+    @field_validator("kis_paper_account_number")
+    @classmethod
+    def validate_paper_account_number(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and re.fullmatch(r"[0-9]{8}", value.get_secret_value()) is None:
+            raise ValueError("KIS PAPER account configuration is invalid")
+        return value
+
+    @field_validator("kis_paper_account_product_code")
+    @classmethod
+    def validate_paper_account_product_code(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and re.fullmatch(r"[0-9]{2}", value.get_secret_value()) is None:
+            raise ValueError("KIS PAPER account configuration is invalid")
+        return value
 
     @field_validator("application_version")
     @classmethod
@@ -89,6 +127,17 @@ class Settings(BaseSettings):
             raise ValueError("LIVE mode is unavailable in Phase 1")
         if self.trading_enabled or self.live_trading_enabled:
             raise ValueError("Trading enable is unavailable in Phase 1")
+        if self.kis_paper_transport_enabled:
+            if self.app_env != AppEnvironment.PAPER:
+                raise ValueError("KIS PAPER read transport requires APP_ENV=PAPER")
+            paper_credentials = (
+                self.kis_paper_app_key,
+                self.kis_paper_app_secret,
+                self.kis_paper_account_number,
+                self.kis_paper_account_product_code,
+            )
+            if any(value is None for value in paper_credentials):
+                raise ValueError("KIS PAPER read transport requires explicit PAPER credentials")
         if self.git_sha != "unknown-local":
             if len(self.git_sha) != 40 or any(c not in "0123456789abcdef" for c in self.git_sha):
                 raise ValueError("GIT_SHA must be a complete lowercase Git commit SHA")

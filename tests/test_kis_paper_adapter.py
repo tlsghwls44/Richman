@@ -158,9 +158,11 @@ def _accepted_reference(
 
 def test_settings_need_no_credentials_and_token_repr_is_secret_safe() -> None:
     settings = Settings()
-    assert not hasattr(settings, "kis_paper_app_key")
-    assert not hasattr(settings, "kis_paper_app_secret")
-    assert not hasattr(settings, "kis_paper_account_number")
+    assert settings.kis_paper_app_key is None
+    assert settings.kis_paper_app_secret is None
+    assert settings.kis_paper_account_number is None
+    assert settings.kis_paper_account_product_code is None
+    assert settings.kis_paper_transport_enabled is False
     token = KISTokenContract(
         access_token=SecretStr("SYNTHETIC_SECRET_SHOULD_NOT_APPEAR"),
         token_type="Bearer",

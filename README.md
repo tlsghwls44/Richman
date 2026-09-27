@@ -27,8 +27,8 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 
 ### Current Position
 
-- Current Phase: Phase 10 — bounded KIS PAPER adapter accepted (`PASS`; actual PAPER/LIVE gates remain closed)
-- Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking; Phase 6 Backtesting; Phase 7 Sector / Regime; Phase 8 Portfolio; Phase 9 bounded Trading Core
+- Current Phase: Phase 10 — bounded KIS PAPER fake adapter and Stage A read-only transport code accepted; connectivity/account binding remain unverified and PAPER/LIVE gates remain closed
+- Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking; Phase 6 Backtesting; Phase 7 Sector / Regime; Phase 8 Portfolio; Phase 9 bounded Trading Core; Phase 10 fake KIS PAPER adapter and default-disabled read-only transport code
 - Phase 9 Trading Core: `PASS` — PR #46, Foundation CI Run #137. The accepted bounded core replays exact Portfolio authority with current-rights checks, derives and risk-gates intents, and persists internal OMS events and reconciliation. Result grade is `BOUNDED_TRADING_CORE_SIMULATION`; there is no broker transport, KIS call, PAPER execution, or LIVE enablement. See [Phase 9 Trading Core](docs/phase9/TRADING_CORE.md).
 - P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
 - P2-10: `PASS` (bounded exact-pin research fixture acceptance)
@@ -40,8 +40,9 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 - Phase 7 Sector / Regime: `PASS` — `BOUNDED_SECTOR_REGIME_RESEARCH` only; descriptive evidence, not portfolio exposure or a timing signal
 - Phase 8 Portfolio: `PASS` — `BOUNDED_RESEARCH_PORTFOLIO`; portfolio construction only, with no broker or execution authority
 - Phase 8 implementation: `PASS` — PR #45, Foundation CI Run #131
-- Phase 10 KIS PAPER: `PASS` — `BOUNDED_KIS_PAPER_ADAPTER_SIMULATION`; PR #47, Foundation CI Run #144 passed 649 tests with 0 skips. Fake transport only; no real KIS call, credentials, PAPER execution, or LIVE enablement. See [Phase 10 KIS PAPER Adapter](docs/phase10/KIS_PAPER_ADAPTER.md).
-- Next work: `PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT` (strict, read-only)
+- Phase 10 KIS PAPER fake adapter: `PASS` — PR #47, Foundation CI Run #144 passed 649 tests with 0 skips. Fake-only submission and reconciliation; no actual KIS call or PAPER execution.
+- Phase 10 Stage A real read-only transport code: `PASS` — PR #48, Foundation CI Run #147 passed 679 tests, 0 skipped, 3 warnings, with disposable PostgreSQL. Backend and Frontend passed; migration 0012 is unchanged. Transport tests use `httpx.MockTransport`; no KIS authentication, credentials, connectivity, account binding, or PAPER execution was used. `PAPER_READY=NO`, `LIVE_READY=NO`, and `REAL_PAPER_CALL_ALLOWED=NO`. See [Phase 10 KIS PAPER Adapter](docs/phase10/KIS_PAPER_ADAPTER.md).
+- Next work after merge: `PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_ENABLEMENT_AUDIT`.
 
 PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
 
@@ -59,7 +60,7 @@ PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned f
 | Phase 7 | Sector / Regime | ✅ PASS — BOUNDED DESCRIPTIVE RESEARCH SNAPSHOT |
 | Phase 8 | Portfolio | ✅ PASS — BOUNDED RESEARCH PORTFOLIO; NO BROKER / EXECUTION AUTHORITY |
 | Phase 9 | Trading Core | ✅ PASS — BOUNDED SIMULATION; NO BROKER AUTHORITY |
-| Phase 10 | KIS PAPER | ✅ PASS — BOUNDED FAKE-ONLY ADAPTER; PAPER READINESS CLOSED |
+| Phase 10 | KIS PAPER | ✅ PASS — BOUNDED FAKE ADAPTER + DEFAULT-DISABLED READ-ONLY TRANSPORT CODE; CONNECTIVITY UNVERIFIED; PAPER READINESS CLOSED |
 | Phase 11 | Dashboard | ⬜ NOT_STARTED |
 | Phase 12 | Operations | ⬜ NOT_STARTED |
 | Phase 13 | Long PAPER Validation | ⬜ NOT_STARTED |
@@ -416,5 +417,11 @@ PAPER_READY=NO
 LIVE_READY=NO
 REAL_PAPER_CALL_ALLOWED=NO
 RESULT_GRADE=BOUNDED_KIS_PAPER_ADAPTER_SIMULATION
-NEXT_RECOMMENDED_WORK=PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT
+NEXT_WORK=PHASE_10_REAL_PAPER_READONLY_TRANSPORT_CI_ACCEPTANCE_AND_MERGE
 ```
+
+## Phase 10 Stage A: real KIS PAPER read-only transport
+
+PR #48 passed Foundation CI Run #147 on implementation head `6fad21486b8805b79aa54117d2c1d1303a1e12cb`: backend and frontend passed, with 679 tests passed, 0 skipped, and 3 warnings. Disposable PostgreSQL integration, Alembic check with no new operations, Ruff, mypy, wheel/sdist build, installed-wheel smoke, and dependency audits passed. The existing migration `0012_phase10_kis_paper_adapter` is unchanged.
+
+The separate synchronous HTTP transport supports token acquisition, balance, buy-availability, and paginated daily order-history reads against the fixed PAPER endpoint `https://openapivts.koreainvestment.com:29443`. HTTPS verification is enabled and redirects are disabled. It is default-disabled, requires `APP_ENV=PAPER`, an explicit enable flag, all four PAPER-only credentials, and an operator-supplied rate profile. The token cache is in-memory only and bounded to the earliest safe expiry and 24 hours; token acquisition and reads are rate-limited and single-flight/serialized as appropriate. Reads have bounded retry and sanitized evidence. The real class has no order, modify, cancel, WebSocket, or LIVE method; the execution service remains fake-only. CI uses `httpx.MockTransport` and requires no KIS credentials. No authenticated KIS call, account binding, or PAPER execution was performed. `PAPER_READY=NO`, `LIVE_READY=NO`, and `REAL_PAPER_CALL_ALLOWED=NO`. Next work after merge is `PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_ENABLEMENT_AUDIT`. See [Phase 10 KIS PAPER Adapter](docs/phase10/KIS_PAPER_ADAPTER.md).

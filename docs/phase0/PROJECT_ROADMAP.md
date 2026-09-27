@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-26 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–7 accepted / Phase 8 bounded research Portfolio accepted. Research-fixture readiness remains bounded; PIT/provider/trading gates remain closed
+As of 2026-09-27 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–9 accepted / Phase 10 fake adapter and Stage A read-only transport code accepted. Connectivity/account/PAPER/LIVE gates remain closed
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -798,7 +798,65 @@ LIVE_READY=NO
 REAL_PAPER_CALL_ALLOWED=NO
 DOCS_FINALIZED=YES
 SEPARATE_DOCS_PR_CREATED=NO
-NEXT_RECOMMENDED_WORK=PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT
+NEXT_RECOMMENDED_WORK=PHASE_10_REAL_PAPER_READONLY_TRANSPORT_CI_ACCEPTANCE_AND_MERGE
 ```
 
-The adapter is bounded and accepted. Actual PAPER transport readiness remains unapproved. Next work is the strict, read-only `PHASE_10_REAL_PAPER_TRANSPORT_READINESS_AUDIT`; no order is authorized by this acceptance. See [Phase 10 KIS PAPER Adapter](../phase10/KIS_PAPER_ADAPTER.md).
+The fake adapter is bounded and accepted. Stage A now includes a separate default-disabled real read-only transport; no authenticated request, account binding, PAPER execution, or order submission has been performed. Next work is `PHASE_10_REAL_PAPER_READONLY_TRANSPORT_CI_ACCEPTANCE_AND_MERGE`. See [Phase 10 KIS PAPER Adapter](../phase10/KIS_PAPER_ADAPTER.md).
+
+## Phase 10 Stage A real PAPER read-only transport implementation
+
+The new transport is separated from the existing fake-only execution service. It supports only token acquisition, KRX balance inquiry, BUY availability inquiry, and paginated daily order-history inquiry. It pins the PAPER HTTPS endpoint, verifies TLS, disables redirects, keeps credentials and account identity inside the transport/config boundary, and accepts only an explicit operator-supplied rate profile. Runtime `httpx` is used as the single HTTP stack. Tests use `httpx.MockTransport`; CI requires no KIS secret and performs no authenticated KIS request.
+
+```text
+PHASE_10_REAL_PAPER_READONLY_TRANSPORT_IMPLEMENTATION=PASS
+IMPLEMENTATION_RESULT=LOCAL_CODE_READINESS_ONLY
+REAL_KIS_READONLY_TRANSPORT_IMPLEMENTED=YES
+REAL_KIS_CONNECTIVITY_VERIFIED=NO
+KIS_AUTHENTICATED_CALL=NO
+BROKER_CREDENTIALS_USED=NO
+PAPER_EXECUTION=NO
+REAL_ORDER_SUBMISSION_CODE_PRESENT=NO
+MIGRATION_CHANGED=NO
+PAPER_READY=NO
+LIVE_READY=NO
+REAL_PAPER_CALL_ALLOWED=NO
+NEXT_WORK=PHASE_10_REAL_PAPER_READONLY_TRANSPORT_CI_ACCEPTANCE_AND_MERGE
+```
+
+## Phase 10 Stage A real PAPER read-only transport acceptance — 2026-09-27
+
+PR #48 passed Foundation CI Run #147 on implementation head `6fad21486b8805b79aa54117d2c1d1303a1e12cb`. Backend and Frontend passed. The full suite reported 679 passed, 0 skipped, and 3 warnings with disposable PostgreSQL; migration `0012_phase10_kis_paper_adapter` remained unchanged and `alembic check` reported no new upgrade operations. Ruff, formatting, mypy, wheel/sdist build, installed-wheel smoke, dependency audits, and frontend checks passed.
+
+The transport is accepted as code for Stage A authenticated reads only. It pins the PAPER endpoint, verifies TLS, disables redirects, requires explicit PAPER-only credentials and a supplied rate profile, keeps tokens in memory with bounded lifetime and single-flight refresh, serializes reads, follows all order-history pages, bounds retries, and emits allowlisted evidence. CI exercises it only through `httpx.MockTransport`; no KIS credentials or authenticated KIS requests were used. No account was read or bound. The real transport has no order, modify, cancel, WebSocket, or LIVE capability, and the Phase 10 execution service remains fake-only. Existing fake adapter and scoped Phase 9 reconciliation behavior passed the full regression suite; adapter/service persistence code and migration 0012 are unchanged.
+
+```text
+PHASE_10_REAL_PAPER_READONLY_TRANSPORT_ACCEPTANCE=PASS
+PR_NUMBER=48
+IMPLEMENTATION_HEAD=6fad21486b8805b79aa54117d2c1d1303a1e12cb
+FOUNDATION_CI=PASS_RUN_147
+PYTEST=679_PASSED_0_SKIPPED_3_WARNINGS
+POSTGRES_INTEGRATION=PASS
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+HTTPX_RUNTIME_DEPENDENCY=PASS
+REAL_KIS_READONLY_TRANSPORT_IMPLEMENTED=YES
+REAL_KIS_READONLY_TRANSPORT_CODE_READY=YES
+REAL_KIS_CONNECTIVITY_VERIFIED=NO
+KIS_AUTHENTICATED_CALL=NO
+BROKER_CREDENTIALS_USED=NO
+PAPER_EXECUTION=NO
+REAL_ORDER_ENDPOINT_IMPLEMENTED=NO
+REAL_ORDER_SUBMISSION_ENABLED=NO
+MODIFY_CANCEL_IMPLEMENTED=NO
+WEBSOCKET_IMPLEMENTED=NO
+MIGRATION_CHANGED=NO
+MIGRATION_HEAD=0012_phase10_kis_paper_adapter
+PAPER_READY=NO
+TRADING_CORE_READY=NO
+LIVE_READY=NO
+REAL_PAPER_CALL_ALLOWED=NO
+DOCS_FINALIZED=YES
+SEPARATE_DOCS_PR_CREATED=NO
+NEXT_RECOMMENDED_WORK=PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_ENABLEMENT_AUDIT
+```
+
+Connectivity verification and actual account/provider rate-profile confirmation remain for the next strict read-only gate. No actual PAPER order is authorized.
