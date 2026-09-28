@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import ast
 import json
 import socket
@@ -23,7 +24,7 @@ from core.brokers.kis_paper.real_read_transport import (
     RealKISPaperReadOnlyTransport,
 )
 from core.config import AppEnvironment, Settings, TradingMode
-from services.kis_paper_readonly.cli import main
+from services.kis_paper_readonly.cli import _build_parser, main
 from services.kis_paper_readonly.harness import (
     HarnessExitCode,
     HarnessFailure,
@@ -83,11 +84,11 @@ def setup(tmp_path: Path) -> tuple[Path, Path, Settings, OperatorRateProfile, da
         git_sha=head,
     )
     profile = build_rate_profile(
-        rest_min_interval_seconds=0,
-        token_min_interval_seconds=0,
-        read_retry_delay_seconds=0,
-        rate_limit_retry_delay_seconds=0,
-        max_retry_after_seconds=0,
+        rest_min_interval_seconds=0.000001,
+        token_min_interval_seconds=0.000001,
+        read_retry_delay_seconds=0.000001,
+        rate_limit_retry_delay_seconds=0.000001,
+        max_retry_after_seconds=0.000001,
         source="synthetic-reviewed-profile",
         confirmed_date=datetime.now(KST).date().isoformat(),
     )
@@ -429,14 +430,142 @@ def test_missing_or_invalid_rate_profile_blocks(setup) -> None:
     with pytest.raises(HarnessFailure) as invalid:
         build_rate_profile(
             rest_min_interval_seconds=-1,
-            token_min_interval_seconds=0,
-            read_retry_delay_seconds=0,
-            rate_limit_retry_delay_seconds=0,
-            max_retry_after_seconds=0,
+            token_min_interval_seconds=0.000001,
+            read_retry_delay_seconds=0.000001,
+            rate_limit_retry_delay_seconds=0.000001,
+            max_retry_after_seconds=0.000001,
             source="synthetic-profile",
             confirmed_date=profile.confirmed_date.isoformat(),
         )
     assert invalid.value.category == "RATE_PROFILE_INVALID"
+
+
+@pytest.mark.parametrize(
+    "duration_field",
+    (
+        "rest_min_interval",
+        "token_min_interval",
+        "read_retry_delay",
+        "rate_limit_retry_delay",
+        "max_retry_after",
+    ),
+    ids=("rest", "token", "read-retry", "rate-limit-retry", "max-retry-after"),
+)
+def test_zero_operator_rate_duration_blocks_preflight_and_run(setup, duration_field: str) -> None:
+    repo, evidence, settings, profile, query_date = setup
+    operator_values = {
+        "rest_min_interval_seconds": 0.000001,
+        "token_min_interval_seconds": 0.000001,
+        "read_retry_delay_seconds": 0.000001,
+        "rate_limit_retry_delay_seconds": 0.000001,
+        "max_retry_after_seconds": 0.000001,
+        "source": "synthetic-reviewed-profile",
+        "confirmed_date": profile.confirmed_date.isoformat(),
+    }
+    argument_name = {
+        "rest_min_interval": "rest_min_interval_seconds",
+        "token_min_interval": "token_min_interval_seconds",
+        "read_retry_delay": "read_retry_delay_seconds",
+        "rate_limit_retry_delay": "rate_limit_retry_delay_seconds",
+        "max_retry_after": "max_retry_after_seconds",
+    }[duration_field]
+    with pytest.raises(HarnessFailure) as build_error:
+        build_rate_profile(**(operator_values | {argument_name: 0}))
+    assert build_error.value.category == "RATE_PROFILE_INVALID"
+    assert build_error.value.render().startswith(
+        "operation=rate_profile\ncategory=RATE_PROFILE_INVALID\n"
+    )
+
+    # A low-level synthetic profile models a caller bypassing the CLI builder.
+    zero_profile = replace(profile.profile, **{duration_field: timedelta(0)})
+    operator_profile = replace(profile, profile=zero_profile)
+    with pytest.raises(HarnessFailure) as preflight_error:
+        offline_preflight(
+            settings=settings,
+            paper_account_scope_id=SCOPE_ID,
+            evidence_path=evidence,
+            rate_profile=operator_profile,
+            repo_root=repo,
+        )
+    assert preflight_error.value.category == "RATE_PROFILE_INVALID"
+
+    handler = _handler_for(settings, operator_profile)
+    result, calls = _run(repo, evidence, settings, operator_profile, query_date, handler)
+    assert result.exit_code is HarnessExitCode.PREFLIGHT_BLOCKED
+    assert "category=RATE_PROFILE_INVALID" in result.console_output
+    assert calls == []
+    assert not evidence.exists()
+    for secret in (
+        SYNTHETIC_APP_KEY,
+        SYNTHETIC_APP_SECRET,
+        SYNTHETIC_CANO,
+        SYNTHETIC_PRODUCT_CODE,
+        SYNTHETIC_TOKEN,
+    ):
+        assert secret not in build_error.value.render()
+        assert secret not in preflight_error.value.render()
+        assert secret not in result.console_output
+
+
+def test_positive_operator_rate_profile_passes_preflight(setup) -> None:
+    repo, evidence, settings, profile, _query_date = setup
+    report = offline_preflight(
+        settings=settings,
+        paper_account_scope_id=SCOPE_ID,
+        evidence_path=evidence,
+        rate_profile=profile,
+        repo_root=repo,
+    )
+
+    assert profile.explicitly_configured is True
+    assert report.rate_profile == profile
+    assert all(
+        value > timedelta(0)
+        for value in (
+            profile.profile.rest_min_interval,
+            profile.profile.token_min_interval,
+            profile.profile.read_retry_delay,
+            profile.profile.rate_limit_retry_delay,
+            profile.profile.max_retry_after,
+        )
+    )
+
+
+@pytest.mark.parametrize("rest_seconds", (1e-12, 10**400), ids=("rounded-to-zero", "too-large"))
+def test_operator_durations_must_fit_transport_bounds(rest_seconds: int | float) -> None:
+    with pytest.raises(HarnessFailure) as error:
+        build_rate_profile(
+            rest_min_interval_seconds=rest_seconds,
+            token_min_interval_seconds=0.000001,
+            read_retry_delay_seconds=0.000001,
+            rate_limit_retry_delay_seconds=0.000001,
+            max_retry_after_seconds=0.000001,
+            source="synthetic-reviewed-profile",
+            confirmed_date=datetime.now(KST).date().isoformat(),
+        )
+
+    assert error.value.category == "RATE_PROFILE_INVALID"
+
+
+def test_cli_requires_explicit_values_for_every_rate_profile_input() -> None:
+    parser = _build_parser()
+    subparsers = next(
+        action for action in parser._actions if isinstance(action, argparse._SubParsersAction)
+    )
+    rate_destinations = (
+        "rate_profile_source",
+        "rate_profile_confirmed_date",
+        "rest_min_interval_seconds",
+        "token_min_interval_seconds",
+        "read_retry_delay_seconds",
+        "rate_limit_retry_delay_seconds",
+        "max_retry_after_seconds",
+    )
+    for command in ("preflight", "run-read-sequence"):
+        actions = {action.dest: action for action in subparsers.choices[command]._actions}
+        for destination in rate_destinations:
+            assert actions[destination].required is True
+            assert actions[destination].default is None
 
 
 def test_scope_id_requires_lowercase_uuidv4() -> None:

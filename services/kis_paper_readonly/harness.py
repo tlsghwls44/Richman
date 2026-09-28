@@ -183,15 +183,21 @@ def build_rate_profile(
         max_retry_after_seconds,
     )
     if any(
-        isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or (isinstance(value, float) and not math.isfinite(value))
         for value in durations
     ):
         raise _blocked(
-            "rate_profile", "RATE_PROFILE_INVALID", "Provide finite, non-negative seconds."
+            "rate_profile",
+            "RATE_PROFILE_INVALID",
+            "Provide finite, positive seconds within the supported duration bounds.",
         )
-    if any(value < 0 for value in durations):
+    if any(value <= 0 for value in durations):
         raise _blocked(
-            "rate_profile", "RATE_PROFILE_INVALID", "Provide finite, non-negative seconds."
+            "rate_profile",
+            "RATE_PROFILE_INVALID",
+            "Provide finite, positive seconds within the supported duration bounds.",
         )
     if not isinstance(source, str) or not source.strip() or len(source.strip()) > 128:
         raise _blocked(
@@ -214,17 +220,34 @@ def build_rate_profile(
             "rate_profile", "RATE_PROFILE_INVALID", "Use a valid, non-future confirmation date."
         )
     try:
+        rate_limit_retry_delay = timedelta(seconds=rate_limit_retry_delay_seconds)
         profile = KISPaperRateLimitProfile(
             rest_min_interval=timedelta(seconds=rest_min_interval_seconds),
             token_min_interval=timedelta(seconds=token_min_interval_seconds),
             read_retry_delay=timedelta(seconds=read_retry_delay_seconds),
-            rate_limit_retry_delay=timedelta(seconds=rate_limit_retry_delay_seconds),
+            rate_limit_retry_delay=rate_limit_retry_delay,
             max_retry_after=timedelta(seconds=max_retry_after_seconds),
         )
     except (OverflowError, TypeError, ValueError):
         raise _blocked(
             "rate_profile", "RATE_PROFILE_INVALID", "Review all rate-profile durations."
         ) from None
+    if any(
+        duration <= timedelta(0)
+        for duration in (
+            profile.rest_min_interval,
+            profile.token_min_interval,
+            profile.read_retry_delay,
+            rate_limit_retry_delay,
+            profile.max_retry_after,
+        )
+    ):
+        # timedelta rounds sub-microsecond positive values down to zero.
+        raise _blocked(
+            "rate_profile",
+            "RATE_PROFILE_INVALID",
+            "Provide positive durations representable by the transport.",
+        )
     return OperatorRateProfile(
         profile=profile,
         source=source.strip(),
@@ -284,12 +307,29 @@ def offline_preflight(
         raise _blocked(
             "preflight", "RATE_PROFILE_INVALID", "Provide a valid explicit rate profile."
         )
-    if (
-        not rate_profile.explicitly_configured
-        or rate_profile.profile.rate_limit_retry_delay is None
-    ):
+    if not rate_profile.explicitly_configured:
         raise _blocked(
             "preflight", "RATE_PROFILE_INVALID", "Provide every explicit rate-profile duration."
+        )
+    rate_limit_retry_delay = rate_profile.profile.rate_limit_retry_delay
+    if rate_limit_retry_delay is None:
+        raise _blocked(
+            "preflight", "RATE_PROFILE_INVALID", "Provide every explicit rate-profile duration."
+        )
+    durations = (
+        rate_profile.profile.rest_min_interval,
+        rate_profile.profile.token_min_interval,
+        rate_profile.profile.read_retry_delay,
+        rate_limit_retry_delay,
+        rate_profile.profile.max_retry_after,
+    )
+    if any(
+        not isinstance(duration, timedelta) or duration <= timedelta(0) for duration in durations
+    ):
+        raise _blocked(
+            "preflight",
+            "RATE_PROFILE_INVALID",
+            "Provide finite, positive rate-profile durations within the supported bounds.",
         )
     if not rate_profile.source or not rate_profile.source.strip():
         raise _blocked("preflight", "RATE_PROFILE_INVALID", "Provide a non-secret profile source.")

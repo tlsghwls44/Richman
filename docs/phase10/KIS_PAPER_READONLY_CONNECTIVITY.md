@@ -58,7 +58,7 @@ The history date is required, interpreted in KST, and limited to the provider's 
 
 Preflight checks only local state: `APP_ENV=PAPER`, `TRADING_MODE=PAPER`, both trading guards false, the real read transport enabled, all four PAPER credential values present, a valid explicit rate profile, canonical UUIDv4 scope, exact `GIT_SHA`/checkout HEAD match, clean source status, ignored `.env`, an unused `.jsonl` evidence path outside the repository, and the read-only transport method surface. It creates no HTTP client and makes no network call.
 
-The runtime rate profile has no harness defaults. Operators provide REST minimum interval, token minimum interval, read retry delay, rate-limit retry delay, and maximum accepted `Retry-After`, along with non-secret `rate_profile_source` and `rate_profile_confirmed_date`. Values must be finite and non-negative; the transport profile is constructed directly from those values.
+The runtime rate profile has no harness defaults. Operators provide REST minimum interval, token minimum interval, read retry delay, rate-limit retry delay, and maximum accepted `Retry-After`, along with non-secret `rate_profile_source` and `rate_profile_confirmed_date`. Every duration must be finite, positive, and representable by the transport. The maximum accepted `Retry-After` bounds provider-supplied waits; the harness does not prescribe a universal KIS quota.
 
 The scope ID is a random UUIDv4 generated separately from account credentials. Pass the same explicit scope ID for later reads on that paper account. The harness rejects raw account-like input and never derives a scope from the account number.
 

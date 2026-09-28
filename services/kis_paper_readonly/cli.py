@@ -75,9 +75,7 @@ def _profile_from_args(args: argparse.Namespace) -> OperatorRateProfile:
             exit_code=HarnessExitCode.PREFLIGHT_BLOCKED,
             operation="rate_profile",
             category="RATE_PROFILE_INVALID",
-            safe_next_action=(
-                "Provide every rate duration as a finite, non-negative number of seconds."
-            ),
+            safe_next_action="Provide every rate duration as finite, positive seconds.",
         ) from None
     return build_rate_profile(
         rest_min_interval_seconds=durations["rest_min_interval_seconds"],
