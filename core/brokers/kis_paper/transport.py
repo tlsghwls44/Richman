@@ -11,6 +11,10 @@ from pydantic import SecretStr
 
 from core.brokers.kis_paper.auth import KISTokenContract
 from core.brokers.kis_paper.contracts import KISCashOrderRequest
+from core.brokers.kis_paper.read_contracts import (
+    KISPaperBalanceQuery,
+    KISPaperBuyAvailabilityQuery,
+)
 
 ProviderObject = Mapping[str, object]
 
@@ -30,10 +34,16 @@ class KISPaperReadTransport(Protocol):
     def acquire_token(self) -> KISTokenContract: ...
 
     def buy_preflight(
-        self, request: KISCashOrderRequest, access_token: SecretStr
+        self,
+        request: KISCashOrderRequest | KISPaperBuyAvailabilityQuery,
+        access_token: SecretStr,
     ) -> ProviderObject: ...
 
-    def balance(self, request: KISCashOrderRequest, access_token: SecretStr) -> ProviderObject: ...
+    def balance(
+        self,
+        request: KISCashOrderRequest | KISPaperBalanceQuery,
+        access_token: SecretStr,
+    ) -> ProviderObject: ...
 
     def query_orders_page(
         self,
@@ -95,13 +105,19 @@ class FakeKISPaperTransport:
         return self._token_response
 
     def buy_preflight(
-        self, request: KISCashOrderRequest, access_token: SecretStr
+        self,
+        request: KISCashOrderRequest | KISPaperBuyAvailabilityQuery,
+        access_token: SecretStr,
     ) -> ProviderObject:
         del request, access_token
         self.buy_preflight_calls += 1
         return self._buy_preflight_response
 
-    def balance(self, request: KISCashOrderRequest, access_token: SecretStr) -> ProviderObject:
+    def balance(
+        self,
+        request: KISCashOrderRequest | KISPaperBalanceQuery,
+        access_token: SecretStr,
+    ) -> ProviderObject:
         del request, access_token
         self.balance_calls += 1
         return self._balance_response

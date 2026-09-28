@@ -28,6 +28,10 @@ from core.brokers.kis_paper.contracts import (
     TOKEN_ENDPOINT,
     KISCashOrderRequest,
 )
+from core.brokers.kis_paper.read_contracts import (
+    KISPaperBalanceQuery,
+    KISPaperBuyAvailabilityQuery,
+)
 from core.brokers.kis_paper.transport import KISOrderQueryPage, ProviderObject
 from core.config import AppEnvironment, Settings
 
@@ -389,11 +393,16 @@ class RealKISPaperReadOnlyTransport:
         return result
 
     def buy_preflight(
-        self, request: KISCashOrderRequest, access_token: SecretStr
+        self,
+        request: KISCashOrderRequest | KISPaperBuyAvailabilityQuery,
+        access_token: SecretStr,
     ) -> ProviderObject:
         """Return raw PAPER buy-availability output without interpreting buying power."""
 
-        request = self._validated_read_request(request, operation="buy_availability")
+        if isinstance(request, KISCashOrderRequest):
+            request = self._validated_read_request(request, operation="buy_availability")
+        else:
+            request = self._validated_buy_query(request)
         scope_id = self._validated_scope_id(
             request.paper_account_scope_id, operation="buy_availability"
         )
@@ -415,10 +424,17 @@ class RealKISPaperReadOnlyTransport:
             scope_id=scope_id,
         )
 
-    def balance(self, request: KISCashOrderRequest, access_token: SecretStr) -> ProviderObject:
+    def balance(
+        self,
+        request: KISCashOrderRequest | KISPaperBalanceQuery,
+        access_token: SecretStr,
+    ) -> ProviderObject:
         """Return raw KRX PAPER balance output; AFHR_FLPR_YN=N excludes extended routing."""
 
-        request = self._validated_read_request(request, operation="balance")
+        if isinstance(request, KISCashOrderRequest):
+            request = self._validated_read_request(request, operation="balance")
+        else:
+            request = self._validated_balance_query(request)
         scope_id = self._validated_scope_id(request.paper_account_scope_id, operation="balance")
         params = {
             "CANO": self._account_number.get_secret_value(),
@@ -518,6 +534,36 @@ class RealKISPaperReadOnlyTransport:
                 }
             )
         return KISOrderQueryPage(output1=rows, next_page_token=next_token)
+
+    @staticmethod
+    def _validated_balance_query(request: object) -> KISPaperBalanceQuery:
+        if not isinstance(request, KISPaperBalanceQuery):
+            raise KISPaperTransportError(
+                operation="balance",
+                category=KISPaperOutcome.VALIDATION_REJECT,
+            )
+        try:
+            return KISPaperBalanceQuery.model_validate(request.model_dump())
+        except ValidationError:
+            raise KISPaperTransportError(
+                operation="balance",
+                category=KISPaperOutcome.VALIDATION_REJECT,
+            ) from None
+
+    @staticmethod
+    def _validated_buy_query(request: object) -> KISPaperBuyAvailabilityQuery:
+        if not isinstance(request, KISPaperBuyAvailabilityQuery):
+            raise KISPaperTransportError(
+                operation="buy_availability",
+                category=KISPaperOutcome.VALIDATION_REJECT,
+            )
+        try:
+            return KISPaperBuyAvailabilityQuery.model_validate(request.model_dump())
+        except ValidationError:
+            raise KISPaperTransportError(
+                operation="buy_availability",
+                category=KISPaperOutcome.VALIDATION_REJECT,
+            ) from None
 
     @staticmethod
     def _validated_read_request(

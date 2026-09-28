@@ -1,6 +1,6 @@
 # Project Roadmap
 
-As of 2026-09-27 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–9 accepted / Phase 10 fake adapter and Stage A read-only transport code accepted. Connectivity/account/PAPER/LIVE gates remain closed
+As of 2026-09-28 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–9 accepted / Phase 10 fake adapter, Stage A read-only transport code, and read-only connectivity harness accepted. Actual KIS connectivity/account setup and PAPER/LIVE gates remain closed
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -860,3 +860,38 @@ NEXT_RECOMMENDED_WORK=PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_ENABLEMENT_AUDIT
 ```
 
 Connectivity verification and actual account/provider rate-profile confirmation remain for the next strict read-only gate. No actual PAPER order is authorized.
+
+## Phase 10 read-only connectivity harness acceptance — 2026-09-28
+
+PR #49 passed its implementation acceptance gate on Foundation CI Run #154 at `b0d8ca5405ec9ff5e3352ffab6a38f2e7c375db8`. Backend and Frontend jobs passed; the full pytest suite reported 709 passed, 0 skipped, and 3 warnings using disposable PostgreSQL 17. Ruff, formatting, mypy, PostgreSQL integration, Alembic upgrade/check (no new upgrade operations), wheel/sdist build, installed-wheel smoke, and dependency audits passed. The repository's CI used no KIS credentials and made no KIS calls; provider tests use synthetic fixtures and `httpx.MockTransport`.
+
+The harness acceptance is limited to offline/operator readiness. The default CLI is offline; authenticated reads require the explicit `run-read-sequence` command after a clean-checkout SHA, lowercase UUIDv4 scope, PAPER-only settings, explicit positive rate durations and confirmation metadata, and an unused external JSONL path pass preflight. Evidence is allowlisted and scanned in-process for runtime-secret leaks. The harness has no order capability, and no authenticated KIS call, broker credential use, account binding, or PAPER execution occurred. Actual account setup and provider-specific rate confirmation remain pending. This acceptance/docs closeout stays in PR #49; the final PR head must pass Foundation CI before merge.
+
+The accepted harness provides offline preflight and scope-ID generation plus an explicitly invoked serial read sequence. It validates a canonical UUIDv4 scope, runtime Git SHA, clean checkout, ignored local `.env`, PAPER-only settings, and a new external JSONL path. All five operator rate durations must be finite and positive; source and confirmation date are explicit. Evidence uses the fixed allowlist and is scanned against runtime secrets before output. No execution service or order capability is imported by the harness. CI exercised only synthetic responses and `httpx.MockTransport`; no KIS secret, authenticated call, account binding, or PAPER execution was used.
+
+```text
+PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_HARNESS_ACCEPTANCE=PASS
+PR_NUMBER=49
+PR_IMPLEMENTATION_HEAD=b0d8ca5405ec9ff5e3352ffab6a38f2e7c375db8
+FOUNDATION_CI=PASS_RUN_154
+BACKEND_FOUNDATION=PASS
+FRONTEND_FOUNDATION=PASS
+PYTEST_FULL=709_PASSED_0_SKIPPED_3_WARNINGS
+POSTGRES_INTEGRATION=PASS_POSTGRES_17
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+DOCS_FINALIZED=YES
+SEPARATE_DOCS_PR_CREATED=NO
+READONLY_CONNECTIVITY_HARNESS_READY=YES
+READONLY_CONNECTIVITY_ENABLEMENT_READY=NO
+REAL_KIS_CONNECTIVITY_VERIFIED=NO
+KIS_AUTHENTICATED_CALL=NO
+BROKER_CREDENTIALS_USED=NO
+PAPER_EXECUTION=NO
+REAL_PAPER_CALL_ALLOWED=NO
+PAPER_READY=NO
+LIVE_READY=NO
+MIGRATION_CHANGED=NO
+MIGRATION_HEAD=0012_phase10_kis_paper_adapter
+PERSIST_BEFORE_SUBMIT_E2E_DEBT=DEFER_TO_ORDER_GATE
+NEXT_RECOMMENDED_WORK=PHASE_10_KIS_PAPER_READONLY_FIRST_CONNECTIVITY_PREP
+```
