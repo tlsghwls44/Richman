@@ -3,11 +3,12 @@
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
+from datetime import date
 from ipaddress import ip_address
 from typing import Annotated, Literal, cast
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -20,6 +21,22 @@ from core.config import Settings, load_settings
 from core.database import create_database_engine, create_session_factory, database_is_ready
 from core.logging import configure_logging
 from core.read_models.dashboard import DashboardSummary, get_dashboard_summary
+from core.read_models.research import (
+    RankingDetail,
+    RankingEntryPage,
+    RankingHistory,
+    ResearchIntegrityError,
+    ResearchNotFound,
+    UniverseDetail,
+    UniverseHistory,
+    UniverseMembershipPage,
+    get_ranking_detail,
+    get_ranking_entries,
+    get_ranking_history,
+    get_universe_detail,
+    get_universe_history,
+    get_universe_memberships,
+)
 from core.read_models.system import DatabaseStatus, SystemStatus, build_system_status
 
 
@@ -167,6 +184,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers={"Cache-Control": "no-store"},
         )
 
+    @application.exception_handler(ResearchNotFound)
+    async def research_not_found(request: Request, _exc: ResearchNotFound) -> JSONResponse:
+        return JSONResponse(
+            status_code=404,
+            content=_safe_error(request, "NOT_FOUND"),
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @application.exception_handler(ResearchIntegrityError)
+    async def research_integrity_failure(
+        request: Request, _exc: ResearchIntegrityError
+    ) -> JSONResponse:
+        logging.getLogger("richman").error("research_integrity_failure")
+        return JSONResponse(
+            status_code=500,
+            content=_safe_error(request, "INTEGRITY_FAILURE"),
+            headers={"Cache-Control": "no-store"},
+        )
+
     @application.get("/health/live", response_model=LiveResponse)
     def live() -> LiveResponse:
         return LiveResponse()
@@ -228,6 +264,146 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         del _local_scope
         response.headers["Cache-Control"] = "no-store"
         return get_dashboard_summary(session)
+
+    @application.get("/api/v1/research/universes", response_model=UniverseHistory)
+    def research_universes(
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=50)] = 25,
+        universe_id: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+        universe_version: Annotated[str | None, Query(min_length=1, max_length=80)] = None,
+        market: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+        as_of_date: date | None = None,
+    ) -> UniverseHistory:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_universe_history(
+                session,
+                limit=limit,
+                universe_id=universe_id,
+                universe_version=universe_version,
+                market=market,
+                as_of_date=as_of_date,
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get("/api/v1/research/universes/{snapshot_sha256}", response_model=UniverseDetail)
+    def research_universe_detail(
+        snapshot_sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+    ) -> UniverseDetail:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_universe_detail(session, snapshot_sha256)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get(
+        "/api/v1/research/universes/{snapshot_sha256}/memberships",
+        response_model=UniverseMembershipPage,
+    )
+    def research_universe_memberships(
+        snapshot_sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=100)] = 25,
+        cursor: Annotated[str | None, Query(max_length=2048)] = None,
+        market: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+        short_code: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+        status: Annotated[str | None, Query(min_length=1, max_length=16)] = None,
+    ) -> UniverseMembershipPage:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_universe_memberships(
+                session,
+                snapshot_sha256,
+                limit=limit,
+                cursor=cursor,
+                market=market,
+                short_code=short_code,
+                status=status,
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get("/api/v1/research/ranking-snapshots", response_model=RankingHistory)
+    def research_ranking_history(
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=50)] = 25,
+        ranking_id: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+        ranking_version: Annotated[str | None, Query(min_length=1, max_length=80)] = None,
+        as_of_date: date | None = None,
+    ) -> RankingHistory:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_ranking_history(
+                session,
+                limit=limit,
+                ranking_id=ranking_id,
+                ranking_version=ranking_version,
+                as_of_date=as_of_date,
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get(
+        "/api/v1/research/ranking-snapshots/{snapshot_sha256}", response_model=RankingDetail
+    )
+    def research_ranking_detail(
+        snapshot_sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+    ) -> RankingDetail:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_ranking_detail(session, snapshot_sha256)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get(
+        "/api/v1/research/ranking-snapshots/{snapshot_sha256}/entries",
+        response_model=RankingEntryPage,
+    )
+    def research_ranking_entries(
+        snapshot_sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=100)] = 25,
+        cursor: Annotated[str | None, Query(max_length=2048)] = None,
+        market: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+        short_code: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+        rank_min: Annotated[str | None, Query(min_length=1, max_length=19)] = None,
+        rank_max: Annotated[str | None, Query(min_length=1, max_length=19)] = None,
+    ) -> RankingEntryPage:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_ranking_entries(
+                session,
+                snapshot_sha256,
+                limit=limit,
+                cursor=cursor,
+                market=market,
+                short_code=short_code,
+                rank_min=rank_min,
+                rank_max=rank_max,
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
 
     return application
 

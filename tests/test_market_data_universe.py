@@ -9,15 +9,18 @@ from decimal import Decimal
 from hashlib import sha256
 from inspect import signature
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import Engine, func, insert, select, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
 from core.brokers.kis_paper.adapter import (
     KISPaperAttemptAlreadyConsumedError,
@@ -168,6 +171,7 @@ from core.trading.service import (
     load_oms_projection,
     reconcile_persisted_orders,
 )
+from services.api.main import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
 AS_OF = date(2025, 3, 6)
@@ -581,6 +585,7 @@ def _persisted_dataset(
     *,
     business_dates: tuple[date, ...] = (AS_OF,),
     include_portfolio_rebalance_members: bool = False,
+    include_research_ranking_tie_members: bool = False,
 ) -> tuple[PinnedDatasetRef, str]:
     if not business_dates or len(set(business_dates)) != len(business_dates):
         raise ValueError("fixture dates must be non-empty and unique")
@@ -694,6 +699,36 @@ def _persisted_dataset(
                     "TDD_OPNPRC": str(closing - 1),
                     "TDD_HGPRC": str(closing + 2),
                     "TDD_LWPRC": str(closing - 2),
+                    "ACC_TRDVOL": str(metrics[2]),
+                    "ACC_TRDVAL": str(metrics[1]),
+                    "MKTCAP": str(metrics[0]),
+                }
+                for code, metrics in metric_values.items()
+            ]
+            master_rows = [
+                {
+                    **master_row,
+                    "ISU_CD": f"STANDARD-{code}",
+                    "ISU_SRT_CD": code,
+                    "ISU_NM": f"Synthetic {code}",
+                    "ISU_ABBRV": f"S{code}",
+                    "ISU_ENG_NM": f"Synthetic {code}",
+                }
+                for code in metric_values
+            ]
+        elif include_research_ranking_tie_members:
+            if len(business_dates) != 1:
+                raise ValueError("Research API tie fixture requires exactly one date")
+            metric_values = {
+                "000001": (9_007_199_254_740_993, 9_007_199_254_740_995, 9_007_199_254_740_997),
+                "000002": (9_007_199_254_740_993, 9_007_199_254_740_995, 9_007_199_254_740_997),
+                "000003": (1_000_000, 1_000_001, 1_000_002),
+            }
+            daily_rows = [
+                {
+                    **daily_row,
+                    "ISU_CD": code,
+                    "ISU_NM": f"Synthetic {code}",
                     "ACC_TRDVOL": str(metrics[2]),
                     "ACC_TRDVAL": str(metrics[1]),
                     "MKTCAP": str(metrics[0]),
@@ -3135,5 +3170,318 @@ def test_portfolio_genesis_successor_authority_and_atomic_publication(
         assert rights_revoked_transport.token_calls == 0
         assert rights_revoked_transport.buy_preflight_calls == 0
         assert rights_revoked_transport.submit_calls == 0
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.integration
+def test_phase11b1_research_api_reads_real_postgres_publications_with_exactness_and_rights(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    engine = _disposable_engine(monkeypatch)
+    from core.read_models import research as research_read_model
+    from services.api import main as api_main
+
+    monkeypatch.setattr("core.market_data.capture._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.validation._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.dataset_publisher._utc_now", lambda: TRUSTED_NOW)
+    store = TemporaryLocalArtifactStore(tmp_path / "phase11b1-research-api-artifacts")
+    try:
+        pin, policy_version = _persisted_dataset(
+            engine,
+            store,
+            include_research_ranking_tie_members=True,
+        )
+        universe_definition = _definition(
+            pin=pin,
+            universe_id=f"phase11b1-api-{uuid4().hex}",
+            allowed_security_type_labels=("COMMON",),
+        )
+        universe_publication = build_research_universe(
+            engine=engine,
+            store=store,
+            definition=universe_definition,
+        )
+        input_pin = ResearchRunInputPin(
+            research_run_id=uuid4(),
+            pinned_dataset=pin,
+            universe=UniverseRef(
+                universe_id=universe_definition.universe_id,
+                universe_version=universe_definition.universe_version,
+                as_of_date=AS_OF,
+                universe_sha256=universe_publication.snapshot.universe_sha256,
+            ),
+            code_git_sha="3" * 40,
+            research_config_version="phase11b1-read-api-v1",
+            research_config_sha256="4" * 64,
+        )
+        pin_research_run(engine=engine, store=store, input_pin=input_pin)
+        factor_publication = build_factor_snapshot(
+            engine=engine,
+            store=store,
+            research_run_id=input_pin.research_run_id,
+        )
+        ranking_definition = RANKING_DEFINITION_V1.model_copy(
+            update={"ranking_id": f"phase11b1-api-{uuid4().hex}"}
+        )
+        ranking_publication = build_ranking_snapshot(
+            engine=engine,
+            store=store,
+            research_run_id=input_pin.research_run_id,
+            ranking_definition=ranking_definition,
+        )
+        universe_sha = universe_publication.snapshot.universe_sha256
+        ranking_sha = ranking_publication.snapshot.ranking_snapshot_sha256
+        factor_sha = factor_publication.snapshot.factor_snapshot_sha256
+        assert ranking_publication.snapshot.factor_snapshot_sha256 == factor_sha
+        assert [
+            (entry.rank, entry.short_code)
+            for entry in sorted(
+                ranking_publication.snapshot.entries,
+                key=lambda item: (item.rank, item.market.value, item.short_code),
+            )
+        ] == [(1, "000001"), (1, "000002"), (3, "000003")]
+
+        with engine.begin() as connection:
+            persisted_ranks = connection.execute(
+                select(
+                    ranking_entries.c.rank,
+                    ranking_entries.c.short_code,
+                )
+                .where(ranking_entries.c.ranking_snapshot_sha256 == ranking_sha)
+                .order_by(
+                    ranking_entries.c.rank,
+                    ranking_entries.c.market,
+                    ranking_entries.c.short_code,
+                )
+            ).all()
+        assert [(rank, code) for rank, code in persisted_ranks] == [
+            (1, "000001"),
+            (1, "000002"),
+            (3, "000003"),
+        ]
+
+        read_only_probes: list[tuple[str, str, object, bool]] = []
+        rejected_write: list[bool] = []
+
+        def instrument_read(name: str, reader: Any) -> Any:
+            def instrumented(session: Session, *args: Any, **kwargs: Any) -> Any:
+                assert isinstance(session, Session)
+                try:
+                    result = reader(session, *args, **kwargs)
+                    if name == "get_universe_history" and not rejected_write:
+                        with pytest.raises(DBAPIError):
+                            with session.begin_nested():
+                                session.execute(
+                                    update(universe_snapshots)
+                                    .where(universe_snapshots.c.universe_sha256 == universe_sha)
+                                    .values(publication_state="DRAFT")
+                                )
+                        rejected_write.append(True)
+                    return result
+                finally:
+                    transaction_mode = str(
+                        session.execute(text("SHOW transaction_read_only")).scalar_one()
+                    )
+                    assigned_transaction_id = session.execute(
+                        text("SELECT txid_current_if_assigned()")
+                    ).scalar_one()
+                    read_only_probes.append((name, transaction_mode, assigned_transaction_id, True))
+
+            return instrumented
+
+        read_names = (
+            "get_universe_history",
+            "get_universe_detail",
+            "get_universe_memberships",
+            "get_ranking_history",
+            "get_ranking_detail",
+            "get_ranking_entries",
+        )
+        for name in read_names:
+            monkeypatch.setattr(
+                api_main,
+                name,
+                instrument_read(name, getattr(research_read_model, name)),
+            )
+
+        app = create_app(Settings())
+        assert app.dependency_overrides == {}
+        with TestClient(app, client=("127.0.0.1", 43121)) as client:
+            universe_history = client.get(
+                "/api/v1/research/universes",
+                params={"limit": 50, "universe_id": universe_definition.universe_id},
+            )
+            assert universe_history.status_code == 200
+            history_items = universe_history.json()["items"]
+            assert [item["snapshot_sha256"] for item in history_items] == [universe_sha]
+            assert history_items[0]["bounded_grade"] == "NOT_BACKTEST_GRADE"
+
+            universe_detail = client.get(f"/api/v1/research/universes/{universe_sha}")
+            assert universe_detail.status_code == 200
+            universe_metadata = universe_detail.json()
+            assert universe_metadata["snapshot_sha256"] == universe_sha
+            assert universe_metadata["source_dataset_id"] == pin.dataset.dataset_id
+            assert universe_metadata["source_manifest_sha256"] == pin.manifest_sha256
+            assert "canonical_evidence" not in universe_metadata
+            assert "capture_id" not in universe_metadata
+
+            membership_path = f"/api/v1/research/universes/{universe_sha}/memberships"
+            membership_params = {"limit": 1, "market": "KOSPI", "status": "INCLUDED"}
+            membership_pages = []
+            membership_cursor = None
+            for _ in range(3):
+                params = dict(membership_params)
+                if membership_cursor is not None:
+                    params["cursor"] = membership_cursor
+                membership_page = client.get(membership_path, params=params)
+                assert membership_page.status_code == 200
+                page = membership_page.json()
+                membership_pages.extend(page["items"])
+                membership_cursor = page["next_cursor"]
+            assert membership_cursor is None
+            assert [item["short_code"] for item in membership_pages] == [
+                "000001",
+                "000002",
+                "000003",
+            ]
+            assert all(
+                set(item).issubset(
+                    {"market", "short_code", "standard_code", "status", "reason_codes"}
+                )
+                for item in membership_pages
+            )
+            one_membership = client.get(
+                membership_path,
+                params={**membership_params, "short_code": "000002"},
+            )
+            assert [item["short_code"] for item in one_membership.json()["items"]] == ["000002"]
+
+            ranking_history = client.get(
+                "/api/v1/research/ranking-snapshots",
+                params={"limit": 50, "ranking_id": ranking_definition.ranking_id},
+            )
+            assert ranking_history.status_code == 200
+            ranking_history_items = ranking_history.json()["items"]
+            assert [item["snapshot_sha256"] for item in ranking_history_items] == [ranking_sha]
+            assert ranking_history_items[0]["universe_snapshot_sha256"] == universe_sha
+            assert ranking_history_items[0]["factor_snapshot_sha256"] == factor_sha
+
+            ranking_detail = client.get(f"/api/v1/research/ranking-snapshots/{ranking_sha}")
+            assert ranking_detail.status_code == 200
+            ranking_metadata = ranking_detail.json()
+            assert ranking_metadata["snapshot_sha256"] == ranking_sha
+            assert ranking_metadata["universe_snapshot_sha256"] == universe_sha
+            assert ranking_metadata["factor_snapshot_sha256"] == factor_sha
+            assert ranking_metadata["dataset_id"] == pin.dataset.dataset_id
+            assert ranking_metadata["manifest_sha256"] == pin.manifest_sha256
+            assert "canonical_snapshot" not in ranking_metadata
+
+            entry_path = f"/api/v1/research/ranking-snapshots/{ranking_sha}/entries"
+            entry_pages = []
+            entry_cursor = None
+            for _ in range(3):
+                params = {"limit": 1}
+                if entry_cursor is not None:
+                    params["cursor"] = entry_cursor
+                entry_page = client.get(entry_path, params=params)
+                assert entry_page.status_code == 200
+                page = entry_page.json()
+                entry_pages.extend(page["items"])
+                entry_cursor = page["next_cursor"]
+            assert entry_cursor is None
+            assert [(item["rank"], item["short_code"]) for item in entry_pages] == [
+                ("1", "000001"),
+                ("1", "000002"),
+                ("3", "000003"),
+            ]
+            assert all(
+                isinstance(item["composite_score"][key], str)
+                for item in entry_pages
+                for key in ("numerator", "denominator")
+            )
+            for item in entry_pages:
+                for contribution in item["factor_contributions"]:
+                    assert isinstance(contribution["raw_value_integer"], str)
+                    assert isinstance(contribution["normalized_score"]["numerator"], str)
+                    assert isinstance(contribution["normalized_score"]["denominator"], str)
+                    assert isinstance(contribution["contribution"]["numerator"], str)
+                    assert isinstance(contribution["contribution"]["denominator"], str)
+            large_market_cap = next(
+                contribution["raw_value_integer"]
+                for contribution in entry_pages[0]["factor_contributions"]
+                if contribution["factor_id"] == "SIZE_MARKET_CAP_RAW"
+            )
+            normal_market_cap = next(
+                contribution["raw_value_integer"]
+                for contribution in entry_pages[2]["factor_contributions"]
+                if contribution["factor_id"] == "SIZE_MARKET_CAP_RAW"
+            )
+            assert large_market_cap == str(2**53 + 1)
+            assert normal_market_cap == "1000000"
+
+            tied_rank_filter = client.get(
+                entry_path,
+                params={"limit": 25, "rank_min": "1", "rank_max": "1"},
+            )
+            assert [item["rank"] for item in tied_rank_filter.json()["items"]] == ["1", "1"]
+
+            missing_universe = client.get(f"/api/v1/research/universes/{'f' * 64}")
+            missing_ranking = client.get(f"/api/v1/research/ranking-snapshots/{'f' * 64}")
+            assert missing_universe.status_code == 404
+            assert missing_ranking.status_code == 404
+            malformed_sha = client.get(f"/api/v1/research/universes/{'A' * 64}")
+            assert malformed_sha.status_code == 422
+
+            with engine.begin() as connection:
+                connection.execute(
+                    update(data_source_policy_versions)
+                    .where(
+                        data_source_policy_versions.c.source_key == KRX_SOURCE_KEY,
+                        data_source_policy_versions.c.policy_version == policy_version,
+                    )
+                    .values(license_status="REVOKED")
+                )
+
+            restricted_responses = [
+                client.get(
+                    "/api/v1/research/universes",
+                    params={"universe_id": universe_definition.universe_id},
+                ),
+                client.get(f"/api/v1/research/universes/{universe_sha}"),
+                client.get(membership_path, params={"limit": 1}),
+                client.get(
+                    "/api/v1/research/ranking-snapshots",
+                    params={"ranking_id": ranking_definition.ranking_id},
+                ),
+                client.get(f"/api/v1/research/ranking-snapshots/{ranking_sha}"),
+                client.get(entry_path, params={"limit": 1}),
+            ]
+
+        assert restricted_responses[0].status_code == 200
+        assert restricted_responses[0].json()["items"] == []
+        assert restricted_responses[1].status_code == 404
+        assert restricted_responses[2].status_code == 404
+        assert restricted_responses[3].status_code == 200
+        assert restricted_responses[3].json()["items"] == []
+        assert restricted_responses[4].status_code == 404
+        assert restricted_responses[5].status_code == 404
+        protected_values = (
+            universe_sha,
+            ranking_sha,
+            pin.dataset.dataset_id,
+            pin.manifest_sha256,
+            policy_version,
+        )
+        for response in restricted_responses:
+            assert all(value not in response.text for value in protected_values)
+        assert rejected_write == [True]
+        assert read_only_probes
+        assert {name for name, *_ in read_only_probes} == set(read_names)
+        assert all(
+            mode == "on" and transaction_id is None
+            for _, mode, transaction_id, _ in read_only_probes
+        )
     finally:
         engine.dispose()

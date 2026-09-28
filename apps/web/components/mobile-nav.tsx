@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 
-type Destination = "dashboard" | "system";
+type Destination = "dashboard" | "research" | "system";
 
 const links: { href: string; label: string; id: Destination }[] = [
   { href: "/", label: "Dashboard", id: "dashboard" },
+  { href: "/research", label: "Research", id: "research" },
   { href: "/system", label: "System", id: "system" },
 ];
 

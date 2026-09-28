@@ -1,6 +1,14 @@
 # Project Roadmap
 
-As of 2026-09-28 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–9 accepted / Phase 10 fake adapter, Stage A read-only transport code, and read-only connectivity harness accepted / Phase 11A Dashboard foundation accepted; Phase 11 remains in progress. Actual KIS connectivity/account setup, remote dashboard access, and PAPER/LIVE gates remain closed.
+As of 2026-09-28 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–9 accepted / Phase 10 fake adapter, Stage A read-only transport code, and read-only connectivity harness accepted / Phase 11A Dashboard foundation and Phase 11B1 Research Universe / Ranking accepted; Phase 11B2 and later work remain deferred; Phase 11 remains in progress. Actual KIS connectivity/account setup, remote dashboard access, and PAPER/LIVE gates remain closed.
+
+Phase 11B1 implementation adds the Research landing, exact Universe history and membership decisions, and exact Ranking history, lineage, entries, and factor contributions. Its read APIs reuse Phase 11A's local-only gate, shared current-rights authority, and read-only PostgreSQL transaction. Company names remain unavailable; exact rational and large integer values stay strings; stored competition ties are preserved. Phase 11B1 was accepted in PR #51 after Foundation CI Run #165 passed on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 tests passed with 0 skipped. PostgreSQL integration, read-only transaction and rights checks, and browser visual/accessibility acceptance passed. Screenshots are retained as the phase11b1-browser-acceptance artifact.
+
+PHASE_11B1_ACCEPTANCE=PASS
+PHASE_11B_COMPLETE=NO
+PHASE_11_COMPLETE=NO
+
+Factor detail and Sector / Regime detail remain deferred to 11B2; Phase 11B and Phase 11 remain incomplete.
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 

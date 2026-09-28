@@ -7,7 +7,7 @@ import path from "node:path";
 import { chromium } from "playwright";
 
 const webRoot = process.cwd();
-const screenshotRoot = path.join(webRoot, "artifacts", "phase11a-browser");
+const screenshotRoot = path.join(webRoot, "output", "playwright", "phase11b1");
 const gitSha = process.env.GIT_SHA;
 assert.match(gitSha ?? "", /^[0-9a-f]{40}$/, "browser acceptance requires the reviewed Git SHA");
 await mkdir(screenshotRoot, { recursive: true });
@@ -28,6 +28,9 @@ const status = {
   database_status: "connected",
   readiness,
 };
+const universeSha = "a".repeat(64);
+const rankingSha = "b".repeat(64);
+const largeExactInteger = "9007199254740993123456789";
 const domains = [
   "UNIVERSE",
   "FACTORS",
@@ -40,17 +43,89 @@ const domains = [
 const summary = {
   publications: domains.map((domain, index) => ({
     domain,
-    status: ["AVAILABLE", "NO_DATA", "RESTRICTED", "AMBIGUOUS", "AVAILABLE", "AMBIGUOUS", "NO_DATA"][index],
-    as_of_date: [0, 4].includes(index) ? "2026-09-25" : null,
-    published_at: [0, 4].includes(index) ? "2026-09-25T08:00:00Z" : null,
+    status: ["AVAILABLE", "AMBIGUOUS", "AVAILABLE", "RESTRICTED", "AVAILABLE", "AMBIGUOUS", "NO_DATA"][index],
+    as_of_date: [0, 2, 4].includes(index) ? "2026-09-25" : null,
+    published_at: [0, 2, 4].includes(index) ? "2026-09-25T08:00:00Z" : null,
     recorded_at: null,
-    exact_sha256: [0, 4].includes(index) ? (index === 0 ? "a" : "b").repeat(64) : null,
-    result_grade: [0, 4].includes(index)
-      ? index === 0 ? "BOUNDED_RESEARCH" : "BOUNDED_SYNTHETIC_BACKTEST"
+    exact_sha256: [0, 2, 4].includes(index) ? ([universeSha, null, rankingSha, null, "c".repeat(64)][index]) : null,
+    result_grade: [0, 2, 4].includes(index)
+      ? index === 4 ? "BOUNDED_SYNTHETIC_BACKTEST" : "BOUNDED_RESEARCH"
       : null,
-    logical_id: index === 0 ? "universe.synthetic" : null,
-    logical_version: index === 0 ? "v1" : null,
+    logical_id: index === 0 ? "universe.synthetic" : index === 2 ? "ranking.synthetic" : null,
+    logical_version: [0, 2].includes(index) ? "v1" : null,
   })),
+};
+
+const universe = {
+  snapshot_sha256: universeSha,
+  universe_id: "universe.synthetic",
+  universe_version: "v1",
+  as_of_date: "2026-09-25",
+  published_at: "2026-09-25T08:00:00Z",
+  market_scope: ["KOSPI", "KOSDAQ"],
+  bounded_grade: "BOUNDED_RESEARCH",
+  included_count: "9007199254740993",
+  excluded_count: "2",
+  source_dataset_id: "dataset.synthetic",
+  source_dataset_version: "v1",
+  source_manifest_sha256: "d".repeat(64),
+};
+const ranking = {
+  snapshot_sha256: rankingSha,
+  ranking_id: "ranking.synthetic",
+  ranking_version: "v1",
+  as_of_date: "2026-09-25",
+  published_at: "2026-09-25T08:00:00Z",
+  universe_snapshot_sha256: universeSha,
+  factor_snapshot_sha256: "c".repeat(64),
+  bounded_grade: "BOUNDED_RESEARCH",
+  ranking_definition_sha256: "e".repeat(64),
+  factor_set_id: "factor-set.v1",
+  factor_set_version: "v1",
+  dataset_id: "dataset.synthetic",
+  dataset_version: "v1",
+  manifest_sha256: "d".repeat(64),
+  factor_dataset_id: "dataset.synthetic",
+  factor_dataset_version: "v1",
+  factor_manifest_sha256: "d".repeat(64),
+  universe_dataset_id: "dataset.synthetic",
+  universe_dataset_version: "v1",
+  universe_manifest_sha256: "d".repeat(64),
+};
+const factorContributions = [
+  "SIZE_MARKET_CAP_RAW",
+  "LIQUIDITY_TRADING_VALUE_RAW",
+  "ACTIVITY_VOLUME_RAW",
+].map((factor_id, index) => ({
+  factor_id,
+  factor_version: "v1",
+  factor_definition_sha256: "e".repeat(64),
+  raw_value_integer: largeExactInteger,
+  normalized_score: { numerator: largeExactInteger, denominator: String(index + 3) },
+  direction: "HIGHER_IS_BETTER",
+  weight_integer: "1",
+  contribution: { numerator: largeExactInteger, denominator: String(9 * (index + 1)) },
+}));
+const rankingEntries = {
+  items: ["1", "1", "3"].map((rank, index) => ({
+    rank,
+    market: "KOSPI",
+    short_code: `00000${index + 1}`,
+    standard_code: null,
+    composite_score: { numerator: largeExactInteger, denominator: "9" },
+    factor_contributions: factorContributions,
+  })),
+  next_cursor: null,
+};
+const memberships = {
+  items: [{
+    market: "KOSPI",
+    short_code: "000001",
+    standard_code: null,
+    status: "INCLUDED",
+    reason_codes: ["INCLUDED_BOUNDED_RESEARCH_ELIGIBLE"],
+  }],
+  next_cursor: "next-membership-cursor",
 };
 
 const apiServer = createServer((request, response) => {
@@ -61,8 +136,24 @@ const apiServer = createServer((request, response) => {
   } else if (request.url === "/api/v1/dashboard/summary") {
     response.end(JSON.stringify(summary));
   } else {
-    response.statusCode = 404;
-    response.end(JSON.stringify({ error: { code: "NOT_FOUND" } }));
+    const url = new URL(request.url ?? "/", "http://127.0.0.1:8000");
+    const path = url.pathname;
+    if (path === "/api/v1/research/universes") {
+      response.end(JSON.stringify({ items: [universe] }));
+    } else if (path === `/api/v1/research/universes/${universeSha}`) {
+      response.end(JSON.stringify(universe));
+    } else if (path === `/api/v1/research/universes/${universeSha}/memberships`) {
+      response.end(JSON.stringify(memberships));
+    } else if (path === "/api/v1/research/ranking-snapshots") {
+      response.end(JSON.stringify({ items: [ranking] }));
+    } else if (path === `/api/v1/research/ranking-snapshots/${rankingSha}`) {
+      response.end(JSON.stringify(ranking));
+    } else if (path === `/api/v1/research/ranking-snapshots/${rankingSha}/entries`) {
+      response.end(JSON.stringify(rankingEntries));
+    } else {
+      response.statusCode = 404;
+      response.end(JSON.stringify({ error: { code: "NOT_FOUND" } }));
+    }
   }
 });
 
@@ -113,7 +204,9 @@ let nextProcess;
 let browser;
 await listen(apiServer, 8000);
 try {
-  nextProcess = spawn("npm", ["start"], {
+  nextProcess = spawn(process.execPath, [
+    "node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "-p", "3100",
+  ], {
     cwd: webRoot,
     stdio: "inherit",
     detached: process.platform !== "win32",
@@ -170,6 +263,9 @@ try {
     ]) assert.ok(!html.includes(canary), `private canary leaked into HTML: ${canary}`);
   };
   const dashboardUrl = "http://127.0.0.1:3100/";
+  const researchUrl = "http://127.0.0.1:3100/research";
+  const universeUrl = `${researchUrl}/universes/${universeSha}`;
+  const rankingUrl = `${researchUrl}/rankings/${rankingSha}`;
 
   await page.goto(dashboardUrl, { waitUntil: "networkidle" });
   assert.equal(await page.getByRole("heading", { name: "Dashboard", level: 1 }).count(), 1);
@@ -183,6 +279,47 @@ try {
   await assertNoOverflow(1440);
   await assertNoSecrets();
   await page.screenshot({ path: path.join(screenshotRoot, "dashboard-desktop-1440x1000.png"), fullPage: true });
+
+  await page.goto(researchUrl, { waitUntil: "networkidle" });
+  assert.equal(await page.getByRole("heading", { name: "Research", level: 1 }).count(), 1);
+  assert.equal(await page.locator(".research-stage").count(), 4);
+  assert.equal(await page.locator(`a[href="${universeUrl.replace("http://127.0.0.1:3100", "")}"]`).count(), 2);
+  assert.equal(await page.locator(`a[href="${rankingUrl.replace("http://127.0.0.1:3100", "")}"]`).count(), 2);
+  assert.equal(await page.locator("a[href*='/research/factors/'], a[href*='/research/sectors/']").count(), 0);
+  assert.equal(await page.locator(".sidebar .nav-link[aria-current='page']").getAttribute("href"), "/research");
+  await assertNoOverflow(1440);
+  await assertNoSecrets();
+  await page.screenshot({ path: path.join(screenshotRoot, "research-desktop-1440x1000.png"), fullPage: true });
+
+  await page.goto(universeUrl, { waitUntil: "networkidle" });
+  assert.equal(await page.getByRole("heading", { name: "Universe", level: 1 }).count(), 1);
+  assert.equal(await page.getByText(universeSha, { exact: true }).count(), 1);
+  assert.equal(await page.locator(".membership-table tbody tr").count(), 1);
+  assert.match(await page.locator(".membership-table tbody tr").innerText(), /000001/);
+  assert.match(await page.locator(".membership-table tbody tr").innerText(), /INCLUDED_BOUNDED_RESEARCH_ELIGIBLE/);
+  assert.equal(await page.locator(".sidebar .nav-link[aria-current='page']").getAttribute("href"), "/research");
+  await assertNoOverflow(1440);
+  await page.screenshot({ path: path.join(screenshotRoot, "universe-desktop-1440x1000.png"), fullPage: true });
+  await page.locator('.research-filter-form input[name="market"]').fill("KOSPI");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await page.waitForURL((url) => url.pathname.includes("/research/universes/") && url.searchParams.get("market") === "KOSPI");
+  assert.equal(new URL(page.url()).searchParams.has("cursor"), false, "filter changes must reset the cursor");
+  await page.getByRole("link", { name: "Open next membership page" }).click();
+  await page.waitForURL((url) => url.pathname.includes("/research/universes/") && url.searchParams.get("cursor") === "next-membership-cursor");
+
+  await page.goto(rankingUrl, { waitUntil: "networkidle" });
+  assert.equal(await page.getByRole("heading", { name: "Ranking", level: 1 }).count(), 1);
+  assert.equal(await page.getByText(rankingSha, { exact: true }).count(), 1);
+  assert.deepEqual(await page.locator(".ranking-table tbody th[scope='row']").allTextContents(), ["1", "1", "3"]);
+  assert.equal(await page.locator(".ranking-table tbody tr").count(), 3);
+  assert.equal(await page.locator(".ranking-table tbody tr:first-child > td:nth-child(5)").innerText(), `${largeExactInteger}/9`);
+  await page.locator(".ranking-table summary").first().click();
+  const openedDesktopContribution = page.locator(".ranking-table details[open]");
+  assert.equal(await openedDesktopContribution.getByText("SIZE_MARKET_CAP_RAW", { exact: true }).count(), 1);
+  assert.equal(await openedDesktopContribution.getByText(`${largeExactInteger}/3`, { exact: true }).count(), 1);
+  await assertNoOverflow(1440);
+  await assertNoSecrets();
+  await page.screenshot({ path: path.join(screenshotRoot, "ranking-desktop-1440x1000.png"), fullPage: true });
 
   const menu = page.getByRole("button", { name: "Open navigation menu" });
   for (const viewport of [
@@ -205,6 +342,32 @@ try {
       await page.screenshot({ path: path.join(screenshotRoot, "dashboard-mobile-390x844.png"), fullPage: true });
     } else {
       await page.screenshot({ path: path.join(screenshotRoot, `${viewport.label}.png`), fullPage: true });
+    }
+
+    await page.goto(researchUrl, { waitUntil: "networkidle" });
+    assert.equal(await page.getByRole("heading", { name: "Research", level: 1 }).count(), 1);
+    assert.equal(await page.locator(".mobile-drawer .nav-link[aria-current='page']").getAttribute("href"), "/research",
+      `${viewport.label}: Research must be the active mobile navigation destination`);
+    await assertNoOverflow(viewport.width);
+    if (viewport.width === 390) {
+      await page.screenshot({ path: path.join(screenshotRoot, "research-mobile-390x844.png"), fullPage: true });
+    }
+    await page.goto(universeUrl, { waitUntil: "networkidle" });
+    assert.equal(await page.locator(".membership-card").count(), 1, `${viewport.label}: membership card should render`);
+    assert.equal(await page.locator(".research-table-wrap").isVisible(), false,
+      `${viewport.label}: wide membership table should be hidden`);
+    assert.equal(await page.locator(".membership-card-list .membership-card-identity strong").innerText(), "000001");
+    await assertNoOverflow(viewport.width);
+    await page.goto(rankingUrl, { waitUntil: "networkidle" });
+    assert.equal(await page.locator(".ranking-entry-card").count(), 3, `${viewport.label}: Ranking cards should render`);
+    assert.equal(await page.locator(".research-table-wrap").isVisible(), false,
+      `${viewport.label}: wide Ranking table should be hidden`);
+    assert.deepEqual(await page.locator(".ranking-rank").allTextContents(), ["1", "1", "3"]);
+    await page.locator(".ranking-entry-card summary").first().click();
+    assert.equal(await page.locator(".ranking-entry-card:first-child details[open]").getByText("SIZE_MARKET_CAP_RAW", { exact: true }).count(), 1);
+    await assertNoOverflow(viewport.width);
+    if (viewport.width === 390) {
+      await page.screenshot({ path: path.join(screenshotRoot, "ranking-mobile-390x844.png"), fullPage: true });
     }
   }
 
@@ -263,7 +426,7 @@ try {
 
   assert.deepEqual(browserApiRequests, [], "browser must not call the private FastAPI directly");
   assert.deepEqual(browserErrors, [], "browser runtime must not report uncaught errors");
-  console.log("VISUAL_DESKTOP=PASS VISUAL_MOBILE=PASS VISUAL_NARROW_MOBILE=PASS VISUAL_TABLET=PASS MOBILE_NAV_ACCESSIBILITY=PASS RESPONSIVE_OVERFLOW=PASS CLIENT_SECRET_BOUNDARY=PASS WEB_SERVER_BINDING=LOOPBACK_ONLY");
+  console.log("VISUAL_DESKTOP=PASS VISUAL_MOBILE=PASS VISUAL_NARROW_MOBILE=PASS VISUAL_TABLET=PASS RESEARCH_DESKTOP=PASS UNIVERSE_DESKTOP=PASS RANKING_DESKTOP=PASS RESEARCH_MOBILE=PASS UNIVERSE_MOBILE=PASS RANKING_MOBILE=PASS TIE_RANKS=PASS FILTER_CURSOR_RESET=PASS MOBILE_NAV_ACCESSIBILITY=PASS RESPONSIVE_OVERFLOW=PASS CLIENT_SECRET_BOUNDARY=PASS WEB_SERVER_BINDING=LOOPBACK_ONLY");
 } finally {
   if (browser) await browser.close();
   if (nextProcess && nextProcess.exitCode === null) {
