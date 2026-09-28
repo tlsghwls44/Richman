@@ -1,41 +1,106 @@
-import { fetchBackendStatus } from "../lib/backend";
+import { AppShell } from "../components/app-shell";
+import {
+  ErrorState,
+  MetadataList,
+  PageHeader,
+  PublicationCard,
+  ReadinessGrid,
+  SectionHeading,
+  apiStateLabel,
+  databaseLabel,
+} from "../components/dashboard-components";
+import { StatusBadge } from "../components/status-badge";
+import { fetchDashboardSummary, fetchSystemStatus } from "../lib/backend";
 import { runtimeIdentity } from "../lib/runtime";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const web = runtimeIdentity();
-  const backend = await fetchBackendStatus(process.env.API_BASE_URL);
-  const labels = {
-    ready: "Healthy",
-    not_ready: "Not ready",
-    not_configured: "Not connected",
-    unavailable: "Unavailable",
-    invalid_response: "Invalid response",
-  };
-  const identity = "identity" in backend ? backend.identity : null;
+  const [system, summary] = await Promise.all([
+    fetchSystemStatus(process.env.API_BASE_URL),
+    fetchDashboardSummary(process.env.API_BASE_URL),
+  ]);
+  const api = system.state === "loaded" ? system.data : undefined;
 
   return (
-    <main>
-      <p className="eyebrow">PROJECT FOUNDATION · PHASE 1</p>
-      <h1>Richman</h1>
-      <p>한국 주식 Quant Platform의 개발 기반입니다.</p>
-      <section aria-labelledby="status-title">
-        <h2 id="status-title">System status</h2>
-        <dl>
-          <dt>Environment</dt><dd>{web.environment}</dd>
-          <dt>Web version</dt><dd>{web.application_version}</dd>
-          <dt>Web Git SHA</dt><dd className="sha">{web.git_sha}</dd>
-          <dt>API status</dt><dd>{labels[backend.status]}</dd>
-          <dt>Database</dt><dd>{"database" in backend ? backend.database : "Unknown"}</dd>
-          <dt>API environment</dt><dd>{identity?.environment ?? "Unknown"}</dd>
-          <dt>API version</dt><dd>{identity?.application_version ?? "Unknown"}</dd>
-          <dt>API Git SHA</dt><dd className="sha">{identity?.git_sha ?? "Unknown"}</dd>
-          <dt>Trading mode</dt><dd>{identity?.trading_mode ?? web.trading_mode}</dd>
-          <dt>LIVE trading</dt><dd className="disabled">DISABLED</dd>
-        </dl>
+    <AppShell active="dashboard" environment={web.environment}>
+      <PageHeader
+        eyebrow="Workspace overview"
+        title="Dashboard"
+        description="발행된 결과의 최근 메타데이터와 시스템 준비 상태를 확인합니다."
+      />
+
+      <section className="content-section" aria-labelledby="system-summary-title">
+        <SectionHeading
+          eyebrow="Runtime context"
+          title="Product & system"
+          titleId="system-summary-title"
+          aside={<StatusBadge tone="notice">READ ONLY</StatusBadge>}
+        />
+        <div className="summary-card">
+          <MetadataList
+            items={[
+              { label: "API", value: apiStateLabel(system) },
+              { label: "Database", value: databaseLabel(api?.database_status) },
+              { label: "Environment", value: web.environment },
+              { label: "API environment", value: api?.environment ?? "Unavailable" },
+              { label: "Web Git SHA", value: <code className="sha-value">{web.git_sha}</code> },
+              {
+                label: "API Git SHA",
+                value: api ? <code className="sha-value">{api.git_sha}</code> : "Unavailable",
+              },
+            ]}
+          />
+          {system.state !== "loaded" ? (
+            <ErrorState
+              title={system.state === "not_configured" ? "API endpoint not configured" : "API status unavailable"}
+              message={
+                system.state === "not_configured"
+                  ? "로컬 API_BASE_URL을 설정하면 시스템 정보를 표시합니다."
+                  : "API 상태를 안전하게 확인할 수 없습니다. 나머지 화면은 계속 사용할 수 있습니다."
+              }
+            />
+          ) : null}
+        </div>
       </section>
-      <p className="note">현재 주문 기능은 없습니다. API 연결 전 상태는 Healthy로 표시하지 않습니다.</p>
-    </main>
+
+      <section className="content-section" aria-labelledby="readiness-title">
+        <SectionHeading
+          eyebrow="Capability gates"
+          title="Readiness"
+          titleId="readiness-title"
+          aside={<span className="section-caption">NO = 해당 준비 조건이 충족되지 않음</span>}
+        />
+        <ReadinessGrid />
+      </section>
+
+      <section className="content-section" aria-labelledby="publication-title">
+        <SectionHeading
+          eyebrow="Published metadata"
+          title="Latest published metadata"
+          titleId="publication-title"
+          aside={<span className="section-caption">Recent does not indicate current authority</span>}
+        />
+        {summary.state === "loaded" ? (
+          <div className="publication-grid">
+            {summary.data.publications.map((publication) => (
+              <PublicationCard key={publication.domain} publication={publication} />
+            ))}
+          </div>
+        ) : (
+          <ErrorState
+            title={summary.state === "database_unavailable" ? "Database unavailable" : "Publication metadata unavailable"}
+            message={
+              summary.state === "database_unavailable"
+                ? "데이터베이스를 확인할 수 없습니다. 연결이 복구되면 최근 발행 메타데이터를 불러옵니다."
+                : summary.state === "not_configured"
+                  ? "로컬 API_BASE_URL을 설정하면 발행 메타데이터를 불러옵니다."
+                  : "메타데이터를 안전하게 읽지 못했습니다. 잠시 후 다시 확인해 주세요."
+            }
+          />
+        )}
+      </section>
+    </AppShell>
   );
 }

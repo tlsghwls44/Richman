@@ -1,6 +1,46 @@
-import { describe, expect, it } from "vitest";
-import { fetchBackendStatus } from "../lib/backend";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+
+import { fetchDashboardSummary, fetchSystemStatus, type DashboardSummary } from "../lib/backend";
 import { runtimeIdentity } from "../lib/runtime";
+
+const readiness = {
+  pit_dataset_ready: "NO",
+  backtest_grade_ready: "NO",
+  paper_ready: "NO",
+  live_ready: "NO",
+  real_kis_connectivity_verified: "NO",
+};
+
+const systemStatus = {
+  application_name: "richman-api",
+  application_version: "0.1.0",
+  git_sha: "b".repeat(40),
+  environment: "DEVELOPMENT",
+  trading_mode: "PAPER",
+  database_status: "connected",
+  readiness,
+};
+
+const domains = [
+  "UNIVERSE", "FACTORS", "RANKING", "SECTOR_REGIME", "BACKTEST", "PORTFOLIO", "TRADING_CORE",
+];
+
+function emptySummary(): DashboardSummary {
+  return {
+    publications: domains.map((domain) => ({
+      domain: domain as DashboardSummary["publications"][number]["domain"],
+      status: "NO_DATA" as const,
+      as_of_date: null,
+      published_at: null,
+      recorded_at: null,
+      exact_sha256: null,
+      result_grade: null,
+      logical_id: null,
+      logical_version: null,
+    })),
+  };
+}
 
 describe("foundation identity", () => {
   it("keeps safe defaults with an honest local SHA", () => {
@@ -25,47 +65,117 @@ describe("foundation identity", () => {
   });
 });
 
-const identity = {
-  application_name: "richman-api", application_version: "0.1.0",
-  git_sha: "b".repeat(40), environment: "DEVELOPMENT", trading_mode: "PAPER",
-  trading_enabled: false, live_trading_enabled: false,
-};
+describe("server-side dashboard API access", () => {
+  it("binds reviewed Next launch commands and smoke server to loopback", () => {
+    const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+      scripts: { dev: string; start: string };
+    };
+    const smoke = readFileSync(new URL("../scripts/smoke.mjs", import.meta.url), "utf8");
 
-function mockFetch(ready: boolean, unsafe = false): typeof fetch {
-  return async (input) => {
-    const path = String(input);
-    if (path.endsWith("/version")) return Response.json({
-      ...identity, live_trading_enabled: unsafe,
+    expect(packageJson.scripts.dev).toBe("next dev --hostname 127.0.0.1");
+    expect(packageJson.scripts.start).toBe("next start --hostname 127.0.0.1");
+    expect(smoke).toContain('"--hostname", "127.0.0.1"');
+    expect(smoke).not.toContain("0.0.0.0");
+  });
+
+  it("does not fabricate status when no API is configured", async () => {
+    expect(await fetchSystemStatus(undefined)).toEqual({ state: "not_configured" });
+    expect(await fetchDashboardSummary(undefined)).toEqual({ state: "not_configured" });
+  });
+
+  it("accepts system identity and explicit false readiness gates", async () => {
+    const fetcher: typeof fetch = async () => Response.json(systemStatus);
+    expect(await fetchSystemStatus("http://localhost:8000", fetcher)).toEqual({
+      state: "loaded",
+      data: { ...systemStatus, readiness },
     });
-    if (path.endsWith("/health/live")) return Response.json({ status: "alive" });
-    return Response.json({
-      status: ready ? "ready" : "not_ready",
-      database: ready ? "connected" : "not_configured",
-    }, { status: ready ? 200 : 503 });
-  };
-}
+  });
 
-describe("backend status", () => {
-  it("does not fabricate health when no API is configured", async () => {
-    expect(await fetchBackendStatus(undefined)).toEqual({ status: "not_configured" });
+  it("keeps database-unavailable metadata while respecting the 503 response", async () => {
+    const fetcher: typeof fetch = async () => Response.json(
+      { ...systemStatus, database_status: "unavailable" },
+      { status: 503 },
+    );
+    expect(await fetchSystemStatus("http://127.0.0.1:8000", fetcher)).toMatchObject({
+      state: "loaded", data: { database_status: "unavailable" },
+    });
   });
-  it("reports actual readiness", async () => {
-    expect((await fetchBackendStatus("http://localhost:8000", mockFetch(true))).status).toBe("ready");
+
+  it.each([
+    "https://preview.example.test",
+    "http://user:password@localhost:8000",
+    "http://localhost:8000/?tenant=remote",
+    "http://localhost:8000/#token",
+  ])("rejects non-local or decorated API roots before fetching: %s", async (baseUrl) => {
+    const fetcher = vi.fn<typeof fetch>();
+    expect(await fetchSystemStatus(baseUrl, fetcher)).toEqual({ state: "invalid_response" });
+    expect(await fetchDashboardSummary(baseUrl, fetcher)).toEqual({ state: "invalid_response" });
+    expect(fetcher).not.toHaveBeenCalled();
   });
-  it("separates a live process from database readiness", async () => {
-    const result = await fetchBackendStatus("http://localhost:8000", mockFetch(false));
-    expect(result).toMatchObject({ status: "not_ready", database: "not_configured" });
+
+  it("validates readiness instead of trusting an unsafe API response", async () => {
+    const fetcher: typeof fetch = async () => Response.json({
+      ...systemStatus,
+      readiness: { ...readiness, live_ready: "YES" },
+    });
+    expect(await fetchSystemStatus("http://localhost:8000", fetcher)).toEqual({
+      state: "invalid_response",
+    });
   });
-  it("rejects a response claiming live enable", async () => {
-    const result = await fetchBackendStatus("http://localhost:8000", mockFetch(true, true));
-    expect(result.status).toBe("invalid_response");
+
+  it("parses all seven bounded recent-publication cards", async () => {
+    const summary = emptySummary();
+    summary.publications[0] = {
+      ...summary.publications[0],
+      status: "AVAILABLE",
+      as_of_date: "2026-09-25",
+      published_at: "2026-09-25T08:00:00Z",
+      exact_sha256: "c".repeat(64),
+      result_grade: "BOUNDED_RESEARCH",
+      logical_id: "universe.krx",
+      logical_version: "v1",
+    };
+    const fetcher: typeof fetch = async () => Response.json(summary);
+    const result = await fetchDashboardSummary("http://localhost:8000", fetcher);
+    expect(result.state).toBe("loaded");
+    if (result.state !== "loaded") throw new Error("expected loaded summary");
+    expect(result.data.publications).toHaveLength(7);
+    expect(result.data.publications[0]).toMatchObject({
+      status: "AVAILABLE", exact_sha256: "c".repeat(64), result_grade: "BOUNDED_RESEARCH",
+    });
+    expect(result.data.publications.slice(1).every((item) => item.status === "NO_DATA")).toBe(true);
   });
-  it("does not expose a failing URL or credential", async () => {
-    const result = await fetchBackendStatus("http://user:TEST_ONLY_SECRET@localhost:8000");
-    expect(result).toEqual({ status: "invalid_response" });
+
+  it("handles database unavailability without leaking error details", async () => {
+    const fetcher: typeof fetch = async () => Response.json(
+      { error: { code: "DATABASE_UNAVAILABLE", request_id: "safe-id", message: "TEST_ONLY_HOST" } },
+      { status: 503 },
+    );
+    expect(await fetchDashboardSummary("http://localhost:8000", fetcher)).toEqual({
+      state: "database_unavailable",
+    });
   });
-  it("reports a disconnected API", async () => {
-    const failing: typeof fetch = async () => { throw new Error("TEST_ONLY_PRIVATE_ERROR"); };
-    expect(await fetchBackendStatus("http://localhost:8000", failing)).toEqual({ status: "unavailable" });
+
+  it("handles network failure and malformed publication data safely", async () => {
+    const failure: typeof fetch = async () => { throw new Error("TEST_ONLY_PRIVATE_ERROR"); };
+    expect(await fetchDashboardSummary("http://localhost:8000", failure)).toEqual({
+      state: "unavailable",
+    });
+    const malformed: typeof fetch = async () => Response.json({ publications: [] });
+    expect(await fetchDashboardSummary("http://localhost:8000", malformed)).toEqual({
+      state: "invalid_response",
+    });
+  });
+
+  it("drops unknown response fields and exact large business integers", async () => {
+    const summary = emptySummary() as ReturnType<typeof emptySummary> & { secret: string; amount: string };
+    summary.secret = "TEST_ONLY_ACCOUNT_IDENTIFIER";
+    summary.amount = "900719925474099312345";
+    const fetcher: typeof fetch = async () => Response.json(summary);
+    const result = await fetchDashboardSummary("http://localhost:8000", fetcher);
+    expect(result.state).toBe("loaded");
+    if (result.state !== "loaded") throw new Error("expected loaded summary");
+    expect(JSON.stringify(result.data)).not.toContain("TEST_ONLY_ACCOUNT_IDENTIFIER");
+    expect(JSON.stringify(result.data)).not.toContain("900719925474099312345");
   });
 });

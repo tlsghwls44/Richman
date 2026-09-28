@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
 
-const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "3100"], {
+const child = spawn(process.execPath, [
+  "node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "-p", "3100",
+], {
   stdio: "inherit",
   env: { ...process.env, API_BASE_URL: "" },
 });
@@ -17,8 +19,20 @@ try {
     } catch { /* Wait for startup, without changing the outcome. */ }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  if (!html.includes("Richman") || !html.includes("DISABLED") || !html.includes("Not connected")) {
+  if (!html.includes("Richman") || !html.includes("Dashboard") ||
+      !html.includes("System") || !html.includes("NOT VERIFIED")) {
     throw new Error("Frontend startup/status smoke failed");
+  }
+  const privateCanaries = [
+    process.env.KIS_PAPER_APP_KEY,
+    process.env.KIS_PAPER_APP_SECRET,
+    process.env.DATABASE_URL,
+    process.env.RICHMAN_CI_AUTHORIZATION_HEADER,
+    process.env.KIS_PAPER_ACCOUNT_NUMBER,
+    process.env.KIS_PAPER_ACCOUNT_PRODUCT_CODE,
+  ].filter((value) => typeof value === "string" && value.length >= 4);
+  if (privateCanaries.some((value) => html.includes(value))) {
+    throw new Error("Private configuration appeared in rendered HTML");
   }
   if (!process.env.GIT_SHA || !html.includes(process.env.GIT_SHA)) {
     throw new Error("Frontend Git SHA mismatch");
