@@ -105,6 +105,12 @@ jobs:
       LIVE_TRADING_ENABLED: 'false'
       GIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       API_BASE_URL: ''
+      KIS_PAPER_APP_KEY: RICHMAN_CI_KIS_PAPER_APP_KEY_CANARY
+      KIS_PAPER_APP_SECRET: RICHMAN_CI_KIS_PAPER_APP_SECRET_CANARY
+      KIS_PAPER_ACCOUNT_NUMBER: '11223344'
+      KIS_PAPER_ACCOUNT_PRODUCT_CODE: '01'
+      RICHMAN_CI_AUTHORIZATION_HEADER: Bearer_RICHMAN_CI_AUTHORIZATION_CANARY
+      DATABASE_URL: RICHMAN_CI_DATABASE_URL_CANARY
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -127,7 +133,6 @@ jobs:
       - name: Production build
         env:
           KIS_APP_SECRET: RICHMAN_CI_PRIVATE_CANARY
-          DATABASE_URL: RICHMAN_CI_PRIVATE_CANARY
         run: npm run build
       - name: Verify client secret isolation
         run: node scripts/check-client-bundle.mjs

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Richman · Foundation",
-  description: "Richman project foundation status",
+  title: { default: "Richman | Dashboard", template: "%s | Richman" },
+  description: "Richman quant platform dashboard and system readiness",
   robots: { index: false, follow: false },
 };
 

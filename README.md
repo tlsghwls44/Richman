@@ -478,3 +478,9 @@ LIVE_READY=NO
 CI_REAL_KIS_CALL=NO
 CI_KIS_SECRET_REQUIRED=NO
 ```
+
+## Phase 11A Dashboard shell and read API
+
+Phase 11A adds the first Richman product surface: `/` Dashboard and `/system`, with read-only publication metadata and explicit readiness gates. Product APIs are local-only, require a loopback caller in `LOCAL` or `DEVELOPMENT`, and use PostgreSQL read-only transactions. The Dashboard uses recent-publication wording and hides metadata when current source rights do not allow display. Portfolio terminal-branch ambiguity is surfaced without choosing a snapshot.
+
+This package has no write controls or KIS calls. PIT, backtest-grade, PAPER, LIVE, and real KIS connectivity readiness remain `NO`; the remote dashboard security gate remains closed. Research/Ranking, Backtest, Portfolio, and Orders detail routes are deferred to 11B–11E. See [Phase 11 Dashboard](docs/phase11/DASHBOARD.md). Phase 11 is still in progress.

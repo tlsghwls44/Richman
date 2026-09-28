@@ -28,5 +28,8 @@ def create_session_factory(engine: Engine) -> sessionmaker[Session]:
 
 def database_is_ready(engine: Engine) -> bool:
     with engine.connect() as connection:
-        result: object = connection.exec_driver_sql("SELECT 1").scalar_one()
-        return result == 1
+        with connection.begin():
+            if connection.dialect.name == "postgresql":
+                connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+            result: object = connection.exec_driver_sql("SELECT 1").scalar_one()
+            return result == 1

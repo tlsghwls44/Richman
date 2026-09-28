@@ -895,3 +895,11 @@ MIGRATION_HEAD=0012_phase10_kis_paper_adapter
 PERSIST_BEFORE_SUBMIT_E2E_DEBT=DEFER_TO_ORDER_GATE
 NEXT_RECOMMENDED_WORK=PHASE_10_KIS_PAPER_READONLY_FIRST_CONNECTIVITY_PREP
 ```
+
+## Phase 11A Dashboard shell and read API foundation
+
+Phase 11A is the first user-visible Richman product surface. The local implementation package adds a Dashboard home, a System page, and bounded metadata reads for Universe, Factors, Ranking, Sector / Regime, Backtest, Portfolio, and Trading Core. The API is GET-only for this surface, uses a dedicated read model and PostgreSQL read-only transactions, and rechecks current source rights before returning publication metadata.
+
+The product routes are local-only: `APP_ENV` must be `LOCAL` or `DEVELOPMENT`, and the caller must be loopback. Remote private-data access remains closed pending application authentication and authorization. No migration, trading write control, broker call, PWA, or mobile app is part of 11A.
+
+The Dashboard distinguishes recent publication metadata from current authority, reports Portfolio terminal-branch ambiguity, displays bounded result grades, and uses explicit no-data/restricted/error states. Readiness remains `PIT_DATASET_READY=NO`, `BACKTEST_GRADE_READY=NO`, `PAPER_READY=NO`, `LIVE_READY=NO`, and `REAL_KIS_CONNECTIVITY_VERIFIED=NO`. Phase 11 remains in progress; 11B–11E detail routes are deferred. See [Phase 11 Dashboard](../phase11/DASHBOARD.md).
