@@ -3,8 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   DashboardSummary,
+  FactorDetail,
+  FactorObservationPage,
   RankingDetail,
   RankingEntryPage,
+  SectorAssignmentPage,
+  SectorDetail,
+  SectorExposurePage,
   SystemStatus,
   UniverseDetail,
   UniverseMembershipPage,
@@ -12,6 +17,9 @@ import type {
 
 const backendMocks = vi.hoisted(() => ({
   fetchDashboardSummary: vi.fn(),
+  fetchFactorHistory: vi.fn(),
+  fetchFactorDetail: vi.fn(),
+  fetchFactorObservations: vi.fn(),
   fetchSystemStatus: vi.fn(),
   fetchUniverseHistory: vi.fn(),
   fetchUniverseDetail: vi.fn(),
@@ -19,6 +27,10 @@ const backendMocks = vi.hoisted(() => ({
   fetchRankingHistory: vi.fn(),
   fetchRankingDetail: vi.fn(),
   fetchRankingEntries: vi.fn(),
+  fetchSectorRegimeHistory: vi.fn(),
+  fetchSectorRegimeDetail: vi.fn(),
+  fetchSectorRegimeAssignments: vi.fn(),
+  fetchSectorRegimeExposures: vi.fn(),
 }));
 
 vi.mock("../lib/backend", async (importOriginal) => {
@@ -28,8 +40,10 @@ vi.mock("../lib/backend", async (importOriginal) => {
 
 import Home from "../app/page";
 import ResearchPage from "../app/research/page";
+import FactorPage from "../app/research/factors/[sha]/page";
 import UniversePage from "../app/research/universes/[sha]/page";
 import RankingPage from "../app/research/rankings/[sha]/page";
+import SectorRegimePage from "../app/research/sector-regime/[sha]/page";
 import SystemPage from "../app/system/page";
 
 const readiness = {
@@ -72,6 +86,9 @@ function emptySummary(): DashboardSummary {
 
 const universeSha = "a".repeat(64);
 const rankingSha = "b".repeat(64);
+const factorSha = "c".repeat(64);
+const sectorSha = "e".repeat(64);
+const exactLarge = "900719925474099312345";
 
 function universeDetail(): UniverseDetail {
   return {
@@ -112,6 +129,93 @@ function rankingDetail(): RankingDetail {
     universe_dataset_id: "dataset.krx",
     universe_dataset_version: "v1",
     universe_manifest_sha256: "e".repeat(64),
+  };
+}
+
+function factorDetail(): FactorDetail {
+  return {
+    snapshot_sha256: factorSha,
+    factor_set_id: "raw-market-observations",
+    factor_set_version: "v1",
+    as_of_date: "2026-09-25",
+    published_at: "2026-09-25T08:00:00Z",
+    universe_snapshot_sha256: universeSha,
+    bounded_grade: "BOUNDED_RESEARCH",
+    dataset_id: "dataset.krx",
+    dataset_version: "v1",
+    manifest_sha256: "d".repeat(64),
+  };
+}
+
+function factorObservationPage(): FactorObservationPage {
+  return {
+    items: ([
+      { factor_id: "SIZE_MARKET_CAP_RAW", source_metric: "MARKET_CAP", unit: "KRW" },
+      { factor_id: "LIQUIDITY_TRADING_VALUE_RAW", source_metric: "TRADING_VALUE", unit: "KRW" },
+      { factor_id: "ACTIVITY_VOLUME_RAW", source_metric: "VOLUME", unit: "SHARES" },
+    ] as const).map((factor) => ({
+      market: "KOSPI",
+      short_code: "000001",
+      factor_id: factor.factor_id,
+      factor_version: "v1",
+      source_metric: factor.source_metric,
+      raw_value: exactLarge,
+      unit: factor.unit,
+      factor_definition_sha256: "d".repeat(64),
+      observation_sha256: "f".repeat(64),
+    })),
+    next_cursor: "factor-next-cursor",
+  };
+}
+
+function sectorDetail(): SectorDetail {
+  return {
+    sector_regime_snapshot_sha256: sectorSha,
+    ranking_snapshot_sha256: rankingSha,
+    definition_id: "source-sector-breadth",
+    definition_version: "v1",
+    definition_sha256: "c".repeat(64),
+    as_of_date: "2026-09-25",
+    published_at: "2026-09-25T08:00:00Z",
+    result_grade: "BOUNDED_SECTOR_REGIME_RESEARCH",
+    dataset_id: "dataset.krx",
+    dataset_version: "v1",
+    manifest_sha256: "d".repeat(64),
+    breadth: {
+      advancing_count: "1",
+      unchanged_count: "1",
+      declining_count: "3",
+      net_breadth: { numerator: "-2", denominator: "5" },
+      positive_threshold: { numerator: "1", denominator: "3" },
+      negative_threshold: { numerator: "-1", denominator: "3" },
+      regime_classification: "NEGATIVE_BREADTH",
+    },
+  };
+}
+
+function sectorAssignments(): SectorAssignmentPage {
+  return {
+    items: [{
+      market: "KOSPI",
+      short_code: "000001",
+      standard_code: "KR7000000001",
+      source_sector_label: "  IT Services / Cloud  ",
+      ranking_entry_sha256: "b".repeat(64),
+    }],
+    next_cursor: "assignment-next-cursor",
+  };
+}
+
+function sectorExposures(): SectorExposurePage {
+  return {
+    items: [{
+      source_sector_label: "  IT Services / Cloud  ",
+      member_count: "2",
+      member_share: { numerator: "2", denominator: "3" },
+      threshold: { numerator: "1", denominator: "2" },
+      threshold_status: "ABOVE_THRESHOLD",
+    }],
+    next_cursor: "exposure-next-cursor",
   };
 }
 
@@ -171,6 +275,9 @@ beforeEach(() => {
   backendMocks.fetchDashboardSummary.mockReset().mockResolvedValue({
     state: "loaded", data: emptySummary(),
   });
+  backendMocks.fetchFactorHistory.mockReset().mockResolvedValue({ state: "loaded", data: { items: [] } });
+  backendMocks.fetchFactorDetail.mockReset().mockResolvedValue({ state: "loaded", data: factorDetail() });
+  backendMocks.fetchFactorObservations.mockReset().mockResolvedValue({ state: "loaded", data: factorObservationPage() });
   backendMocks.fetchUniverseHistory.mockReset().mockResolvedValue({
     state: "loaded", data: { items: [] },
   });
@@ -189,6 +296,10 @@ beforeEach(() => {
   backendMocks.fetchRankingEntries.mockReset().mockResolvedValue({
     state: "loaded", data: rankingEntryPage(),
   });
+  backendMocks.fetchSectorRegimeHistory.mockReset().mockResolvedValue({ state: "loaded", data: { items: [] } });
+  backendMocks.fetchSectorRegimeDetail.mockReset().mockResolvedValue({ state: "loaded", data: sectorDetail() });
+  backendMocks.fetchSectorRegimeAssignments.mockReset().mockResolvedValue({ state: "loaded", data: sectorAssignments() });
+  backendMocks.fetchSectorRegimeExposures.mockReset().mockResolvedValue({ state: "loaded", data: sectorExposures() });
 });
 
 describe("Research pages", () => {
@@ -229,18 +340,114 @@ describe("Research pages", () => {
       bounded_grade: "BOUNDED_RESEARCH",
     }] } });
 
+    backendMocks.fetchFactorHistory.mockResolvedValue({ state: "loaded", data: { items: [{
+      snapshot_sha256: factorSha,
+      factor_set_id: "raw-market-observations",
+      factor_set_version: "v1",
+      as_of_date: "2026-09-25",
+      published_at: "2026-09-25T08:00:00Z",
+      universe_snapshot_sha256: universeSha,
+      bounded_grade: "BOUNDED_RESEARCH",
+    }] } });
+    backendMocks.fetchSectorRegimeHistory.mockResolvedValue({ state: "loaded", data: { items: [{
+      snapshot_sha256: sectorSha,
+      ranking_snapshot_sha256: rankingSha,
+      definition_id: "source-sector-breadth",
+      definition_version: "v1",
+      as_of_date: "2026-09-25",
+      published_at: "2026-09-25T08:00:00Z",
+      result_grade: "BOUNDED_SECTOR_REGIME_RESEARCH",
+    }] } });
     const html = renderToStaticMarkup(await ResearchPage());
 
-    expect(html).toContain("Universe → Factors → Ranking → Sector / Regime");
+    expect(html).toMatch(/Universe.*Factors.*Ranking.*Sector \/ Regime/);
     expect(html).toContain(`href="/research/universes/${universeSha}"`);
     expect(html).toContain(`href="/research/rankings/${rankingSha}"`);
     expect(html).toContain("Factors");
     expect(html).toContain("Sector / Regime");
     expect(html).toContain("Bounded grade");
     expect(html).toContain("aria-current=\"page\" href=\"/research\"");
-    expect(html).not.toContain(`href="/research/factors/${"c".repeat(64)}"`);
-    expect(html).not.toContain(`href="/research/sectors/${"e".repeat(64)}"`);
-    expect(html).toContain("투자 권유가 아닙니다");
+    expect(html).toContain(`href="/research/factors/${factorSha}"`);
+    expect(html).toContain(`href="/research/sector-regime/${sectorSha}"`);
+    expect(html).toContain("Raw factors are research inputs");
+  });
+
+  it("renders Factor detail with exact raw integers, units, filters, pagination, and lineage", async () => {
+    const html = renderToStaticMarkup(await FactorPage({
+      params: Promise.resolve({ sha: factorSha }),
+      searchParams: Promise.resolve({
+        market: "KOSPI", short_code: "000001", factor_id: "SIZE_MARKET_CAP_RAW",
+        limit: "25", cursor: "factor-cursor",
+      }),
+    }));
+
+    expect(html).toContain(factorSha);
+    expect(html).toContain(`href="/research/universes/${universeSha}"`);
+    expect(html).toContain("raw-market-observations");
+    expect(html).toContain("Raw research factor observations");
+    expect(html).toContain("SIZE_MARKET_CAP_RAW");
+    expect(html).toContain("LIQUIDITY_TRADING_VALUE_RAW");
+    expect(html).toContain("ACTIVITY_VOLUME_RAW");
+    expect(html).toContain("900,719,925,474,099,312,345");
+    expect(html).toContain("KRW");
+    expect(html).toContain("SHARES");
+    expect(html).toContain("Raw exact value");
+    expect(html).toContain("Apply filters");
+    expect(html).toContain("Open next Factor observation page");
+    expect(html).toContain("factor-observation-cards mobile-only");
+    expect(backendMocks.fetchFactorObservations).toHaveBeenCalledWith(
+      "", factorSha, {
+        limit: 25,
+        cursor: "factor-cursor",
+        market: "KOSPI",
+        short_code: "000001",
+        factor_id: "SIZE_MARKET_CAP_RAW",
+      },
+    );
+  });
+
+  it("renders Sector / Regime lineage, exact source labels, composition, and signed breadth", async () => {
+    const label = "  IT Services / Cloud  ";
+    const html = renderToStaticMarkup(await SectorRegimePage({
+      params: Promise.resolve({ sha: sectorSha }),
+      searchParams: Promise.resolve({
+        assignment_market: "KOSPI",
+        assignment_short_code: "000001",
+        assignment_sector_label: label,
+        assignment_limit: "25",
+        assignment_cursor: "assignment-cursor",
+        exposure_sector_label: label,
+        exposure_limit: "50",
+        exposure_cursor: "exposure-cursor",
+      }),
+    }));
+
+    expect(html).toContain(sectorSha);
+    expect(html).toContain(`href="/research/rankings/${rankingSha}"`);
+    expect(html).toContain("BOUNDED_SECTOR_REGIME_RESEARCH");
+    expect(html).toContain("-2/5");
+    expect(html).toContain("-1/3");
+    expect(html).toContain("Negative source breadth");
+    expect(html).toContain("Ranking composition");
+    expect(html).toContain("Provider/source label");
+    expect(html).toContain(label);
+    expect(html).toContain("2/3");
+    expect(html).toContain("Apply filters");
+    expect(html).toContain("Open next Ranking composition page");
+    expect(html).toContain("Open next Sector assignment page");
+    expect(html).toContain("sector-assignment-cards mobile-only");
+    expect(backendMocks.fetchSectorRegimeAssignments).toHaveBeenCalledWith(
+      "", sectorSha, {
+        limit: 25,
+        cursor: "assignment-cursor",
+        market: "KOSPI",
+        short_code: "000001",
+        source_sector_label: label,
+      },
+    );
+    expect(backendMocks.fetchSectorRegimeExposures).toHaveBeenCalledWith(
+      "", sectorSha, { limit: 50, cursor: "exposure-cursor", source_sector_label: label },
+    );
   });
 
   it("renders exact Universe membership identity, pagination, and URL filter state", async () => {
@@ -286,7 +493,7 @@ describe("Research pages", () => {
     backendMocks.fetchRankingHistory.mockResolvedValue({ state: "loaded", data: { items: [] } });
     backendMocks.fetchDashboardSummary.mockResolvedValue({ state: "not_configured" });
     let html = renderToStaticMarkup(await ResearchPage());
-    expect(html.match(/게시된 연구 결과 없음/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(html).toContain("\uac8c\uc2dc\ub41c \uc5f0\uad6c \uacb0\uacfc \uc5c6\uc74c");
     expect(html).toContain("Research summary unavailable");
 
     backendMocks.fetchUniverseDetail.mockResolvedValue({ state: "not_found" });
@@ -294,7 +501,7 @@ describe("Research pages", () => {
     html = renderToStaticMarkup(await UniversePage({
       params: Promise.resolve({ sha: universeSha }), searchParams: Promise.resolve({}),
     }));
-    expect(html).toContain("요청한 연구 결과를 찾을 수 없거나 표시할 수 없습니다.");
+    expect(html).toContain("The published research result is missing or restricted.");
     expect(html).not.toContain("universe.krx");
     expect(html).not.toContain("900719925474099312345");
 
@@ -303,7 +510,7 @@ describe("Research pages", () => {
     html = renderToStaticMarkup(await RankingPage({
       params: Promise.resolve({ sha: rankingSha }), searchParams: Promise.resolve({}),
     }));
-    expect(html).toContain("연구 데이터를 안전하게 확인할 수 없습니다.");
+    expect(html).toContain("The research response did not pass validation.");
     expect(html).not.toContain("ranking.v1");
 
     backendMocks.fetchUniverseHistory.mockResolvedValue({ state: "unavailable" });
@@ -344,7 +551,7 @@ describe("Dashboard server page", () => {
   it("renders explicit empty states instead of demo data", async () => {
     const html = renderToStaticMarkup(await Home());
 
-    expect(html.match(/발행된 데이터가 없습니다/g)).toHaveLength(7);
+    expect(html.match(/\ubc1c\ud589\ub41c \ub370\uc774\ud130 \uc5c6\uc74c/g)).toHaveLength(7);
     expect(html).not.toContain("₩");
     expect(html).not.toContain("P&amp;L");
   });

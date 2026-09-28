@@ -132,6 +132,105 @@ export interface RankingEntryPage {
   next_cursor: string | null;
 }
 
+export interface FactorHistoryItem {
+  snapshot_sha256: string;
+  factor_set_id: string;
+  factor_set_version: string;
+  as_of_date: string;
+  published_at: string;
+  universe_snapshot_sha256: string;
+  bounded_grade: string;
+}
+
+export interface FactorDetail extends FactorHistoryItem {
+  dataset_id: string;
+  dataset_version: string;
+  manifest_sha256: string;
+}
+
+export interface FactorObservationValue {
+  market: "KOSPI" | "KOSDAQ";
+  short_code: string;
+  factor_id: (typeof FACTOR_IDS)[number];
+  factor_version: string;
+  source_metric: "MARKET_CAP" | "TRADING_VALUE" | "VOLUME";
+  raw_value: string;
+  unit: "KRW" | "SHARES";
+  factor_definition_sha256: string;
+  observation_sha256: string;
+}
+
+export interface FactorObservationPage {
+  items: FactorObservationValue[];
+  next_cursor: string | null;
+}
+
+export interface SignedExactRationalValue {
+  numerator: string;
+  denominator: string;
+}
+
+export interface SectorHistoryItem {
+  snapshot_sha256: string;
+  ranking_snapshot_sha256: string;
+  definition_id: string;
+  definition_version: string;
+  as_of_date: string;
+  published_at: string;
+  result_grade: "BOUNDED_SECTOR_REGIME_RESEARCH";
+}
+
+export interface SectorBreadthSummaryValue {
+  advancing_count: string;
+  unchanged_count: string;
+  declining_count: string;
+  net_breadth: SignedExactRationalValue;
+  positive_threshold: ExactRationalValue;
+  negative_threshold: SignedExactRationalValue;
+  regime_classification: "POSITIVE_BREADTH" | "MIXED_BREADTH" | "NEGATIVE_BREADTH";
+}
+
+export interface SectorDetail {
+  sector_regime_snapshot_sha256: string;
+  ranking_snapshot_sha256: string;
+  definition_id: string;
+  definition_version: string;
+  definition_sha256: string;
+  as_of_date: string;
+  published_at: string;
+  result_grade: "BOUNDED_SECTOR_REGIME_RESEARCH";
+  dataset_id: string;
+  dataset_version: string;
+  manifest_sha256: string;
+  breadth: SectorBreadthSummaryValue;
+}
+
+export interface SectorAssignmentValue {
+  market: "KOSPI" | "KOSDAQ";
+  short_code: string;
+  standard_code: string;
+  source_sector_label: string;
+  ranking_entry_sha256: string;
+}
+
+export interface SectorAssignmentPage {
+  items: SectorAssignmentValue[];
+  next_cursor: string | null;
+}
+
+export interface SectorExposureValue {
+  source_sector_label: string;
+  member_count: string;
+  member_share: ExactRationalValue;
+  threshold: ExactRationalValue;
+  threshold_status: "AT_OR_BELOW_THRESHOLD" | "ABOVE_THRESHOLD";
+}
+
+export interface SectorExposurePage {
+  items: SectorExposureValue[];
+  next_cursor: string | null;
+}
+
 export interface ResearchFetchOptions {
   limit?: number;
   cursor?: string;
@@ -140,6 +239,8 @@ export interface ResearchFetchOptions {
   status?: string;
   rank_min?: string;
   rank_max?: string;
+  factor_id?: string;
+  source_sector_label?: string;
 }
 
 export interface HistoryOptions {
@@ -148,6 +249,12 @@ export interface HistoryOptions {
   universe_version?: string;
   ranking_id?: string;
   ranking_version?: string;
+  factor_set_id?: string;
+  factor_set_version?: string;
+  universe_sha256?: string;
+  definition_id?: string;
+  definition_version?: string;
+  ranking_snapshot_sha256?: string;
   market?: string;
   as_of_date?: string;
 }
@@ -229,6 +336,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const EXACT_DECIMAL = /^(0|[1-9][0-9]*)$/;
 const POSITIVE_DECIMAL = /^[1-9][0-9]*$/;
+const SIGNED_DECIMAL = /^(0|[1-9][0-9]*|-[1-9][0-9]*)$/;
 const RESEARCH_SHA = /^[0-9a-f]{64}$/;
 const UNIVERSE_STATUSES = ["INCLUDED", "EXCLUDED"] as const;
 const UNIVERSE_REASONS = [
@@ -250,6 +358,11 @@ const FACTOR_IDS = [
   "LIQUIDITY_TRADING_VALUE_RAW",
   "ACTIVITY_VOLUME_RAW",
 ] as const;
+const FACTOR_SOURCE_CONTRACT = {
+  SIZE_MARKET_CAP_RAW: { source_metric: "MARKET_CAP", unit: "KRW" },
+  LIQUIDITY_TRADING_VALUE_RAW: { source_metric: "TRADING_VALUE", unit: "KRW" },
+  ACTIVITY_VOLUME_RAW: { source_metric: "VOLUME", unit: "SHARES" },
+} as const;
 
 function isText(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
@@ -270,6 +383,29 @@ function parseRational(value: unknown): ExactRationalValue | null {
     typeof value.denominator !== "string" || !POSITIVE_DECIMAL.test(value.denominator)
   ) return null;
   return { numerator: value.numerator, denominator: value.denominator };
+}
+
+function bigintGcd(left: bigint, right: bigint): bigint {
+  let a = left < BigInt(0) ? -left : left;
+  let b = right < BigInt(0) ? -right : right;
+  while (b !== BigInt(0)) [a, b] = [b, a % b];
+  return a;
+}
+
+function parseSignedRational(value: unknown): SignedExactRationalValue | null {
+  if (!isRecord(value)) return null;
+  if (
+    typeof value.numerator !== "string" || !SIGNED_DECIMAL.test(value.numerator) ||
+    typeof value.denominator !== "string" || !POSITIVE_DECIMAL.test(value.denominator)
+  ) return null;
+  if (bigintGcd(BigInt(value.numerator), BigInt(value.denominator)) !== BigInt(1)) return null;
+  return { numerator: value.numerator, denominator: value.denominator };
+}
+
+function rationalWithinUnitInterval(value: ExactRationalValue, positive: boolean): boolean {
+  const numerator = BigInt(value.numerator);
+  const denominator = BigInt(value.denominator);
+  return (positive ? numerator > BigInt(0) : numerator >= BigInt(0)) && numerator <= denominator;
 }
 
 function parseUniverseHistoryItem(value: unknown): UniverseHistoryItem | null {
@@ -447,6 +583,214 @@ function parseRankingEntryPage(value: unknown): RankingEntryPage | null {
   return { items, next_cursor: value.next_cursor };
 }
 
+function parseFactorHistoryItem(value: unknown): FactorHistoryItem | null {
+  if (
+    !isRecord(value) || typeof value.snapshot_sha256 !== "string" ||
+    !RESEARCH_SHA.test(value.snapshot_sha256) || !isText(value.factor_set_id) ||
+    !isText(value.factor_set_version) || !isDate(value.as_of_date) ||
+    !isTimestamp(value.published_at) || typeof value.universe_snapshot_sha256 !== "string" ||
+    !RESEARCH_SHA.test(value.universe_snapshot_sha256) || !isText(value.bounded_grade)
+  ) return null;
+  return {
+    snapshot_sha256: value.snapshot_sha256,
+    factor_set_id: value.factor_set_id,
+    factor_set_version: value.factor_set_version,
+    as_of_date: value.as_of_date,
+    published_at: value.published_at,
+    universe_snapshot_sha256: value.universe_snapshot_sha256,
+    bounded_grade: value.bounded_grade,
+  };
+}
+
+function parseFactorHistory(value: unknown): { items: FactorHistoryItem[] } | null {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 50) return null;
+  const items = value.items.map(parseFactorHistoryItem);
+  return items.some((item) => item === null) ? null : { items: items as FactorHistoryItem[] };
+}
+
+function parseFactorDetail(value: unknown): FactorDetail | null {
+  const item = parseFactorHistoryItem(value);
+  if (
+    !item || !isRecord(value) || !isText(value.dataset_id) || !isText(value.dataset_version) ||
+    typeof value.manifest_sha256 !== "string" || !RESEARCH_SHA.test(value.manifest_sha256)
+  ) return null;
+  return {
+    ...item,
+    dataset_id: value.dataset_id,
+    dataset_version: value.dataset_version,
+    manifest_sha256: value.manifest_sha256,
+  };
+}
+
+function parseFactorObservationPage(value: unknown): FactorObservationPage | null {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) return null;
+  const items: FactorObservationValue[] = [];
+  for (const row of value.items) {
+    if (
+      !isRecord(row) || (row.market !== "KOSPI" && row.market !== "KOSDAQ") ||
+      !isText(row.short_code) || typeof row.factor_id !== "string" ||
+      !FACTOR_IDS.includes(row.factor_id as (typeof FACTOR_IDS)[number]) ||
+      row.factor_version !== "v1" || !isText(row.source_metric) ||
+      typeof row.raw_value !== "string" || !EXACT_DECIMAL.test(row.raw_value) ||
+      typeof row.unit !== "string" || typeof row.factor_definition_sha256 !== "string" ||
+      !RESEARCH_SHA.test(row.factor_definition_sha256) || typeof row.observation_sha256 !== "string" ||
+      !RESEARCH_SHA.test(row.observation_sha256)
+    ) return null;
+    const expected = FACTOR_SOURCE_CONTRACT[row.factor_id as (typeof FACTOR_IDS)[number]];
+    if (row.source_metric !== expected.source_metric || row.unit !== expected.unit) return null;
+    items.push({
+      market: row.market,
+      short_code: row.short_code,
+      factor_id: row.factor_id as (typeof FACTOR_IDS)[number],
+      factor_version: row.factor_version,
+      source_metric: expected.source_metric,
+      raw_value: row.raw_value,
+      unit: expected.unit,
+      factor_definition_sha256: row.factor_definition_sha256,
+      observation_sha256: row.observation_sha256,
+    });
+  }
+  if (!(value.next_cursor === null || isText(value.next_cursor))) return null;
+  return { items, next_cursor: value.next_cursor };
+}
+
+function signedWithinUnitInterval(value: SignedExactRationalValue): boolean {
+  const numerator = BigInt(value.numerator);
+  const denominator = BigInt(value.denominator);
+  return numerator >= -denominator && numerator <= denominator;
+}
+
+function parseSectorHistoryItem(value: unknown): SectorHistoryItem | null {
+  if (
+    !isRecord(value) || typeof value.snapshot_sha256 !== "string" ||
+    !RESEARCH_SHA.test(value.snapshot_sha256) || typeof value.ranking_snapshot_sha256 !== "string" ||
+    !RESEARCH_SHA.test(value.ranking_snapshot_sha256) || !isText(value.definition_id) ||
+    !isText(value.definition_version) || !isDate(value.as_of_date) ||
+    !isTimestamp(value.published_at) || value.result_grade !== "BOUNDED_SECTOR_REGIME_RESEARCH"
+  ) return null;
+  return {
+    snapshot_sha256: value.snapshot_sha256,
+    ranking_snapshot_sha256: value.ranking_snapshot_sha256,
+    definition_id: value.definition_id,
+    definition_version: value.definition_version,
+    as_of_date: value.as_of_date,
+    published_at: value.published_at,
+    result_grade: "BOUNDED_SECTOR_REGIME_RESEARCH",
+  };
+}
+
+function parseSectorHistory(value: unknown): { items: SectorHistoryItem[] } | null {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 50) return null;
+  const items = value.items.map(parseSectorHistoryItem);
+  return items.some((item) => item === null) ? null : { items: items as SectorHistoryItem[] };
+}
+
+function parseSectorBreadth(value: unknown): SectorBreadthSummaryValue | null {
+  if (!isRecord(value)) return null;
+  const net = parseSignedRational(value.net_breadth);
+  const positive = parseRational(value.positive_threshold);
+  const negative = parseSignedRational(value.negative_threshold);
+  const classification = value.regime_classification;
+  if (
+    typeof value.advancing_count !== "string" || !EXACT_DECIMAL.test(value.advancing_count) ||
+    typeof value.unchanged_count !== "string" || !EXACT_DECIMAL.test(value.unchanged_count) ||
+    typeof value.declining_count !== "string" || !EXACT_DECIMAL.test(value.declining_count) ||
+    !net || !signedWithinUnitInterval(net) || !positive ||
+    !rationalWithinUnitInterval(positive, false) || !negative || !signedWithinUnitInterval(negative) ||
+    BigInt(negative.numerator) >= BigInt(0) ||
+    (classification !== "POSITIVE_BREADTH" && classification !== "MIXED_BREADTH" &&
+      classification !== "NEGATIVE_BREADTH")
+  ) return null;
+  return {
+    advancing_count: value.advancing_count,
+    unchanged_count: value.unchanged_count,
+    declining_count: value.declining_count,
+    net_breadth: net,
+    positive_threshold: positive,
+    negative_threshold: negative,
+    regime_classification: classification,
+  };
+}
+
+function parseSectorDetail(value: unknown): SectorDetail | null {
+  const breadth = isRecord(value) ? parseSectorBreadth(value.breadth) : null;
+  if (
+    !isRecord(value) || typeof value.sector_regime_snapshot_sha256 !== "string" ||
+    !RESEARCH_SHA.test(value.sector_regime_snapshot_sha256) ||
+    typeof value.ranking_snapshot_sha256 !== "string" || !RESEARCH_SHA.test(value.ranking_snapshot_sha256) ||
+    !isText(value.definition_id) || !isText(value.definition_version) ||
+    typeof value.definition_sha256 !== "string" || !RESEARCH_SHA.test(value.definition_sha256) ||
+    !isDate(value.as_of_date) || !isTimestamp(value.published_at) ||
+    value.result_grade !== "BOUNDED_SECTOR_REGIME_RESEARCH" || !isText(value.dataset_id) ||
+    !isText(value.dataset_version) || typeof value.manifest_sha256 !== "string" ||
+    !RESEARCH_SHA.test(value.manifest_sha256) || !breadth
+  ) return null;
+  return {
+    sector_regime_snapshot_sha256: value.sector_regime_snapshot_sha256,
+    ranking_snapshot_sha256: value.ranking_snapshot_sha256,
+    definition_id: value.definition_id,
+    definition_version: value.definition_version,
+    definition_sha256: value.definition_sha256,
+    as_of_date: value.as_of_date,
+    published_at: value.published_at,
+    result_grade: "BOUNDED_SECTOR_REGIME_RESEARCH",
+    dataset_id: value.dataset_id,
+    dataset_version: value.dataset_version,
+    manifest_sha256: value.manifest_sha256,
+    breadth,
+  };
+}
+
+function parseSectorAssignmentPage(value: unknown): SectorAssignmentPage | null {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) return null;
+  const items: SectorAssignmentValue[] = [];
+  for (const row of value.items) {
+    if (
+      !isRecord(row) || (row.market !== "KOSPI" && row.market !== "KOSDAQ") ||
+      !isText(row.short_code) || !isText(row.standard_code) || !isText(row.source_sector_label) ||
+      typeof row.ranking_entry_sha256 !== "string" || !RESEARCH_SHA.test(row.ranking_entry_sha256)
+    ) return null;
+    items.push({
+      market: row.market,
+      short_code: row.short_code,
+      standard_code: row.standard_code,
+      source_sector_label: row.source_sector_label,
+      ranking_entry_sha256: row.ranking_entry_sha256,
+    });
+  }
+  if (!(value.next_cursor === null || isText(value.next_cursor))) return null;
+  return { items, next_cursor: value.next_cursor };
+}
+
+function parseSectorExposurePage(value: unknown): SectorExposurePage | null {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) return null;
+  const items: SectorExposureValue[] = [];
+  for (const row of value.items) {
+    const share = isRecord(row) ? parseRational(row.member_share) : null;
+    const threshold = isRecord(row) ? parseRational(row.threshold) : null;
+    if (
+      !isRecord(row) || !isText(row.source_sector_label) ||
+      typeof row.member_count !== "string" || !POSITIVE_DECIMAL.test(row.member_count) ||
+      !share || !rationalWithinUnitInterval(share, true) || !threshold ||
+      !rationalWithinUnitInterval(threshold, false) ||
+      (row.threshold_status !== "AT_OR_BELOW_THRESHOLD" && row.threshold_status !== "ABOVE_THRESHOLD")
+    ) return null;
+    const aboveThreshold =
+      BigInt(share.numerator) * BigInt(threshold.denominator) >
+      BigInt(threshold.numerator) * BigInt(share.denominator);
+    if (aboveThreshold !== (row.threshold_status === "ABOVE_THRESHOLD")) return null;
+    items.push({
+      source_sector_label: row.source_sector_label,
+      member_count: row.member_count,
+      member_share: share,
+      threshold,
+      threshold_status: row.threshold_status,
+    });
+  }
+  if (!(value.next_cursor === null || isText(value.next_cursor))) return null;
+  return { items, next_cursor: value.next_cursor };
+}
+
 function buildQuery(values: HistoryOptions | ResearchFetchOptions): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) {
@@ -551,6 +895,100 @@ export function fetchRankingEntries(
     baseUrl,
     `/api/v1/research/ranking-snapshots/${encodeURIComponent(sha)}/entries${buildQuery(options)}`,
     parseRankingEntryPage,
+    fetcher,
+  );
+}
+
+export function fetchFactorHistory(
+  baseUrl: string | undefined,
+  options: HistoryOptions = {},
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<{ items: FactorHistoryItem[] }>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/research/factor-snapshots${buildQuery(options)}`,
+    parseFactorHistory,
+    fetcher,
+  );
+}
+
+export function fetchFactorDetail(
+  baseUrl: string | undefined,
+  sha: string,
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<FactorDetail>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/research/factor-snapshots/${encodeURIComponent(sha)}`,
+    parseFactorDetail,
+    fetcher,
+  );
+}
+
+export function fetchFactorObservations(
+  baseUrl: string | undefined,
+  sha: string,
+  options: ResearchFetchOptions = {},
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<FactorObservationPage>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/research/factor-snapshots/${encodeURIComponent(sha)}/observations${buildQuery(options)}`,
+    parseFactorObservationPage,
+    fetcher,
+  );
+}
+
+export function fetchSectorRegimeHistory(
+  baseUrl: string | undefined,
+  options: HistoryOptions = {},
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<{ items: SectorHistoryItem[] }>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/research/sector-regime-snapshots${buildQuery(options)}`,
+    parseSectorHistory,
+    fetcher,
+  );
+}
+
+export function fetchSectorRegimeDetail(
+  baseUrl: string | undefined,
+  sha: string,
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<SectorDetail>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/research/sector-regime-snapshots/${encodeURIComponent(sha)}`,
+    parseSectorDetail,
+    fetcher,
+  );
+}
+
+export function fetchSectorRegimeAssignments(
+  baseUrl: string | undefined,
+  sha: string,
+  options: ResearchFetchOptions = {},
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<SectorAssignmentPage>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/research/sector-regime-snapshots/${encodeURIComponent(sha)}/assignments${buildQuery(options)}`,
+    parseSectorAssignmentPage,
+    fetcher,
+  );
+}
+
+export function fetchSectorRegimeExposures(
+  baseUrl: string | undefined,
+  sha: string,
+  options: ResearchFetchOptions = {},
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<SectorExposurePage>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/research/sector-regime-snapshots/${encodeURIComponent(sha)}/exposures${buildQuery(options)}`,
+    parseSectorExposurePage,
     fetcher,
   );
 }

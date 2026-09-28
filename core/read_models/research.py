@@ -16,10 +16,28 @@ from core.read_models.research_common import (
     UniverseMembership,
     UniverseMembershipPage,
 )
+from core.read_models.research_factors import (
+    FactorDetail,
+    FactorHistory,
+    FactorObservationPage,
+    get_factor_detail,
+    get_factor_history,
+    get_factor_observations,
+)
 from core.read_models.research_rankings import (
     get_ranking_detail,
     get_ranking_entries,
     get_ranking_history,
+)
+from core.read_models.research_sector_regime import (
+    SectorAssignmentPage,
+    SectorDetail,
+    SectorExposurePage,
+    SectorHistory,
+    get_sector_regime_assignments,
+    get_sector_regime_detail,
+    get_sector_regime_exposures,
+    get_sector_regime_history,
 )
 from core.read_models.research_universes import (
     get_universe_detail,
@@ -29,11 +47,18 @@ from core.read_models.research_universes import (
 
 __all__ = [
     "ExactRationalValue",
+    "FactorDetail",
+    "FactorHistory",
+    "FactorObservationPage",
     "FactorContributionValue",
     "RankingDetail",
     "RankingEntryPage",
     "RankingEntryValue",
     "RankingHistory",
+    "SectorAssignmentPage",
+    "SectorDetail",
+    "SectorExposurePage",
+    "SectorHistory",
     "RankingHistoryItem",
     "ResearchIntegrityError",
     "ResearchNotFound",
@@ -45,6 +70,13 @@ __all__ = [
     "get_ranking_detail",
     "get_ranking_entries",
     "get_ranking_history",
+    "get_factor_detail",
+    "get_factor_history",
+    "get_factor_observations",
+    "get_sector_regime_assignments",
+    "get_sector_regime_detail",
+    "get_sector_regime_exposures",
+    "get_sector_regime_history",
     "get_universe_detail",
     "get_universe_history",
     "get_universe_memberships",

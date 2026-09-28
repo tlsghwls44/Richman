@@ -8,9 +8,10 @@ import json
 import re
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
+from math import gcd
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy.engine.row import RowMapping
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Executable
@@ -20,6 +21,7 @@ from core.market_data.canonical import canonical_json_bytes, decode_canonical_js
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _DECIMAL = re.compile(r"^(0|[1-9][0-9]*)$")
 _POSITIVE_DECIMAL = re.compile(r"^[1-9][0-9]*$")
+_SIGNED_DECIMAL = re.compile(r"^(0|[1-9][0-9]*|-[1-9][0-9]*)$")
 _MAX_HISTORY = 50
 _MAX_UNIVERSE_DECISIONS = 50_000
 _MAX_HISTORY_DECISIONS = 100_000
@@ -42,6 +44,21 @@ class ExactRationalValue(BaseModel):
 
     numerator: str = Field(pattern=_DECIMAL.pattern)
     denominator: str = Field(pattern=_POSITIVE_DECIMAL.pattern)
+
+
+class SignedExactRationalValue(BaseModel):
+    """Reduced canonical rational for persisted values whose domain permits negatives."""
+
+    model_config = ConfigDict(frozen=True)
+
+    numerator: str = Field(pattern=_SIGNED_DECIMAL.pattern)
+    denominator: str = Field(pattern=_POSITIVE_DECIMAL.pattern)
+
+    @model_validator(mode="after")
+    def validate_reduced_form(self) -> SignedExactRationalValue:
+        if gcd(abs(int(self.numerator)), int(self.denominator)) != 1:
+            raise ValueError("signed rational must use reduced canonical form")
+        return self
 
 
 class UniverseHistoryItem(BaseModel):

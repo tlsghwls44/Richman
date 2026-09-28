@@ -22,17 +22,31 @@ from core.database import create_database_engine, create_session_factory, databa
 from core.logging import configure_logging
 from core.read_models.dashboard import DashboardSummary, get_dashboard_summary
 from core.read_models.research import (
+    FactorDetail,
+    FactorHistory,
+    FactorObservationPage,
     RankingDetail,
     RankingEntryPage,
     RankingHistory,
     ResearchIntegrityError,
     ResearchNotFound,
+    SectorAssignmentPage,
+    SectorDetail,
+    SectorExposurePage,
+    SectorHistory,
     UniverseDetail,
     UniverseHistory,
     UniverseMembershipPage,
+    get_factor_detail,
+    get_factor_history,
+    get_factor_observations,
     get_ranking_detail,
     get_ranking_entries,
     get_ranking_history,
+    get_sector_regime_assignments,
+    get_sector_regime_detail,
+    get_sector_regime_exposures,
+    get_sector_regime_history,
     get_universe_detail,
     get_universe_history,
     get_universe_memberships,
@@ -401,6 +415,175 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 short_code=short_code,
                 rank_min=rank_min,
                 rank_max=rank_max,
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get("/api/v1/research/factor-snapshots", response_model=FactorHistory)
+    def research_factor_history(
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=50)] = 25,
+        factor_set_id: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+        factor_set_version: Annotated[str | None, Query(min_length=1, max_length=80)] = None,
+        universe_sha256: Annotated[str | None, Query(max_length=64)] = None,
+        as_of_date: date | None = None,
+    ) -> FactorHistory:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_factor_history(
+                session,
+                limit=limit,
+                factor_set_id=factor_set_id,
+                factor_set_version=factor_set_version,
+                universe_sha256=universe_sha256,
+                as_of_date=as_of_date,
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get(
+        "/api/v1/research/factor-snapshots/{snapshot_sha256}", response_model=FactorDetail
+    )
+    def research_factor_detail(
+        snapshot_sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+    ) -> FactorDetail:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_factor_detail(session, snapshot_sha256)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get(
+        "/api/v1/research/factor-snapshots/{snapshot_sha256}/observations",
+        response_model=FactorObservationPage,
+    )
+    def research_factor_observations(
+        snapshot_sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=100)] = 25,
+        cursor: Annotated[str | None, Query(max_length=2048)] = None,
+        market: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+        short_code: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+        factor_id: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
+    ) -> FactorObservationPage:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_factor_observations(
+                session,
+                snapshot_sha256,
+                limit=limit,
+                cursor=cursor,
+                market=market,
+                short_code=short_code,
+                factor_id=factor_id,
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get("/api/v1/research/sector-regime-snapshots", response_model=SectorHistory)
+    def research_sector_regime_history(
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=50)] = 25,
+        definition_id: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+        definition_version: Annotated[str | None, Query(min_length=1, max_length=80)] = None,
+        ranking_snapshot_sha256: Annotated[str | None, Query(max_length=64)] = None,
+        as_of_date: date | None = None,
+    ) -> SectorHistory:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_sector_regime_history(
+                session,
+                limit=limit,
+                definition_id=definition_id,
+                definition_version=definition_version,
+                ranking_snapshot_sha256=ranking_snapshot_sha256,
+                as_of_date=as_of_date,
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get(
+        "/api/v1/research/sector-regime-snapshots/{snapshot_sha256}",
+        response_model=SectorDetail,
+    )
+    def research_sector_regime_detail(
+        snapshot_sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+    ) -> SectorDetail:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_sector_regime_detail(session, snapshot_sha256)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get(
+        "/api/v1/research/sector-regime-snapshots/{snapshot_sha256}/assignments",
+        response_model=SectorAssignmentPage,
+    )
+    def research_sector_regime_assignments(
+        snapshot_sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=100)] = 25,
+        cursor: Annotated[str | None, Query(max_length=2048)] = None,
+        market: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+        short_code: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+        source_sector_label: Annotated[str | None, Query(min_length=1, max_length=1000)] = None,
+    ) -> SectorAssignmentPage:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_sector_regime_assignments(
+                session,
+                snapshot_sha256,
+                limit=limit,
+                cursor=cursor,
+                market=market,
+                short_code=short_code,
+                source_sector_label=source_sector_label,
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get(
+        "/api/v1/research/sector-regime-snapshots/{snapshot_sha256}/exposures",
+        response_model=SectorExposurePage,
+    )
+    def research_sector_regime_exposures(
+        snapshot_sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=100)] = 25,
+        cursor: Annotated[str | None, Query(max_length=2048)] = None,
+        source_sector_label: Annotated[str | None, Query(min_length=1, max_length=1000)] = None,
+    ) -> SectorExposurePage:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_sector_regime_exposures(
+                session,
+                snapshot_sha256,
+                limit=limit,
+                cursor=cursor,
+                source_sector_label=source_sector_label,
             )
         except ValueError:
             raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None

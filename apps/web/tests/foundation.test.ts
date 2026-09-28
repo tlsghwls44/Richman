@@ -3,7 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   fetchDashboardSummary,
+  fetchFactorDetail,
+  fetchFactorHistory,
+  fetchFactorObservations,
   fetchRankingEntries,
+  fetchSectorRegimeAssignments,
+  fetchSectorRegimeDetail,
+  fetchSectorRegimeExposures,
+  fetchSectorRegimeHistory,
   fetchSystemStatus,
   fetchUniverseDetail,
   fetchUniverseHistory,
@@ -280,5 +287,218 @@ describe("server-side dashboard API access", () => {
     const rejected: typeof fetch = async () => Response.json({ error: { code: "INVALID_REQUEST" } }, { status: 422 });
     expect(await fetchUniverseDetail("http://localhost:8000", sha, missing)).toEqual({ state: "not_found" });
     expect(await fetchUniverseMemberships("http://localhost:8000", sha, {}, rejected)).toEqual({ state: "request_rejected" });
+  });
+
+  it("validates Factor history, exact detail, large raw integers, and observation unit contracts", async () => {
+    const sha = "c".repeat(64);
+    const large = "9007199254740993123456789";
+    const historyItem = {
+      snapshot_sha256: sha,
+      factor_set_id: "raw-market-observations",
+      factor_set_version: "v1",
+      as_of_date: "2026-09-25",
+      published_at: "2026-09-25T08:00:00Z",
+      universe_snapshot_sha256: "a".repeat(64),
+      bounded_grade: "BOUNDED_RESEARCH",
+    };
+    const detail = {
+      ...historyItem,
+      dataset_id: "dataset.krx",
+      dataset_version: "v1",
+      manifest_sha256: "d".repeat(64),
+    };
+    const observations = {
+      items: [{
+        market: "KOSPI",
+        short_code: "000001",
+        factor_id: "SIZE_MARKET_CAP_RAW",
+        factor_version: "v1",
+        source_metric: "MARKET_CAP",
+        raw_value: large,
+        unit: "KRW",
+        factor_definition_sha256: "e".repeat(64),
+        observation_sha256: "f".repeat(64),
+        capture_id: "MUST_NOT_BE_RETURNED",
+      }],
+      next_cursor: null,
+    };
+    const urls: string[] = [];
+    const fetcher: typeof fetch = async (input) => {
+      urls.push(String(input));
+      if (String(input).includes("factor-snapshots?")) return Response.json({ items: [historyItem] });
+      if (String(input).endsWith(`/factor-snapshots/${sha}/observations?limit=25&market=KOSPI`)) {
+        return Response.json(observations);
+      }
+      return Response.json(detail);
+    };
+    const [history, exactDetail, page] = await Promise.all([
+      fetchFactorHistory("http://localhost:8000", { limit: 5, factor_set_id: "raw-market-observations" }, fetcher),
+      fetchFactorDetail("http://localhost:8000", sha, fetcher),
+      fetchFactorObservations("http://localhost:8000", sha, { limit: 25, market: "KOSPI" }, fetcher),
+    ]);
+    expect(history.state).toBe("loaded");
+    expect(exactDetail.state).toBe("loaded");
+    expect(page.state).toBe("loaded");
+    if (page.state === "loaded") {
+      expect(page.data.items[0].raw_value).toBe(large);
+      expect(page.data.items[0].unit).toBe("KRW");
+      expect(JSON.stringify(page.data)).not.toContain("MUST_NOT_BE_RETURNED");
+    }
+    expect(urls).toContain(
+      "http://localhost:8000/api/v1/research/factor-snapshots?limit=5&factor_set_id=raw-market-observations",
+    );
+    expect(urls).toContain(
+      `http://localhost:8000/api/v1/research/factor-snapshots/${sha}/observations?limit=25&market=KOSPI`,
+    );
+
+    const unsafeInteger: typeof fetch = async () => Response.json({
+      items: [{ ...observations.items[0], raw_value: 9007199254740993 }],
+      next_cursor: null,
+    });
+    expect(await fetchFactorObservations("http://localhost:8000", sha, {}, unsafeInteger)).toEqual({
+      state: "invalid_response",
+    });
+    const wrongVersion: typeof fetch = async () => Response.json({
+      items: [{ ...observations.items[0], factor_version: "v2" }],
+      next_cursor: null,
+    });
+    expect(await fetchFactorObservations("http://localhost:8000", sha, {}, wrongVersion)).toEqual({
+      state: "invalid_response",
+    });
+  });
+
+  it("accepts signed breadth fractions and rejects noncanonical signed syntax", async () => {
+    const sha = "e".repeat(64);
+    const sectorDetail = {
+      sector_regime_snapshot_sha256: sha,
+      ranking_snapshot_sha256: "b".repeat(64),
+      definition_id: "source-sector-breadth",
+      definition_version: "v1",
+      definition_sha256: "c".repeat(64),
+      as_of_date: "2026-09-25",
+      published_at: "2026-09-25T08:00:00Z",
+      result_grade: "BOUNDED_SECTOR_REGIME_RESEARCH",
+      dataset_id: "dataset.krx",
+      dataset_version: "v1",
+      manifest_sha256: "d".repeat(64),
+      breadth: {
+        advancing_count: "1",
+        unchanged_count: "1",
+        declining_count: "1",
+        net_breadth: { numerator: "0", denominator: "1" },
+        positive_threshold: { numerator: "0", denominator: "1" },
+        negative_threshold: { numerator: "-1", denominator: "3" },
+        regime_classification: "MIXED_BREADTH",
+      },
+    };
+    const valid: typeof fetch = async () => Response.json(sectorDetail);
+    const loaded = await fetchSectorRegimeDetail("http://localhost:8000", sha, valid);
+    expect(loaded.state).toBe("loaded");
+    if (loaded.state === "loaded") {
+      expect(loaded.data.breadth.net_breadth).toEqual({ numerator: "0", denominator: "1" });
+      expect(loaded.data.breadth.negative_threshold).toEqual({ numerator: "-1", denominator: "3" });
+    }
+    const historyFetcher: typeof fetch = async () => Response.json({ items: [{
+      snapshot_sha256: sha,
+      ranking_snapshot_sha256: "b".repeat(64),
+      definition_id: "source-sector-breadth",
+      definition_version: "v1",
+      as_of_date: "2026-09-25",
+      published_at: "2026-09-25T08:00:00Z",
+      result_grade: "BOUNDED_SECTOR_REGIME_RESEARCH",
+    }] });
+    expect(await fetchSectorRegimeHistory(
+      "http://localhost:8000",
+      { limit: 5, definition_id: "source-sector-breadth", ranking_snapshot_sha256: "b".repeat(64) },
+      historyFetcher,
+    )).toMatchObject({ state: "loaded" });
+
+    for (const invalid of ["-0", "01", "-01", "+1"]) {
+      const malformed: typeof fetch = async () => Response.json({
+        ...sectorDetail,
+        breadth: {
+          ...sectorDetail.breadth,
+          net_breadth: { numerator: invalid, denominator: "1" },
+        },
+      });
+      expect(await fetchSectorRegimeDetail("http://localhost:8000", sha, malformed)).toEqual({
+        state: "invalid_response",
+      });
+    }
+    const zeroDenominator: typeof fetch = async () => Response.json({
+      ...sectorDetail,
+      breadth: {
+        ...sectorDetail.breadth,
+        net_breadth: { numerator: "1", denominator: "0" },
+      },
+    });
+    expect(await fetchSectorRegimeDetail("http://localhost:8000", sha, zeroDenominator)).toEqual({
+      state: "invalid_response",
+    });
+  });
+
+  it("preserves opaque source labels and rejects negative unsigned Ranking composition ratios", async () => {
+    const sha = "e".repeat(64);
+    const exactLabel = "  IT Services / Cloud  ";
+    const assignmentFetcher: typeof fetch = async () => Response.json({
+      items: [{
+        market: "KOSDAQ",
+        short_code: "000002",
+        standard_code: "KR7000000002",
+        source_sector_label: exactLabel,
+        ranking_entry_sha256: "f".repeat(64),
+      }],
+      next_cursor: null,
+    });
+    const assignments = await fetchSectorRegimeAssignments(
+      "http://localhost:8000", sha, { source_sector_label: exactLabel }, assignmentFetcher,
+    );
+    expect(assignments.state).toBe("loaded");
+    if (assignments.state === "loaded") {
+      expect(assignments.data.items[0].source_sector_label).toBe(exactLabel);
+    }
+
+    const negativeShare: typeof fetch = async () => Response.json({
+      items: [{
+        source_sector_label: exactLabel,
+        member_count: "1",
+        member_share: { numerator: "-1", denominator: "3" },
+        threshold: { numerator: "0", denominator: "1" },
+        threshold_status: "AT_OR_BELOW_THRESHOLD",
+      }],
+      next_cursor: null,
+    });
+    expect(await fetchSectorRegimeExposures("http://localhost:8000", sha, {}, negativeShare)).toEqual({
+      state: "invalid_response",
+    });
+
+    const inconsistentThresholdStatus: typeof fetch = async () => Response.json({
+      items: [{
+        source_sector_label: exactLabel,
+        member_count: "1",
+        member_share: { numerator: "1", denominator: "2" },
+        threshold: { numerator: "1", denominator: "3" },
+        threshold_status: "AT_OR_BELOW_THRESHOLD",
+      }],
+      next_cursor: null,
+    });
+    expect(await fetchSectorRegimeExposures(
+      "http://localhost:8000", sha, {}, inconsistentThresholdStatus,
+    )).toEqual({ state: "invalid_response" });
+
+    const negativeRanking: typeof fetch = async () => Response.json({
+      items: [{
+        rank: "1",
+        market: "KOSPI",
+        short_code: "000001",
+        standard_code: null,
+        composite_score: { numerator: "-1", denominator: "3" },
+        factor_contributions: [],
+      }],
+      next_cursor: null,
+    });
+    expect(await fetchRankingEntries("http://localhost:8000", sha, {}, negativeRanking)).toEqual({
+      state: "invalid_response",
+    });
   });
 });

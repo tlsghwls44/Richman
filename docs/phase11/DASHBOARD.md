@@ -1,6 +1,6 @@
 # Phase 11A Dashboard shell and read API foundation
 
-Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. Phase 11B1 adds the Research landing, exact Universe membership, and exact Ranking entries with factor contributions. It does not complete Phase 11B or Phase 11. Factor detail, Sector / Regime detail, Backtest, Portfolio, and Orders detail remain deferred.
+Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. Phase 11B1 adds the Research landing, exact Universe membership, and exact Ranking entries with factor contributions. Phase 11B2 adds exact Factor and Sector / Regime detail. Local implementation readiness is distinct from Phase 11B acceptance, which requires CI acceptance and merge. Phase 11 and later Backtest, Portfolio, and Orders detail remain incomplete.
 
 ## Phase 11B1 acceptance closeout
 
@@ -8,11 +8,9 @@ PHASE_11B1_ACCEPTANCE=PASS
 PHASE_11B_COMPLETE=NO  
 PHASE_11_COMPLETE=NO
 
-PR #51 passed Foundation CI Run #165 on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 backend tests passed with 0 skipped and 3 warnings. PostgreSQL acceptance exercised published Universe and Ranking history/detail plus filtered child paging, rights revocation, exact SHA handling, persisted competition ranks 1, 1, 3, large exact integers, and the actual FastAPI read-only session boundary. The existing read-only database write rejection also passed.
+PR #51 passed Foundation CI Run #165 on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 backend tests passed with 0 skipped and 3 warnings. PostgreSQL integration exercised published Universe and Ranking history/detail plus filtered child paging, rights revocation, exact SHA handling, persisted competition ranks 1, 1, 3, large exact integers, and the actual FastAPI read-only session boundary. Browser visual/accessibility acceptance passed for Dashboard/System regression, Research landing, Universe detail, and Ranking detail at 1440x1000, 768x1024, 390x844, and 375x812.
 
-Browser visual/accessibility acceptance passed for Dashboard/System regression, Research landing, Universe detail, and Ranking detail at 1440x1000, 768x1024, 390x844, and 375x812. Filter/cursor behavior, tie ranks, contribution expansion, mobile drawer accessibility, responsive overflow, and client-secret isolation passed. Screenshot evidence is retained in the phase11b1-browser-acceptance artifact.
-
-The accepted scope is local read-only Research only. Factor detail and Sector / Regime detail remain Phase 11B2 work; Phase 11B and Phase 11 remain incomplete.
+The accepted 11B1 scope is local read-only Research. Factor detail and Sector / Regime detail are added in 11B2; Phase 11B and Phase 11 remain incomplete until the 11B2 CI acceptance and merge.
 
 ## Scope and security boundary
 
@@ -57,7 +55,6 @@ Result grades remain visible beside available metadata, including `BOUNDED_SYNTH
 
 ## Deferred work
 
-- 11B2: Factor detail and Sector / Regime detail
 - 11C: Backtest detail and charts
 - 11D: Portfolio detail
 - 11E: Orders / OMS detail
@@ -96,4 +93,34 @@ Exact rational authority is returned as canonical decimal-string `numerator` and
 
 Desktop uses semantic HTML tables with captions and scoped headers. Mobile and tablet use stacked membership and Ranking cards; Ranking contributions remain expandable and readable. Filters and pagination have labels, visible focus, and touch-sized controls. Long SHA values wrap safely. Empty state text is `게시된 연구 결과 없음` for empty publication history and `조건에 맞는 결과 없음` for an empty filtered child page. Restricted results use generic text without policy details. No table, chart, or state library is added.
 
-This is a read-only local research interface. `WEB_SERVER_BINDING=LOOPBACK_ONLY`, `NO_AUTH_LOCAL_ONLY=YES`, and `REMOTE_DASHBOARD_SECURITY_GATE=CLOSED` remain in force. No broker credentials, KIS requests, PAPER execution, or LIVE operation are part of 11B1. This implementation package does not claim Phase 11B complete. Factor detail and Sector / Regime detail remain 11B2 scope.
+This is a read-only local research interface. `WEB_SERVER_BINDING=LOOPBACK_ONLY`, `NO_AUTH_LOCAL_ONLY=YES`, and `REMOTE_DASHBOARD_SECURITY_GATE=CLOSED` remain in force. No broker credentials, KIS requests, PAPER execution, or LIVE operation are part of Phase 11B.
+
+
+## Phase 11B2 Factors and Sector / Regime implementation
+
+The Phase 11B Research flow is now `Universe -> Factors -> Ranking -> Sector / Regime`. `/research` links to each available exact SHA and lists recent Factor and Sector / Regime publications. The Factor detail route is `/research/factors/[sha]`; the exact Sector / Regime route is `/research/sector-regime/[sha]`. Each link follows persisted lineage only: Factor to Universe, Ranking to Universe and Factor, and Sector / Regime to Ranking. There is no separate Factor or Sector / Regime history route, and no forward relation is guessed from recency.
+
+### Factor APIs and raw-value contract
+
+- `GET /api/v1/research/factor-snapshots`: published history with `factor_set_id`, `factor_set_version`, `universe_sha256`, and `as_of_date` filters. History defaults to 25 and caps at 50, ordered by as-of date, publication time, then stable SHA.
+- `GET /api/v1/research/factor-snapshots/{sha}`: exact lowercase 64-hex published snapshot, allowlisted metadata, dataset/manifest pin, bounded grade, and exact Universe parent. No latest fallback or canonical bytes.
+- `GET /api/v1/research/factor-snapshots/{sha}/observations`: bounded `market`, `short_code`, and `factor_id` filters with server pagination. Pages default to 25 and cap at 100. The cursor binds its version, exact FactorSnapshot SHA, filters, and `(market, short_code, factor_id, factor_version)` key.
+
+Observations return the exact persisted market/code, Factor ID/version, source metric, raw value, unit, and justified definition/observation hashes. Raw values are canonical non-negative integer strings and never pass through JavaScript `Number`. The accepted v1 set is `SIZE_MARKET_CAP_RAW` / KRW, `LIQUIDITY_TRADING_VALUE_RAW` / KRW, and `ACTIVITY_VOLUME_RAW` / SHARES. These are raw research inputs with no direction, preference, ranking meaning, alpha, or expected-return meaning. Company-name authority is unavailable.
+
+### Sector / Regime APIs and exact contracts
+
+- `GET /api/v1/research/sector-regime-snapshots`: published history with definition ID/version, exact Ranking SHA, and as-of-date filters. History defaults to 25 and caps at 50 with deterministic date/time/SHA order.
+- `GET /api/v1/research/sector-regime-snapshots/{sha}`: exact snapshot metadata and verified persisted breadth summary. The required grade is `BOUNDED_SECTOR_REGIME_RESEARCH`.
+- `GET /api/v1/research/sector-regime-snapshots/{sha}/assignments`: paginated market, short-code, persisted standard-code, untouched source-sector label, and Ranking-entry SHA values. Filters are market, short code, and exact source label.
+- `GET /api/v1/research/sector-regime-snapshots/{sha}/exposures`: a separate paginated Ranking-composition collection with untouched source label, member count, unsigned exact member share, threshold, and threshold status.
+
+Assignment and exposure pages default to 25 and cap at 100. Their cursors bind the exact Sector / Regime SHA, current filter set, and stable ordering key. Exposure shares remain unsigned and sum exactly to `1/1`. Source-sector labels are returned exactly as stored and are not trimmed, normalized, translated, fuzzy matched, or mapped to GICS/KSIC.
+
+Breadth values are persisted and verified against exact Ranking membership and `previous_day_difference`: positive means advancing, zero unchanged, negative declining. Counts, net breadth, thresholds, and persisted classification must agree across the complete publication before any detail or child page is returned. The display uses a separate signed rational DTO for values such as `-1/3`; exact unsigned Ranking and composition rational contracts continue to reject negatives. Safe labels are "Positive source breadth," "Mixed source breadth," and "Negative source breadth." The page does not recompute classification and does not use bull/bear, risk-on/risk-off, buy/sell, or market-timing language.
+
+### Presentation and completion gate
+
+Desktop uses semantic tables; mobile uses stacked Factor observation, breadth, composition, and assignment cards. Filters and cursors are query parameters, and changed filters reset their own cursor. Tables, charts, and state libraries are not added. Exact lineage and complete child integrity are checked before responses; invalid filters/cursors return sanitized 422, missing/unpublished/restricted publications return generic 404, database unavailability returns 503, and integrity failures return sanitized 500 with request ID.
+
+The APIs keep the existing loopback-only security gate, `get_read_session()`, PostgreSQL read-only transaction, and shared current display-rights evaluator. `MIGRATION_CHANGED=NO`. No publication builder, KIS/provider request, broker credential, external company-name lookup, order action, PAPER/LIVE control, or synthetic runtime finance data is used. `PHASE_11B2_IMPLEMENTATION_READY_FOR_CI=YES` means local package readiness only. `PHASE_11B_COMPLETE=YES` requires CI acceptance and merge. `PHASE_11_COMPLETE=NO`; wait for 11B acceptance before 11C.
