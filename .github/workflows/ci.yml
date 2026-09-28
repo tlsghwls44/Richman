@@ -138,5 +138,16 @@ jobs:
         run: node scripts/check-client-bundle.mjs
       - name: Production server smoke
         run: node scripts/smoke.mjs
+      - name: Install Chromium for browser acceptance
+        run: npx playwright install --with-deps chromium
+      - name: Browser visual and accessibility acceptance
+        run: npm run test:browser
+      - name: Upload browser acceptance screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase11a-browser-acceptance
+          path: apps/web/artifacts/phase11a-browser/
+          if-no-files-found: warn
       - name: Dependency security audit
         run: npm audit --audit-level=high

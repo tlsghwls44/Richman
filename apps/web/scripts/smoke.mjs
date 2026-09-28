@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
 
-const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", "3100"], {
+const child = spawn(process.execPath, [
+  "node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "-p", "3100",
+], {
   stdio: "inherit",
   env: { ...process.env, API_BASE_URL: "" },
 });

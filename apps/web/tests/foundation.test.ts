@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
 
 import { fetchDashboardSummary, fetchSystemStatus, type DashboardSummary } from "../lib/backend";
 import { runtimeIdentity } from "../lib/runtime";
@@ -65,6 +66,18 @@ describe("foundation identity", () => {
 });
 
 describe("server-side dashboard API access", () => {
+  it("binds reviewed Next launch commands and smoke server to loopback", () => {
+    const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+      scripts: { dev: string; start: string };
+    };
+    const smoke = readFileSync(new URL("../scripts/smoke.mjs", import.meta.url), "utf8");
+
+    expect(packageJson.scripts.dev).toBe("next dev --hostname 127.0.0.1");
+    expect(packageJson.scripts.start).toBe("next start --hostname 127.0.0.1");
+    expect(smoke).toContain('"--hostname", "127.0.0.1"');
+    expect(smoke).not.toContain("0.0.0.0");
+  });
+
   it("does not fabricate status when no API is configured", async () => {
     expect(await fetchSystemStatus(undefined)).toEqual({ state: "not_configured" });
     expect(await fetchDashboardSummary(undefined)).toEqual({ state: "not_configured" });
@@ -88,11 +101,16 @@ describe("server-side dashboard API access", () => {
     });
   });
 
-  it("rejects remote API bases in the local-only dashboard", async () => {
-    const fetcher: typeof fetch = async () => { throw new Error("must not fetch remote data"); };
-    expect(await fetchSystemStatus("https://preview.example.test", fetcher)).toEqual({
-      state: "invalid_response",
-    });
+  it.each([
+    "https://preview.example.test",
+    "http://user:password@localhost:8000",
+    "http://localhost:8000/?tenant=remote",
+    "http://localhost:8000/#token",
+  ])("rejects non-local or decorated API roots before fetching: %s", async (baseUrl) => {
+    const fetcher = vi.fn<typeof fetch>();
+    expect(await fetchSystemStatus(baseUrl, fetcher)).toEqual({ state: "invalid_response" });
+    expect(await fetchDashboardSummary(baseUrl, fetcher)).toEqual({ state: "invalid_response" });
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("validates readiness instead of trusting an unsafe API response", async () => {

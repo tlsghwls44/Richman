@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.engine.row import RowMapping
 from sqlalchemy.orm import Session
 
@@ -88,6 +90,7 @@ _DOMAIN_ORDER: tuple[PublicationDomain, ...] = (
     "TRADING_CORE",
 )
 _MAX_DISTINCT_SOURCE_POLICIES = 100
+_MAX_PUBLISHED_PORTFOLIO_NODES = 512
 _RIGHTS_REQUIREMENTS: dict[str, tuple[tuple[str, str], ...]] = {
     KRX_SOURCE_KEY: (
         (SYNTHETIC_VALIDATION_PURPOSE, SYNTHETIC_VALIDATION_STORAGE),
@@ -482,9 +485,89 @@ def _backtest(session: Session) -> PublicationMetadata:
     )
 
 
+def _validated_portfolio_terminal(rows: Sequence[RowMapping]) -> RowMapping | None:
+    """Return the sole terminal only after validating every bounded published edge."""
+
+    if not rows or len(rows) > _MAX_PUBLISHED_PORTFOLIO_NODES:
+        return None
+
+    nodes: dict[str, RowMapping] = {}
+    parents: dict[str, str | None] = {}
+    for row in rows:
+        sha = row["portfolio_snapshot_sha256"]
+        previous_sha = row["previous_portfolio_snapshot_sha256"]
+        if (
+            not isinstance(sha, str)
+            or re.fullmatch(r"[0-9a-f]{64}", sha) is None
+            or sha in nodes
+            or row["publication_state"] != "PUBLISHED"
+            or not isinstance(row["as_of_date"], date)
+            or isinstance(row["as_of_date"], datetime)
+            or not isinstance(row["published_at"], datetime)
+            or row["published_at"].tzinfo is None
+            or row["published_at"].utcoffset() is None
+        ):
+            return None
+        for key in (
+            "portfolio_id",
+            "portfolio_version",
+            "dataset_id",
+            "dataset_version",
+            "universe_id",
+            "universe_version",
+        ):
+            if not isinstance(row[key], str) or not row[key].strip():
+                return None
+        if previous_sha is not None and (
+            not isinstance(previous_sha, str) or re.fullmatch(r"[0-9a-f]{64}", previous_sha) is None
+        ):
+            return None
+        nodes[sha] = row
+        parents[sha] = previous_sha
+
+    if any(parent_sha is not None and parent_sha not in nodes for parent_sha in parents.values()):
+        return None
+
+    # Walk every component iteratively. A cycle may coexist with a separate
+    # apparently valid terminal, so terminal counting alone is insufficient.
+    finished: set[str] = set()
+    for start in nodes:
+        if start in finished:
+            continue
+        active: set[str] = set()
+        trail: list[str] = []
+        current: str | None = start
+        while current is not None and current not in finished and current not in active:
+            active.add(current)
+            trail.append(current)
+            current = parents[current]
+        if current is not None and current in active:
+            return None
+
+        finished.update(trail)
+
+    for child_sha, parent_sha in parents.items():
+        if parent_sha is None:
+            continue
+        parent = nodes[parent_sha]
+        child = nodes[child_sha]
+        if (
+            parent["portfolio_id"] != child["portfolio_id"]
+            or parent["as_of_date"] >= child["as_of_date"]
+            or parent["dataset_id"] != child["dataset_id"]
+            or parent["universe_id"] != child["universe_id"]
+        ):
+            return None
+
+    parent_nodes = {parent for parent in parents.values() if parent is not None}
+    terminals = [sha for sha in nodes if sha not in parent_nodes]
+    if len(terminals) != 1:
+        return None
+    return nodes[terminals[0]]
+
+
 def _portfolio(session: Session) -> PublicationMetadata:
-    snapshot = portfolio_snapshots.alias("terminal_portfolio")
-    child = portfolio_snapshots.alias("published_portfolio_child")
+    snapshot = portfolio_snapshots.alias("published_portfolio_lineage")
     statement = (
         select(
             snapshot.c.portfolio_snapshot_sha256,
@@ -492,45 +575,26 @@ def _portfolio(session: Session) -> PublicationMetadata:
             snapshot.c.portfolio_version,
             snapshot.c.as_of_date,
             snapshot.c.published_at,
+            snapshot.c.publication_state,
+            snapshot.c.previous_portfolio_snapshot_sha256,
             snapshot.c.dataset_id,
             snapshot.c.dataset_version,
+            snapshot.c.universe_id,
+            snapshot.c.universe_version,
             snapshot.c.ranking_snapshot_sha256,
             snapshot.c.sector_regime_snapshot_sha256,
             snapshot.c.result_grade,
         )
         .where(snapshot.c.publication_state == "PUBLISHED")
-        .where(
-            ~exists(
-                select(1)
-                .select_from(child)
-                .where(
-                    child.c.publication_state == "PUBLISHED",
-                    child.c.previous_portfolio_snapshot_sha256
-                    == snapshot.c.portfolio_snapshot_sha256,
-                )
-            )
-        )
-        .order_by(
-            snapshot.c.published_at.desc(),
-            snapshot.c.portfolio_snapshot_sha256.asc(),
-        )
-        .limit(2)
+        .order_by(snapshot.c.portfolio_snapshot_sha256.asc())
+        .limit(_MAX_PUBLISHED_PORTFOLIO_NODES + 1)
     )
-    terminals = session.execute(statement).mappings().all()
-    if not terminals:
-        any_published = session.execute(
-            select(
-                exists(
-                    select(1)
-                    .select_from(portfolio_snapshots)
-                    .where(portfolio_snapshots.c.publication_state == "PUBLISHED")
-                )
-            )
-        ).scalar_one()
-        return _empty("PORTFOLIO", "AMBIGUOUS" if any_published else "NO_DATA")
-    if len(terminals) != 1:
+    rows = session.execute(statement).mappings().all()
+    if not rows:
+        return _empty("PORTFOLIO")
+    row = _validated_portfolio_terminal(rows)
+    if row is None:
         return _empty("PORTFOLIO", "AMBIGUOUS")
-    row = terminals[0]
     authority_ranking = ranking_snapshots.alias("portfolio_authority_ranking")
     authority_sector = sector_regime_snapshots.alias("portfolio_authority_sector")
     authority_statement = (

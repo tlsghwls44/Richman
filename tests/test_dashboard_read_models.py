@@ -2,29 +2,26 @@ from __future__ import annotations
 
 import os
 from datetime import UTC, date, datetime, timedelta
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import func, select, text
+from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.engine import make_url
 from sqlalchemy.sql import Select
 
 from core.config import Settings
-from core.database import create_database_engine, create_session_factory
-from core.market_data.persistence import (
-    backtest_runs,
-    factor_snapshots,
-    portfolio_snapshots,
-    ranking_snapshots,
-    sector_regime_snapshots,
-    trading_batches,
-    universe_snapshots,
+from core.database import create_database_engine
+from core.read_models.dashboard import (
+    _MAX_PUBLISHED_PORTFOLIO_NODES,
+    get_dashboard_summary,
 )
-from core.read_models.dashboard import get_dashboard_summary
+from services.api.main import create_app
 
 
 class Result:
@@ -60,7 +57,9 @@ class ReadOnlyFakeSession:
             key = "rights"
         elif "backtest_steps" in sql:
             key = "backtest_datasets"
-        elif "terminal_portfolio" in sql:
+        elif "portfolio_authority_ranking" in sql:
+            key = "portfolio_authority"
+        elif "published_portfolio_lineage" in sql:
             key = "portfolio"
         elif "SELECT EXISTS" in sql and "portfolio_snapshots" in sql:
             key = "portfolio_exists"
@@ -100,18 +99,21 @@ class ReadOnlyFakeSession:
         return Result(rows=self.rows.get(key, []))
 
 
-def _rights_row(*, status: str = "ACTIVE") -> dict[str, object]:
+def _rights_row(
+    *,
+    status: str = "ACTIVE",
+    valid_until: datetime | None = None,
+    permitted_purposes: list[str] | None = None,
+) -> dict[str, object]:
     now = datetime.now(UTC)
     return {
         "source_key": "krx_open_api",
         "policy_version": "synthetic.dashboard-test",
         "license_status": status,
         "valid_from": now - timedelta(days=1),
-        "valid_until": now + timedelta(days=1),
-        "permitted_purposes": [
-            "synthetic_fixture_validation",
-            "synthetic_fixture_normalization",
-        ],
+        "valid_until": valid_until or now + timedelta(days=1),
+        "permitted_purposes": permitted_purposes
+        or ["synthetic_fixture_validation", "synthetic_fixture_normalization"],
         "permitted_storage": ["temporary_local_synthetic"],
         "retention_class": "synthetic.temporary",
         "purge_dependency": "synthetic.test_end",
@@ -131,6 +133,31 @@ def _universe_row() -> dict[str, object]:
         # Deliberately supplied extras prove the DTO allowlist omits non-summary values.
         "canonical_definition": b"must not leave the read model",
         "included_count": 10**18,
+    }
+
+
+def _portfolio_row(
+    sha: str,
+    *,
+    previous_sha: str | None = None,
+    day: int = 25,
+    version: str = "v1",
+) -> dict[str, object]:
+    return {
+        "portfolio_snapshot_sha256": sha,
+        "portfolio_id": "portfolio.model",
+        "portfolio_version": version,
+        "as_of_date": date(2026, 9, day),
+        "published_at": datetime(2026, 9, day, 8, 0, tzinfo=UTC),
+        "publication_state": "PUBLISHED",
+        "previous_portfolio_snapshot_sha256": previous_sha,
+        "dataset_id": "dataset.synthetic",
+        "dataset_version": "v1",
+        "universe_id": "universe.synthetic",
+        "universe_version": "v1",
+        "ranking_snapshot_sha256": "d" * 64,
+        "sector_regime_snapshot_sha256": "e" * 64,
+        "result_grade": "BOUNDED_RESEARCH_PORTFOLIO",
     }
 
 
@@ -184,6 +211,19 @@ def test_published_metadata_has_exact_sha_and_deterministic_tie_break_order() ->
     assert "canonical_definition" not in universe_sql
     assert "included_count" not in universe_sql
     assert "must not leave" not in str(payload)
+    rights_sql = next(
+        str(statement.compile(dialect=postgresql.dialect()))
+        for statement in session.statements
+        if "data_source_policy_versions" in str(statement.compile(dialect=postgresql.dialect()))
+    )
+    assert (
+        "market_data.ingestion_runs.source_key = "
+        "market_data.data_source_policy_versions.source_key" in rights_sql
+    )
+    assert (
+        "market_data.ingestion_runs.policy_version = "
+        "market_data.data_source_policy_versions.policy_version" in rights_sql
+    )
 
 
 def test_current_rights_denial_restricts_metadata_without_leaking_policy_details() -> None:
@@ -205,20 +245,38 @@ def test_current_rights_denial_restricts_metadata_without_leaking_policy_details
     assert "policy" not in universe.model_dump_json()
 
 
+@pytest.mark.parametrize(
+    "rights_rows",
+    [
+        [],
+        [_rights_row(status="INACTIVE")],
+        [_rights_row(valid_until=datetime.now(UTC) - timedelta(seconds=1))],
+        [_rights_row(permitted_purposes=["display", "review"])],
+    ],
+    ids=["missing-current-policy", "inactive", "expired", "purpose-not-allowed"],
+)
+def test_missing_or_ineligible_current_rights_restrict_and_redact(
+    rights_rows: list[dict[str, object]],
+) -> None:
+    session = ReadOnlyFakeSession({"universe": [_universe_row()], "rights": rights_rows})
+
+    universe = get_dashboard_summary(session).publications[0]  # type: ignore[arg-type]
+
+    assert universe.status == "RESTRICTED"
+    assert universe.exact_sha256 is None
+    assert universe.result_grade is None
+    assert universe.logical_id is None
+    assert universe.logical_version is None
+    assert universe.as_of_date is None
+    assert universe.published_at is None
+    assert universe.recorded_at is None
+    assert "policy" not in universe.model_dump_json()
+
+
 def test_multiple_portfolio_terminal_branches_are_explicitly_ambiguous() -> None:
-    now = datetime.now(UTC)
     terminal_rows = [
-        {
-            "portfolio_snapshot_sha256": sha,
-            "portfolio_id": "portfolio.model",
-            "portfolio_version": version,
-            "as_of_date": date(2026, 9, 25),
-            "published_at": now,
-            "dataset_id": "dataset.synthetic",
-            "dataset_version": "v1",
-            "result_grade": "BOUNDED_RESEARCH_PORTFOLIO",
-        }
-        for sha, version in (("b" * 64, "branch-a"), ("c" * 64, "branch-b"))
+        _portfolio_row("b" * 64, version="branch-a"),
+        _portfolio_row("c" * 64, version="branch-b"),
     ]
     session = ReadOnlyFakeSession({"portfolio": terminal_rows})
 
@@ -229,6 +287,90 @@ def test_multiple_portfolio_terminal_branches_are_explicitly_ambiguous() -> None
     assert portfolio.as_of_date is None
 
 
+def test_portfolio_cycle_plus_one_apparent_terminal_is_ambiguous() -> None:
+    rows = [
+        _portfolio_row("a" * 64, previous_sha="b" * 64, day=23),
+        _portfolio_row("b" * 64, previous_sha="a" * 64, day=24),
+        _portfolio_row("c" * 64, day=23),
+        _portfolio_row("d" * 64, previous_sha="c" * 64, day=24),
+    ]
+    session = ReadOnlyFakeSession({"portfolio": rows})
+
+    portfolio = get_dashboard_summary(session).publications[5]  # type: ignore[arg-type]
+
+    assert portfolio.status == "AMBIGUOUS"
+    assert portfolio.exact_sha256 is None
+    assert portfolio.logical_id is None
+
+
+def test_portfolio_self_cycle_and_dangling_reference_are_ambiguous() -> None:
+    invalid_graphs = [
+        [_portfolio_row("a" * 64, previous_sha="a" * 64)],
+        [_portfolio_row("b" * 64, previous_sha="c" * 64)],
+        [
+            _portfolio_row("d" * 64, day=24),
+            {
+                **_portfolio_row("e" * 64, previous_sha="d" * 64, day=25),
+                "universe_id": "universe.incompatible",
+            },
+        ],
+    ]
+    for rows in invalid_graphs:
+        session = ReadOnlyFakeSession({"portfolio": rows})
+
+        portfolio = get_dashboard_summary(session).publications[5]  # type: ignore[arg-type]
+
+        assert portfolio.status == "AMBIGUOUS"
+        assert portfolio.exact_sha256 is None
+
+
+def test_single_valid_portfolio_chain_returns_only_its_terminal_metadata() -> None:
+    rows = [
+        _portfolio_row("a" * 64, day=24, version="portfolio-v1"),
+        _portfolio_row("b" * 64, previous_sha="a" * 64, day=25, version="portfolio-v2"),
+    ]
+    session = ReadOnlyFakeSession(
+        {
+            "portfolio": rows,
+            "portfolio_authority": [
+                {
+                    "ranking_dataset_id": "dataset.synthetic",
+                    "ranking_dataset_version": "v1",
+                    "sector_dataset_id": "dataset.synthetic",
+                    "sector_dataset_version": "v1",
+                }
+            ],
+            "rights": [_rights_row()],
+        }
+    )
+
+    portfolio = get_dashboard_summary(session).publications[5]  # type: ignore[arg-type]
+
+    assert portfolio.status == "AVAILABLE"
+    assert portfolio.exact_sha256 == "b" * 64
+    assert portfolio.logical_version == "portfolio-v2"
+
+
+def test_portfolio_lineage_overflow_fails_closed() -> None:
+    rows = [
+        _portfolio_row(f"{index:064x}", day=1 + index % 28)
+        for index in range(_MAX_PUBLISHED_PORTFOLIO_NODES + 1)
+    ]
+    session = ReadOnlyFakeSession({"portfolio": rows})
+
+    portfolio = get_dashboard_summary(session).publications[5]  # type: ignore[arg-type]
+    lineage_statement = next(
+        statement
+        for statement in session.statements
+        if "published_portfolio_lineage" in str(statement.compile(dialect=postgresql.dialect()))
+    )
+    lineage_compiled = lineage_statement.compile(dialect=postgresql.dialect())
+
+    assert portfolio.status == "AMBIGUOUS"
+    assert portfolio.exact_sha256 is None
+    assert _MAX_PUBLISHED_PORTFOLIO_NODES + 1 in lineage_compiled.params.values()
+
+
 @pytest.mark.integration
 def test_postgres_dashboard_read_transaction_does_not_change_database_state(
     monkeypatch: pytest.MonkeyPatch,
@@ -236,8 +378,19 @@ def test_postgres_dashboard_read_transaction_does_not_change_database_state(
     database_url = os.environ.get("TEST_DATABASE_URL")
     if not database_url:
         pytest.skip("Set TEST_DATABASE_URL to a disposable non-production PostgreSQL database")
-    if "supabase" in (make_url(database_url).host or "").casefold():
-        pytest.fail("Dashboard integration tests must not target a shared Supabase project")
+    parsed_url = make_url(database_url)
+    host = parsed_url.host or ""
+    database_name = (parsed_url.database or "").casefold()
+    try:
+        is_loopback = host.casefold() == "localhost" or ip_address(host).is_loopback
+    except ValueError:
+        is_loopback = False
+    if (
+        "supabase" in host.casefold()
+        or not is_loopback
+        or not any(marker in database_name for marker in ("test", "ci"))
+    ):
+        pytest.fail("Dashboard integration tests require a loopback test/CI PostgreSQL database")
 
     root = Path(__file__).resolve().parents[1]
     monkeypatch.setenv("DATABASE_URL", database_url)
@@ -246,33 +399,62 @@ def test_postgres_dashboard_read_transaction_does_not_change_database_state(
     assert engine is not None
     try:
         command.upgrade(Config(str(root / "alembic.ini")), "head")
-        tables = (
-            universe_snapshots,
-            factor_snapshots,
-            ranking_snapshots,
-            sector_regime_snapshots,
-            backtest_runs,
-            portfolio_snapshots,
-            trading_batches,
-        )
-        with engine.connect() as connection:
-            before = tuple(
-                connection.execute(select(func.count()).select_from(table)).scalar_one()
-                for table in tables
-            )
+        probe_table = "phase11a_dashboard_readonly_probe"
+        with engine.begin() as connection:
+            connection.execute(text(f"DROP TABLE IF EXISTS {probe_table}"))
+            connection.execute(text(f"CREATE TABLE {probe_table} (probe_id TEXT PRIMARY KEY)"))
+            connection.execute(text(f"INSERT INTO {probe_table} (probe_id) VALUES ('baseline')"))
 
-        factory = create_session_factory(engine)
-        with factory() as session:
-            with session.begin():
-                session.execute(text("SET TRANSACTION READ ONLY"))
-                summary = get_dashboard_summary(session)
+        read_only_modes: list[str] = []
+        original_read_model = get_dashboard_summary
 
-        assert len(summary.publications) == 7
-        with engine.connect() as connection:
-            after = tuple(
-                connection.execute(select(func.count()).select_from(table)).scalar_one()
-                for table in tables
+        def read_through_real_dependency(session: Any) -> Any:
+            mode = session.execute(text("SHOW transaction_read_only")).scalar_one()
+            read_only_modes.append(str(mode))
+            return original_read_model(session)
+
+        app = create_app(Settings())
+        monkeypatch.setattr("services.api.main.get_dashboard_summary", read_through_real_dependency)
+        with TestClient(app, client=("127.0.0.1", 43120)) as client:
+            response = client.get("/api/v1/dashboard/summary")
+            assert response.status_code == 200
+            assert len(response.json()["publications"]) == 7
+            assert read_only_modes == ["on"]
+
+            write_only_modes: list[str] = []
+
+            def attempt_write_through_real_dependency(session: Any) -> Any:
+                write_only_modes.append(
+                    str(session.execute(text("SHOW transaction_read_only")).scalar_one())
+                )
+                session.execute(
+                    text(
+                        f"INSERT INTO {probe_table} (probe_id) VALUES ('TEST_ONLY_WRITE_SENTINEL')"
+                    )
+                )
+                return original_read_model(session)
+
+            monkeypatch.setattr(
+                "services.api.main.get_dashboard_summary",
+                attempt_write_through_real_dependency,
             )
-        assert after == before
+            rejected = client.get("/api/v1/dashboard/summary")
+
+        assert write_only_modes == ["on"]
+        assert rejected.status_code == 503
+        assert rejected.json()["error"]["code"] == "DATABASE_UNAVAILABLE"
+        assert rejected.json()["error"]["request_id"] == rejected.headers["x-request-id"]
+        assert "TEST_ONLY_WRITE_SENTINEL" not in rejected.text
+        assert "INSERT" not in rejected.text
+        with engine.connect() as connection:
+            persisted = connection.execute(
+                text(
+                    f"SELECT count(*) FROM {probe_table} "
+                    "WHERE probe_id = 'TEST_ONLY_WRITE_SENTINEL'"
+                )
+            ).scalar_one()
+        assert persisted == 0
     finally:
+        with engine.begin() as connection:
+            connection.execute(text("DROP TABLE IF EXISTS phase11a_dashboard_readonly_probe"))
         engine.dispose()
