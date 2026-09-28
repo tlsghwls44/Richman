@@ -14,6 +14,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
+import services.kis_paper_readonly.cli as cli
 from core.brokers.kis_paper.auth import KISTokenContract
 from core.brokers.kis_paper.real_read_transport import (
     BALANCE_PATH,
@@ -24,7 +25,6 @@ from core.brokers.kis_paper.real_read_transport import (
     RealKISPaperReadOnlyTransport,
 )
 from core.config import AppEnvironment, Settings, TradingMode
-import services.kis_paper_readonly.cli as cli
 from services.kis_paper_readonly.cli import _build_parser, main
 from services.kis_paper_readonly.harness import (
     HarnessExitCode,
