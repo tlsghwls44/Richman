@@ -1027,11 +1027,7 @@ def _result_for_failure(
     normalized_errors = [error_text]
     if error.secret_scan_text:
         normalized_errors.append(error.secret_scan_text)
-    output = (
-        "READONLY_CONNECTIVITY_HARNESS=FAIL\n"
-        + error_text
-        + "\nSECRET_LEAK_SCAN=PASS"
-    )
+    output = "READONLY_CONNECTIVITY_HARNESS=FAIL\n" + error_text + "\nSECRET_LEAK_SCAN=PASS"
     if scan_secret_leaks(
         console_summary=output,
         evidence_content="",
@@ -1048,6 +1044,7 @@ def _result_for_failure(
         console_output=output,
         operations_completed=tuple(operations),
     )
+
 
 def _runtime_secrets(settings: Settings, access_token: str | None = None) -> tuple[str, ...]:
     values = (

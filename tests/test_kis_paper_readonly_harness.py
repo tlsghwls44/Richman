@@ -513,8 +513,6 @@ def test_zero_operator_rate_duration_blocks_preflight_and_run(setup, duration_fi
         assert secret not in result.console_output
 
 
-
-
 def test_settings_failure_emits_no_unscanned_console_text(capsys) -> None:
     failure = HarnessFailure(
         exit_code=HarnessExitCode.PREFLIGHT_BLOCKED,
@@ -527,6 +525,7 @@ def test_settings_failure_emits_no_unscanned_console_text(capsys) -> None:
 
     assert result == HarnessExitCode.PREFLIGHT_BLOCKED
     assert capsys.readouterr().out == ""
+
 
 def test_final_status_sentinel_is_scanned_before_console_output(setup, monkeypatch, capsys) -> None:
     _repo, evidence, settings, profile, _query_date = setup
@@ -623,9 +622,7 @@ def test_sequence_scans_final_console_status_before_evidence_write(setup) -> Non
 def test_leak_failure_marker_is_suppressed_if_it_matches_a_runtime_secret(setup) -> None:
     repo, evidence, settings, profile, query_date = setup
     collision_secret = "SECRET_LEAK_SCAN=FAIL"
-    configured = settings.model_copy(
-        update={"kis_paper_app_secret": SecretStr(collision_secret)}
-    )
+    configured = settings.model_copy(update={"kis_paper_app_secret": SecretStr(collision_secret)})
     unsafe_profile = replace(profile, source=collision_secret)
     handler = _handler_for(configured, unsafe_profile)
     result, calls = _run(repo, evidence, configured, unsafe_profile, query_date, handler)
@@ -648,6 +645,7 @@ def test_buy_availability_accepts_one_item_output_list(setup) -> None:
         BUY_AVAILABILITY_PATH,
         DAILY_ORDER_HISTORY_PATH,
     ]
+
 
 def test_positive_operator_rate_profile_passes_preflight(setup) -> None:
     repo, evidence, settings, profile, _query_date = setup
@@ -743,15 +741,10 @@ def test_history_date_must_be_explicit_and_in_the_kst_window(setup) -> None:
     assert calls == []
 
 
-
-
-
 def test_out_of_window_failure_scans_final_console_marker(setup) -> None:
     repo, evidence, settings, profile, _query_date = setup
     collision_secret = "SECRET_LEAK_SCAN=PASS"
-    configured = settings.model_copy(
-        update={"kis_paper_app_secret": SecretStr(collision_secret)}
-    )
+    configured = settings.model_copy(update={"kis_paper_app_secret": SecretStr(collision_secret)})
     handler = _handler_for(configured, profile)
     result, calls = _run(repo, evidence, configured, profile, date(2020, 1, 1), handler)
 

@@ -162,11 +162,7 @@ def _failure_output(error: HarnessFailure, settings: Settings | None = None) -> 
         return int(HarnessExitCode.SECRET_LEAK)
 
     error_text = error.render()
-    output = (
-        "READONLY_CONNECTIVITY_HARNESS=FAIL\n"
-        + error_text
-        + "\nSECRET_LEAK_SCAN=PASS"
-    )
+    output = "READONLY_CONNECTIVITY_HARNESS=FAIL\n" + error_text + "\nSECRET_LEAK_SCAN=PASS"
     if scan_secret_leaks(
         console_summary=output,
         evidence_content="",
@@ -179,6 +175,7 @@ def _failure_output(error: HarnessFailure, settings: Settings | None = None) -> 
         return int(HarnessExitCode.SECRET_LEAK)
     print(output)
     return int(error.exit_code)
+
 
 def _execute_preflight(args: argparse.Namespace, *, settings: Settings | None = None) -> int:
     settings = settings or _settings_or_failure()
@@ -288,6 +285,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except HarnessFailure as exc:
         return _failure_output(exc, settings)
     return int(HarnessExitCode.PREFLIGHT_BLOCKED)
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
