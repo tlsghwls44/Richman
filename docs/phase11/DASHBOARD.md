@@ -2,6 +2,18 @@
 
 Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. The Phase 11B1 implementation package adds the Research landing, exact Universe membership, and exact Ranking entries with factor contributions. It does not complete Phase 11B or Phase 11. Factor detail, Sector / Regime detail, Backtest, Portfolio, and Orders detail remain deferred.
 
+## Phase 11B1 acceptance closeout
+
+PHASE_11B1_ACCEPTANCE=PASS  
+PHASE_11B_COMPLETE=NO  
+PHASE_11_COMPLETE=NO
+
+PR #51 passed Foundation CI Run #165 on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 backend tests passed with 0 skipped and 3 warnings. PostgreSQL acceptance exercised published Universe and Ranking history/detail plus filtered child paging, rights revocation, exact SHA handling, persisted competition ranks 1, 1, 3, large exact integers, and the actual FastAPI read-only session boundary. The existing read-only database write rejection also passed.
+
+Browser visual/accessibility acceptance passed for Dashboard/System regression, Research landing, Universe detail, and Ranking detail at 1440x1000, 768x1024, 390x844, and 375x812. Filter/cursor behavior, tie ranks, contribution expansion, mobile drawer accessibility, responsive overflow, and client-secret isolation passed. Screenshot evidence is retained in the phase11b1-browser-acceptance artifact.
+
+The accepted scope is local read-only Research only. Factor detail and Sector / Regime detail remain Phase 11B2 work; Phase 11B and Phase 11 remain incomplete.
+
 ## Scope and security boundary
 
 - Product APIs are `NO_AUTH_LOCAL_ONLY`. They accept requests only when `APP_ENV` is `LOCAL` or `DEVELOPMENT` and the direct peer address is loopback. Other environments and remote peers receive a sanitized 404.

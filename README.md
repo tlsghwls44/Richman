@@ -25,7 +25,7 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 
 ## Project Progress
 
-### Phase 11B1 Research Universe and Ranking (implementation package)
+### Phase 11B1 Research Universe and Ranking (accepted)
 
 The 11B1 package adds `/research`, `/research/universes/[sha]`, and `/research/rankings/[sha]`, with read-only APIs for published Universe history, exact Universe metadata and membership decisions, published Ranking history, exact Ranking lineage, and paginated entries with factor contributions. It reuses the Phase 11A local-only request gate, shared current-rights authority, loopback API client, and PostgreSQL read-only transaction dependency.
 
@@ -33,7 +33,14 @@ The research pages describe published, bounded-grade records. They do not imply 
 
 Desktop uses semantic tables; mobile uses stacked decision and Ranking cards with readable factor contributions. No table, chart, or state library is added. Factor detail and Sector / Regime detail remain 11B2 work. This implementation does not complete Phase 11B or Phase 11.
 
+Phase 11B1 was accepted in PR #51 after Foundation CI Run #165 passed on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 tests passed, 0 skipped, and 3 warnings. PostgreSQL route acceptance and browser visual/accessibility acceptance passed. Browser evidence covers 1440x1000, 768x1024, 390x844, and 375x812; Research, Universe, Ranking, competition ties, filter/cursor behavior, mobile navigation, responsive overflow, and client-secret isolation passed. Screenshots are retained in the phase11b1-browser-acceptance artifact.
+
+PHASE_11B1_ACCEPTANCE=PASS
+PHASE_11B_COMPLETE=NO
+PHASE_11_COMPLETE=NO
+NEXT_RECOMMENDED_WORK=PHASE_11B2_FACTORS_SECTOR_REGIME_READ_ONLY_IMPLEMENTATION_AUDIT
+
 ### Current Position
 
-- Current Phase: Phase 11A Dashboard shell and read API accepted; Phase 11B1 research implementation is being prepared for CI; 11B2 and later detail work remain deferred
+- Current Phase: Phase 11A Dashboard shell and read API accepted; Phase 11B1 Research Universe and Ranking accepted; 11B2 Factors and Sector / Regime detail remain deferred
 - Current accepted packages: P2-00 through P2-10; Phase 3 Universe; P
