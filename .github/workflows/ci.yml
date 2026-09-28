@@ -146,8 +146,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: phase11a-browser-acceptance
-          path: apps/web/artifacts/phase11a-browser/
+          name: phase11b1-browser-acceptance
+          path: apps/web/output/playwright/phase11b1/
           if-no-files-found: warn
       - name: Dependency security audit
         run: npm audit --audit-level=high

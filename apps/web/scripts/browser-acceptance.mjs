@@ -349,6 +349,9 @@ try {
     assert.equal(await page.locator(".mobile-drawer .nav-link[aria-current='page']").getAttribute("href"), "/research",
       `${viewport.label}: Research must be the active mobile navigation destination`);
     await assertNoOverflow(viewport.width);
+    if (viewport.width === 390) {
+      await page.screenshot({ path: path.join(screenshotRoot, "research-mobile-390x844.png"), fullPage: true });
+    }
     await page.goto(universeUrl, { waitUntil: "networkidle" });
     assert.equal(await page.locator(".membership-card").count(), 1, `${viewport.label}: membership card should render`);
     assert.equal(await page.locator(".research-table-wrap").isVisible(), false,
