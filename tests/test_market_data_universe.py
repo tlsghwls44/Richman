@@ -3222,10 +3222,14 @@ def test_phase11b1_research_api_reads_real_postgres_publications_with_exactness_
             store=store,
             research_run_id=input_pin.research_run_id,
         )
+        ranking_definition = RANKING_DEFINITION_V1.model_copy(
+            update={"ranking_id": f"phase11b1-api-{uuid4().hex}"}
+        )
         ranking_publication = build_ranking_snapshot(
             engine=engine,
             store=store,
             research_run_id=input_pin.research_run_id,
+            ranking_definition=ranking_definition,
         )
         universe_sha = universe_publication.snapshot.universe_sha256
         ranking_sha = ranking_publication.snapshot.ranking_snapshot_sha256
@@ -3356,7 +3360,7 @@ def test_phase11b1_research_api_reads_real_postgres_publications_with_exactness_
 
             ranking_history = client.get(
                 "/api/v1/research/ranking-snapshots",
-                params={"limit": 50, "ranking_id": RANKING_DEFINITION_V1.ranking_id},
+                params={"limit": 50, "ranking_id": ranking_definition.ranking_id},
             )
             assert ranking_history.status_code == 200
             ranking_history_items = ranking_history.json()["items"]
@@ -3449,7 +3453,7 @@ def test_phase11b1_research_api_reads_real_postgres_publications_with_exactness_
                 client.get(membership_path, params={"limit": 1}),
                 client.get(
                     "/api/v1/research/ranking-snapshots",
-                    params={"ranking_id": RANKING_DEFINITION_V1.ranking_id},
+                    params={"ranking_id": ranking_definition.ranking_id},
                 ),
                 client.get(f"/api/v1/research/ranking-snapshots/{ranking_sha}"),
                 client.get(entry_path, params={"limit": 1}),
