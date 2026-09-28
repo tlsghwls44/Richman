@@ -743,6 +743,25 @@ def test_history_date_must_be_explicit_and_in_the_kst_window(setup) -> None:
     assert calls == []
 
 
+
+
+
+def test_out_of_window_failure_scans_final_console_marker(setup) -> None:
+    repo, evidence, settings, profile, _query_date = setup
+    collision_secret = "SECRET_LEAK_SCAN=PASS"
+    configured = settings.model_copy(
+        update={"kis_paper_app_secret": SecretStr(collision_secret)}
+    )
+    handler = _handler_for(configured, profile)
+    result, calls = _run(repo, evidence, configured, profile, date(2020, 1, 1), handler)
+
+    assert result.exit_code is HarnessExitCode.SECRET_LEAK
+    assert result.console_output == "SECRET_LEAK_SCAN=FAIL"
+    assert collision_secret not in result.console_output
+    assert calls == []
+    assert not evidence.exists()
+
+
 def test_runtime_sha_dirty_worktree_and_ignored_env_preflight(setup) -> None:
     repo, evidence, settings, profile, _query_date = setup
     report = offline_preflight(

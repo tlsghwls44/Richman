@@ -1016,34 +1016,38 @@ def _result_for_failure(
     settings: Settings,
     operations: Sequence[str] = (),
 ) -> HarnessRunResult:
+    secrets = _runtime_secrets(settings)
     if error.exit_code is HarnessExitCode.SECRET_LEAK:
         return HarnessRunResult(
             exit_code=HarnessExitCode.SECRET_LEAK,
-            console_output=secret_leak_failure_output(_runtime_secrets(settings)),
+            console_output=secret_leak_failure_output(secrets),
             operations_completed=tuple(operations),
         )
-    normalized_errors = [error.render()]
+    error_text = error.render()
+    normalized_errors = [error_text]
     if error.secret_scan_text:
         normalized_errors.append(error.secret_scan_text)
+    output = (
+        "READONLY_CONNECTIVITY_HARNESS=FAIL\n"
+        + error_text
+        + "\nSECRET_LEAK_SCAN=PASS"
+    )
     if scan_secret_leaks(
-        console_summary=error.render(),
+        console_summary=output,
         evidence_content="",
         normalized_errors=normalized_errors,
-        secret_values=_runtime_secrets(settings),
+        secret_values=secrets,
     ):
         return HarnessRunResult(
             exit_code=HarnessExitCode.SECRET_LEAK,
-            console_output=secret_leak_failure_output(_runtime_secrets(settings)),
+            console_output=secret_leak_failure_output(secrets),
             operations_completed=tuple(operations),
         )
     return HarnessRunResult(
         exit_code=error.exit_code,
-        console_output="READONLY_CONNECTIVITY_HARNESS=FAIL\n"
-        + error.render()
-        + "\nSECRET_LEAK_SCAN=PASS",
+        console_output=output,
         operations_completed=tuple(operations),
     )
-
 
 def _runtime_secrets(settings: Settings, access_token: str | None = None) -> tuple[str, ...]:
     values = (
