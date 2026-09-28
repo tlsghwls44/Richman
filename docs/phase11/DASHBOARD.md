@@ -1,6 +1,6 @@
 # Phase 11A Dashboard shell and read API foundation
 
-Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. The Phase 11B1 implementation package adds the Research landing, exact Universe membership, and exact Ranking entries with factor contributions. It does not complete Phase 11B or Phase 11. Factor detail, Sector / Regime detail, Backtest, Portfolio, and Orders detail remain deferred.
+Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. Phase 11B1 adds the Research landing, exact Universe membership, and exact Ranking entries with factor contributions. It does not complete Phase 11B or Phase 11. Factor detail, Sector / Regime detail, Backtest, Portfolio, and Orders detail remain deferred.
 
 ## Phase 11B1 acceptance closeout
 
