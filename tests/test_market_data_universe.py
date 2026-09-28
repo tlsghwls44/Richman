@@ -3312,7 +3312,7 @@ def test_phase11b1_research_api_reads_real_postgres_publications_with_exactness_
             assert universe_history.status_code == 200
             history_items = universe_history.json()["items"]
             assert [item["snapshot_sha256"] for item in history_items] == [universe_sha]
-            assert history_items[0]["bounded_grade"] == "BOUNDED_RESEARCH"
+            assert history_items[0]["bounded_grade"] == "NOT_BACKTEST_GRADE"
 
             universe_detail = client.get(f"/api/v1/research/universes/{universe_sha}")
             assert universe_detail.status_code == 200
