@@ -45,6 +45,118 @@ export interface DashboardSummary {
   publications: PublicationMetadata[];
 }
 
+export interface UniverseHistoryItem {
+  snapshot_sha256: string;
+  universe_id: string;
+  universe_version: string;
+  as_of_date: string;
+  published_at: string;
+  market_scope: string[];
+  bounded_grade: string;
+  included_count: string;
+  excluded_count: string;
+}
+
+export interface UniverseDetail extends UniverseHistoryItem {
+  source_dataset_id: string;
+  source_dataset_version: string;
+  source_manifest_sha256: string;
+}
+
+export interface UniverseMembership {
+  market: string;
+  short_code: string;
+  standard_code: string | null;
+  status: "INCLUDED" | "EXCLUDED";
+  reason_codes: string[];
+}
+
+export interface UniverseMembershipPage {
+  items: UniverseMembership[];
+  next_cursor: string | null;
+}
+
+export interface RankingHistoryItem {
+  snapshot_sha256: string;
+  ranking_id: string;
+  ranking_version: string;
+  as_of_date: string;
+  published_at: string;
+  universe_snapshot_sha256: string;
+  factor_snapshot_sha256: string;
+  bounded_grade: string;
+}
+
+export interface RankingDetail extends RankingHistoryItem {
+  ranking_definition_sha256: string;
+  factor_set_id: string;
+  factor_set_version: string;
+  dataset_id: string;
+  dataset_version: string;
+  manifest_sha256: string;
+  factor_dataset_id: string;
+  factor_dataset_version: string;
+  factor_manifest_sha256: string;
+  universe_dataset_id: string;
+  universe_dataset_version: string;
+  universe_manifest_sha256: string;
+}
+
+export interface ExactRationalValue {
+  numerator: string;
+  denominator: string;
+}
+
+export interface FactorContributionValue {
+  factor_id: string;
+  factor_version: string;
+  factor_definition_sha256: string;
+  raw_value_integer: string;
+  normalized_score: ExactRationalValue;
+  direction: "HIGHER_IS_BETTER";
+  weight_integer: string;
+  contribution: ExactRationalValue;
+}
+
+export interface RankingEntryValue {
+  rank: string;
+  market: string;
+  short_code: string;
+  standard_code: string | null;
+  composite_score: ExactRationalValue;
+  factor_contributions: FactorContributionValue[];
+}
+
+export interface RankingEntryPage {
+  items: RankingEntryValue[];
+  next_cursor: string | null;
+}
+
+export interface ResearchFetchOptions {
+  limit?: number;
+  cursor?: string;
+  market?: string;
+  short_code?: string;
+  status?: string;
+  rank_min?: string;
+  rank_max?: string;
+}
+
+export interface HistoryOptions {
+  limit?: number;
+  universe_id?: string;
+  universe_version?: string;
+  ranking_id?: string;
+  ranking_version?: string;
+  market?: string;
+  as_of_date?: string;
+}
+
+export type ResearchFetchResult<T> =
+  | { state: "loaded"; data: T }
+  | { state: "not_configured" | "unavailable" | "invalid_response" | "not_found" | "request_rejected" }
+  | { state: "database_unavailable" };
+
 export type FetchResult<T> =
   | { state: "loaded"; data: T }
   | { state: "not_configured" | "unavailable" | "invalid_response" }
@@ -109,6 +221,338 @@ async function requestJson(
   } catch {
     return null;
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+const EXACT_DECIMAL = /^(0|[1-9][0-9]*)$/;
+const POSITIVE_DECIMAL = /^[1-9][0-9]*$/;
+const RESEARCH_SHA = /^[0-9a-f]{64}$/;
+const UNIVERSE_STATUSES = ["INCLUDED", "EXCLUDED"] as const;
+const UNIVERSE_REASONS = [
+  "INCLUDED_BOUNDED_RESEARCH_ELIGIBLE",
+  "LISTING_AFTER_AS_OF",
+  "MARKET_NOT_ALLOWED",
+  "MISSING_MASTER_EVIDENCE",
+  "MISSING_DAILY_EVIDENCE",
+  "DAILY_MASTER_PAIRING_MISMATCH",
+  "NO_TRADE_OR_SUSPENSION_CANDIDATE",
+  "SECURITY_TYPE_NOT_ALLOWED",
+  "BELOW_MIN_MARKET_CAP",
+  "BELOW_MIN_TRADING_VALUE",
+  "BELOW_MIN_VOLUME",
+  "UNSUPPORTED_SOURCE_STATE",
+] as const;
+const FACTOR_IDS = [
+  "SIZE_MARKET_CAP_RAW",
+  "LIQUIDITY_TRADING_VALUE_RAW",
+  "ACTIVITY_VOLUME_RAW",
+] as const;
+
+function isText(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+function isDate(value: unknown): value is string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function isTimestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function parseRational(value: unknown): ExactRationalValue | null {
+  if (!isRecord(value)) return null;
+  if (
+    typeof value.numerator !== "string" || !EXACT_DECIMAL.test(value.numerator) ||
+    typeof value.denominator !== "string" || !POSITIVE_DECIMAL.test(value.denominator)
+  ) return null;
+  return { numerator: value.numerator, denominator: value.denominator };
+}
+
+function parseUniverseHistoryItem(value: unknown): UniverseHistoryItem | null {
+  if (
+    !isRecord(value) ||
+    typeof value.snapshot_sha256 !== "string" || !RESEARCH_SHA.test(value.snapshot_sha256) ||
+    !isText(value.universe_id) || !isText(value.universe_version) || !isDate(value.as_of_date) ||
+    !isTimestamp(value.published_at) || !Array.isArray(value.market_scope) ||
+    !value.market_scope.every(isText) || !isText(value.bounded_grade) ||
+    typeof value.included_count !== "string" || !EXACT_DECIMAL.test(value.included_count) ||
+    typeof value.excluded_count !== "string" || !EXACT_DECIMAL.test(value.excluded_count)
+  ) return null;
+  return {
+    snapshot_sha256: value.snapshot_sha256,
+    universe_id: value.universe_id,
+    universe_version: value.universe_version,
+    as_of_date: value.as_of_date,
+    published_at: value.published_at,
+    market_scope: [...value.market_scope],
+    bounded_grade: value.bounded_grade,
+    included_count: value.included_count,
+    excluded_count: value.excluded_count,
+  };
+}
+
+function parseUniverseHistory(value: unknown): { items: UniverseHistoryItem[] } | null {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 50) return null;
+  const items = value.items.map(parseUniverseHistoryItem);
+  return items.some((item) => item === null) ? null : { items: items as UniverseHistoryItem[] };
+}
+
+function parseUniverseDetail(value: unknown): UniverseDetail | null {
+  const item = parseUniverseHistoryItem(value);
+  if (
+    !item || !isRecord(value) || !isText(value.source_dataset_id) ||
+    !isText(value.source_dataset_version) || typeof value.source_manifest_sha256 !== "string" ||
+    !RESEARCH_SHA.test(value.source_manifest_sha256)
+  ) return null;
+  return {
+    ...item,
+    source_dataset_id: value.source_dataset_id,
+    source_dataset_version: value.source_dataset_version,
+    source_manifest_sha256: value.source_manifest_sha256,
+  };
+}
+
+function parseUniverseMembershipPage(value: unknown): UniverseMembershipPage | null {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) return null;
+  const items: UniverseMembership[] = [];
+  for (const row of value.items) {
+    if (
+      !isRecord(row) || !isText(row.market) || !isText(row.short_code) ||
+      !(row.standard_code === null || isText(row.standard_code)) ||
+      typeof row.status !== "string" || !UNIVERSE_STATUSES.includes(row.status as typeof UNIVERSE_STATUSES[number]) ||
+      !Array.isArray(row.reason_codes) || row.reason_codes.length < 1 ||
+      !row.reason_codes.every((reason) =>
+        typeof reason === "string" && UNIVERSE_REASONS.includes(reason as typeof UNIVERSE_REASONS[number])
+      )
+    ) return null;
+    items.push({
+      market: row.market,
+      short_code: row.short_code,
+      standard_code: row.standard_code,
+      status: row.status as UniverseMembership["status"],
+      reason_codes: [...row.reason_codes] as string[],
+    });
+  }
+  if (!(value.next_cursor === null || isText(value.next_cursor))) return null;
+  return { items, next_cursor: value.next_cursor };
+}
+
+function parseRankingHistoryItem(value: unknown): RankingHistoryItem | null {
+  if (
+    !isRecord(value) ||
+    typeof value.snapshot_sha256 !== "string" || !RESEARCH_SHA.test(value.snapshot_sha256) ||
+    !isText(value.ranking_id) || !isText(value.ranking_version) || !isDate(value.as_of_date) ||
+    !isTimestamp(value.published_at) || typeof value.universe_snapshot_sha256 !== "string" ||
+    !RESEARCH_SHA.test(value.universe_snapshot_sha256) || typeof value.factor_snapshot_sha256 !== "string" ||
+    !RESEARCH_SHA.test(value.factor_snapshot_sha256) || !isText(value.bounded_grade)
+  ) return null;
+  return {
+    snapshot_sha256: value.snapshot_sha256,
+    ranking_id: value.ranking_id,
+    ranking_version: value.ranking_version,
+    as_of_date: value.as_of_date,
+    published_at: value.published_at,
+    universe_snapshot_sha256: value.universe_snapshot_sha256,
+    factor_snapshot_sha256: value.factor_snapshot_sha256,
+    bounded_grade: value.bounded_grade,
+  };
+}
+
+function parseRankingHistory(value: unknown): { items: RankingHistoryItem[] } | null {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 50) return null;
+  const items = value.items.map(parseRankingHistoryItem);
+  return items.some((item) => item === null) ? null : { items: items as RankingHistoryItem[] };
+}
+
+function parseRankingDetail(value: unknown): RankingDetail | null {
+  const item = parseRankingHistoryItem(value);
+  if (
+    !item || !isRecord(value) || !isText(value.ranking_definition_sha256) ||
+    !RESEARCH_SHA.test(value.ranking_definition_sha256) || !isText(value.factor_set_id) ||
+    !isText(value.factor_set_version) || !isText(value.dataset_id) || !isText(value.dataset_version) ||
+    !isText(value.manifest_sha256) || !RESEARCH_SHA.test(value.manifest_sha256) ||
+    !isText(value.factor_dataset_id) || !isText(value.factor_dataset_version) ||
+    !isText(value.factor_manifest_sha256) || !RESEARCH_SHA.test(value.factor_manifest_sha256) ||
+    !isText(value.universe_dataset_id) || !isText(value.universe_dataset_version) ||
+    !isText(value.universe_manifest_sha256) || !RESEARCH_SHA.test(value.universe_manifest_sha256)
+  ) return null;
+  return {
+    ...item,
+    ranking_definition_sha256: value.ranking_definition_sha256,
+    factor_set_id: value.factor_set_id,
+    factor_set_version: value.factor_set_version,
+    dataset_id: value.dataset_id,
+    dataset_version: value.dataset_version,
+    manifest_sha256: value.manifest_sha256,
+    factor_dataset_id: value.factor_dataset_id,
+    factor_dataset_version: value.factor_dataset_version,
+    factor_manifest_sha256: value.factor_manifest_sha256,
+    universe_dataset_id: value.universe_dataset_id,
+    universe_dataset_version: value.universe_dataset_version,
+    universe_manifest_sha256: value.universe_manifest_sha256,
+  };
+}
+
+function parseRankingEntryPage(value: unknown): RankingEntryPage | null {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100) return null;
+  const items: RankingEntryValue[] = [];
+  for (const row of value.items) {
+    const composite = isRecord(row) ? parseRational(row.composite_score) : null;
+    if (
+      !isRecord(row) || typeof row.rank !== "string" || !POSITIVE_DECIMAL.test(row.rank) ||
+      !isText(row.market) || !isText(row.short_code) ||
+      !(row.standard_code === null || isText(row.standard_code)) || !composite ||
+      !Array.isArray(row.factor_contributions) || row.factor_contributions.length !== FACTOR_IDS.length
+    ) return null;
+    const contributions: FactorContributionValue[] = [];
+    for (const contribution of row.factor_contributions) {
+      const normalized = isRecord(contribution) ? parseRational(contribution.normalized_score) : null;
+      const exactContribution = isRecord(contribution) ? parseRational(contribution.contribution) : null;
+      if (
+        !isRecord(contribution) || typeof contribution.factor_id !== "string" ||
+        !FACTOR_IDS.includes(contribution.factor_id as typeof FACTOR_IDS[number]) ||
+        !isText(contribution.factor_version) || !isText(contribution.factor_definition_sha256) ||
+        !RESEARCH_SHA.test(contribution.factor_definition_sha256) ||
+        typeof contribution.raw_value_integer !== "string" || !EXACT_DECIMAL.test(contribution.raw_value_integer) ||
+        !normalized || contribution.direction !== "HIGHER_IS_BETTER" ||
+        typeof contribution.weight_integer !== "string" || !POSITIVE_DECIMAL.test(contribution.weight_integer) ||
+        !exactContribution
+      ) return null;
+      contributions.push({
+        factor_id: contribution.factor_id,
+        factor_version: contribution.factor_version,
+        factor_definition_sha256: contribution.factor_definition_sha256,
+        raw_value_integer: contribution.raw_value_integer,
+        normalized_score: normalized,
+        direction: "HIGHER_IS_BETTER",
+        weight_integer: contribution.weight_integer,
+        contribution: exactContribution,
+      });
+    }
+    if (new Set(contributions.map((item) => item.factor_id)).size !== FACTOR_IDS.length) return null;
+    items.push({
+      rank: row.rank,
+      market: row.market,
+      short_code: row.short_code,
+      standard_code: row.standard_code,
+      composite_score: composite,
+      factor_contributions: contributions,
+    });
+  }
+  if (!(value.next_cursor === null || isText(value.next_cursor))) return null;
+  return { items, next_cursor: value.next_cursor };
+}
+
+function buildQuery(values: HistoryOptions | ResearchFetchOptions): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined && value !== "") query.set(key, String(value));
+  }
+  const serialized = query.toString();
+  return serialized ? `?${serialized}` : "";
+}
+
+async function requestResearch<T>(
+  baseUrl: string | undefined,
+  path: string,
+  parser: (value: unknown) => T | null,
+  fetcher: typeof fetch,
+): Promise<ResearchFetchResult<T>> {
+  const root = safeApiRoot(baseUrl);
+  if (root === undefined) return { state: "not_configured" };
+  if (root === null) return { state: "invalid_response" };
+  const result = await requestJson(root, path, fetcher);
+  if (!result) return { state: "unavailable" };
+  if (result.response.status === 404) return { state: "not_found" };
+  if (result.response.status === 422) return { state: "request_rejected" };
+  if (result.response.status === 503) {
+    const code = isRecord(result.body) && isRecord(result.body.error) ? result.body.error.code : null;
+    return code === "DATABASE_UNAVAILABLE" || code === "DATABASE_NOT_CONFIGURED"
+      ? { state: "database_unavailable" }
+      : { state: "unavailable" };
+  }
+  if (!result.response.ok) return { state: "unavailable" };
+  const data = parser(result.body);
+  return data === null ? { state: "invalid_response" } : { state: "loaded", data };
+}
+
+export function fetchUniverseHistory(
+  baseUrl: string | undefined,
+  options: HistoryOptions = {},
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<{ items: UniverseHistoryItem[] }>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/research/universes${buildQuery(options)}`,
+    parseUniverseHistory,
+    fetcher,
+  );
+}
+
+export function fetchUniverseDetail(
+  baseUrl: string | undefined,
+  sha: string,
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<UniverseDetail>> {
+  return requestResearch(baseUrl, `/api/v1/research/universes/${encodeURIComponent(sha)}`, parseUniverseDetail, fetcher);
+}
+
+export function fetchUniverseMemberships(
+  baseUrl: string | undefined,
+  sha: string,
+  options: ResearchFetchOptions = {},
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<UniverseMembershipPage>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/research/universes/${encodeURIComponent(sha)}/memberships${buildQuery(options)}`,
+    parseUniverseMembershipPage,
+    fetcher,
+  );
+}
+
+export function fetchRankingHistory(
+  baseUrl: string | undefined,
+  options: HistoryOptions = {},
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<{ items: RankingHistoryItem[] }>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/research/ranking-snapshots${buildQuery(options)}`,
+    parseRankingHistory,
+    fetcher,
+  );
+}
+
+export function fetchRankingDetail(
+  baseUrl: string | undefined,
+  sha: string,
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<RankingDetail>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/research/ranking-snapshots/${encodeURIComponent(sha)}`,
+    parseRankingDetail,
+    fetcher,
+  );
+}
+
+export function fetchRankingEntries(
+  baseUrl: string | undefined,
+  sha: string,
+  options: ResearchFetchOptions = {},
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<RankingEntryPage>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/research/ranking-snapshots/${encodeURIComponent(sha)}/entries${buildQuery(options)}`,
+    parseRankingEntryPage,
+    fetcher,
+  );
 }
 
 function isReadiness(value: unknown): value is Readiness {

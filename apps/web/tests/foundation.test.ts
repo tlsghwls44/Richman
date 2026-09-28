@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
-import { fetchDashboardSummary, fetchSystemStatus, type DashboardSummary } from "../lib/backend";
+import {
+  fetchDashboardSummary,
+  fetchRankingEntries,
+  fetchSystemStatus,
+  fetchUniverseDetail,
+  fetchUniverseHistory,
+  fetchUniverseMemberships,
+  type DashboardSummary,
+} from "../lib/backend";
 import { runtimeIdentity } from "../lib/runtime";
 
 const readiness = {
@@ -177,5 +185,100 @@ describe("server-side dashboard API access", () => {
     if (result.state !== "loaded") throw new Error("expected loaded summary");
     expect(JSON.stringify(result.data)).not.toContain("TEST_ONLY_ACCOUNT_IDENTIFIER");
     expect(JSON.stringify(result.data)).not.toContain("900719925474099312345");
+  });
+
+  it("validates research responses and preserves large exact values as strings", async () => {
+    const sha = "c".repeat(64);
+    const urls: string[] = [];
+    const fetcher: typeof fetch = async (input) => {
+      urls.push(String(input));
+      if (String(input).includes("/universes?")) {
+        return Response.json({ items: [{
+          snapshot_sha256: sha,
+          universe_id: "universe.krx",
+          universe_version: "v1",
+          as_of_date: "2026-09-25",
+          published_at: "2026-09-25T08:00:00Z",
+          market_scope: ["KOSPI", "KOSDAQ"],
+          bounded_grade: "BOUNDED_RESEARCH",
+          included_count: "9007199254740993",
+          excluded_count: "1",
+          capture_id: "TEST_ONLY_CAPTURE_ID",
+        }] });
+      }
+      if (String(input).includes("/memberships")) {
+        return Response.json({
+          items: [{
+            market: "KOSPI",
+            short_code: "000001",
+            standard_code: null,
+            status: "INCLUDED",
+            reason_codes: ["INCLUDED_BOUNDED_RESEARCH_ELIGIBLE"],
+            issuer_name: "TEST_ONLY_ISSUER",
+          }],
+          next_cursor: "opaque-cursor",
+        });
+      }
+      if (String(input).includes("/universes/")) {
+        return Response.json({
+          snapshot_sha256: sha,
+          universe_id: "universe.krx",
+          universe_version: "v1",
+          as_of_date: "2026-09-25",
+          published_at: "2026-09-25T08:00:00Z",
+          market_scope: ["KOSPI"],
+          bounded_grade: "BOUNDED_RESEARCH",
+          included_count: "1",
+          excluded_count: "0",
+          source_dataset_id: "dataset.krx",
+          source_dataset_version: "v1",
+          source_manifest_sha256: "d".repeat(64),
+        });
+      }
+      return new Response(null, { status: 404 });
+    };
+
+    const [history, detail, memberships] = await Promise.all([
+      fetchUniverseHistory("http://localhost:8000", { limit: 5 }, fetcher),
+      fetchUniverseDetail("http://localhost:8000", sha, fetcher),
+      fetchUniverseMemberships("http://localhost:8000", sha, { limit: 25, market: "KOSPI" }, fetcher),
+    ]);
+
+    expect(history.state).toBe("loaded");
+    if (history.state === "loaded") {
+      expect(history.data.items[0].included_count).toBe("9007199254740993");
+      expect(JSON.stringify(history.data)).not.toContain("TEST_ONLY_CAPTURE_ID");
+    }
+    expect(detail.state).toBe("loaded");
+    expect(memberships.state).toBe("loaded");
+    if (memberships.state === "loaded") {
+      expect(memberships.data.items[0].short_code).toBe("000001");
+      expect(JSON.stringify(memberships.data)).not.toContain("TEST_ONLY_ISSUER");
+    }
+    expect(urls).toContain(`http://localhost:8000/api/v1/research/universes?limit=5`);
+    expect(urls).toContain(`http://localhost:8000/api/v1/research/universes/${sha}`);
+    expect(urls).toContain(`http://localhost:8000/api/v1/research/universes/${sha}/memberships?limit=25&market=KOSPI`);
+  });
+
+  it("rejects malformed exact ranking values and maps exact 404/422 states safely", async () => {
+    const sha = "a".repeat(64);
+    const unsafe: typeof fetch = async () => Response.json({
+      items: [{
+        rank: "1",
+        market: "KOSPI",
+        short_code: "000001",
+        standard_code: null,
+        composite_score: { numerator: 9007199254740993, denominator: "3" },
+        factor_contributions: [],
+      }],
+      next_cursor: null,
+    });
+    expect(await fetchRankingEntries("http://localhost:8000", sha, {}, unsafe)).toEqual({
+      state: "invalid_response",
+    });
+    const missing: typeof fetch = async () => new Response(null, { status: 404 });
+    const rejected: typeof fetch = async () => Response.json({ error: { code: "INVALID_REQUEST" } }, { status: 422 });
+    expect(await fetchUniverseDetail("http://localhost:8000", sha, missing)).toEqual({ state: "not_found" });
+    expect(await fetchUniverseMemberships("http://localhost:8000", sha, {}, rejected)).toEqual({ state: "request_rejected" });
   });
 });

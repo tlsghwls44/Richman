@@ -4,10 +4,11 @@ import type { ReactNode } from "react";
 import { MobileNav } from "./mobile-nav";
 import { StatusBadge } from "./status-badge";
 
-type Destination = "dashboard" | "system";
+type Destination = "dashboard" | "research" | "system";
 
 const links: { href: string; label: string; id: Destination }[] = [
   { href: "/", label: "Dashboard", id: "dashboard" },
+  { href: "/research", label: "Research", id: "research" },
   { href: "/system", label: "System", id: "system" },
 ];
 
@@ -58,7 +59,9 @@ export function AppShell({
           <div className="mobile-menu-wrap"><MobileNav active={active} /></div>
           <div className="topbar-context">
             <span className="topbar-product">Richman <span aria-hidden="true">/</span> Quant Platform</span>
-            <span className="topbar-desktop-label">Dashboard foundation</span>
+            <span className="topbar-desktop-label">
+              {active === "research" ? "Published research" : "Dashboard foundation"}
+            </span>
           </div>
           <StatusBadge tone="info">{environment} · LOCAL ONLY</StatusBadge>
         </header>

@@ -21,11 +21,19 @@ Phase 6 bounded backtesting was accepted through PR #43 after Foundation CI Run 
 
 Phase 7 Sector / Regime was accepted through PR #44 on 2026-09-26. Phase 8 Portfolio was accepted through PR #45 after canonical artifact decoding was fixed and Foundation CI Run #131 passed on head `55f09978dcbba176fc5a3a1e8ef824b5fb1a9400`: 598 tests passed, 0 skipped, and 3 warnings with disposable PostgreSQL. The Portfolio resolves exact persisted Ranking and Sector/Regime references, rechecks current rights, uses exact signal-date Daily CLOSE only as a valuation reference, preserves reserve cash, validates name/sector/turnover limits without optimization, and publishes immutable target deltas. It remains `BOUNDED_RESEARCH_PORTFOLIO`; it is not a broker order and does not promote backtest, PAPER, or LIVE readiness. See [Phase 8 Portfolio](docs/phase8/PORTFOLIO.md).
 
-Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API는 후속 목표다. 현재 실행되는 것은 상태 API와 최소 웹 화면이다.
+Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API is a later goal. Current running surfaces include the status API, Dashboard/System shell, and the 11B1 local read-only Research pages.
 
 ## Project Progress
 
+### Phase 11B1 Research Universe and Ranking (implementation package)
+
+The 11B1 package adds `/research`, `/research/universes/[sha]`, and `/research/rankings/[sha]`, with read-only APIs for published Universe history, exact Universe metadata and membership decisions, published Ranking history, exact Ranking lineage, and paginated entries with factor contributions. It reuses the Phase 11A local-only request gate, shared current-rights authority, loopback API client, and PostgreSQL read-only transaction dependency.
+
+The research pages describe published, bounded-grade records. They do not imply a recommendation, alpha, live market state, or broker authority. Company-name authority is unavailable, so securities are identified by market and short code, with persisted standard code only where present. Membership and entry lists use bounded keyset pagination with URL filters and cursors. Exact rational values and large integers remain decimal strings; persisted competition ranks retain ties such as `1, 1, 3`.
+
+Desktop uses semantic tables; mobile uses stacked decision and Ranking cards with readable factor contributions. No table, chart, or state library is added. Factor detail and Sector / Regime detail remain 11B2 work. This implementation does not complete Phase 11B or Phase 11.
+
 ### Current Position
 
-- Current Phase: Phase 11A Dashboard shell and read API accepted; Phase 11 remains in progress, with 11B–11E deferred
+- Current Phase: Phase 11A Dashboard shell and read API accepted; Phase 11B1 research implementation is being prepared for CI; 11B2 and later detail work remain deferred
 - Current accepted packages: P2-00 through P2-10; Phase 3 Universe; P

@@ -1,11 +1,24 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { DashboardSummary, SystemStatus } from "../lib/backend";
+import type {
+  DashboardSummary,
+  RankingDetail,
+  RankingEntryPage,
+  SystemStatus,
+  UniverseDetail,
+  UniverseMembershipPage,
+} from "../lib/backend";
 
 const backendMocks = vi.hoisted(() => ({
   fetchDashboardSummary: vi.fn(),
   fetchSystemStatus: vi.fn(),
+  fetchUniverseHistory: vi.fn(),
+  fetchUniverseDetail: vi.fn(),
+  fetchUniverseMemberships: vi.fn(),
+  fetchRankingHistory: vi.fn(),
+  fetchRankingDetail: vi.fn(),
+  fetchRankingEntries: vi.fn(),
 }));
 
 vi.mock("../lib/backend", async (importOriginal) => {
@@ -14,6 +27,9 @@ vi.mock("../lib/backend", async (importOriginal) => {
 });
 
 import Home from "../app/page";
+import ResearchPage from "../app/research/page";
+import UniversePage from "../app/research/universes/[sha]/page";
+import RankingPage from "../app/research/rankings/[sha]/page";
 import SystemPage from "../app/system/page";
 
 const readiness = {
@@ -54,6 +70,89 @@ function emptySummary(): DashboardSummary {
   };
 }
 
+const universeSha = "a".repeat(64);
+const rankingSha = "b".repeat(64);
+
+function universeDetail(): UniverseDetail {
+  return {
+    snapshot_sha256: universeSha,
+    universe_id: "universe.krx",
+    universe_version: "v1",
+    as_of_date: "2026-09-25",
+    published_at: "2026-09-25T08:00:00Z",
+    market_scope: ["KOSPI"],
+    bounded_grade: "BOUNDED_RESEARCH",
+    included_count: "900719925474099312345",
+    excluded_count: "0",
+    source_dataset_id: "dataset.krx",
+    source_dataset_version: "v1",
+    source_manifest_sha256: "c".repeat(64),
+  };
+}
+
+function rankingDetail(): RankingDetail {
+  return {
+    snapshot_sha256: rankingSha,
+    ranking_id: "ranking.v1",
+    ranking_version: "v1",
+    as_of_date: "2026-09-25",
+    published_at: "2026-09-25T08:00:00Z",
+    universe_snapshot_sha256: universeSha,
+    factor_snapshot_sha256: "c".repeat(64),
+    bounded_grade: "BOUNDED_RESEARCH",
+    ranking_definition_sha256: "d".repeat(64),
+    factor_set_id: "factor-set.v1",
+    factor_set_version: "v1",
+    dataset_id: "dataset.krx",
+    dataset_version: "v1",
+    manifest_sha256: "e".repeat(64),
+    factor_dataset_id: "dataset.krx",
+    factor_dataset_version: "v1",
+    factor_manifest_sha256: "e".repeat(64),
+    universe_dataset_id: "dataset.krx",
+    universe_dataset_version: "v1",
+    universe_manifest_sha256: "e".repeat(64),
+  };
+}
+
+function membershipPage(): UniverseMembershipPage {
+  return {
+    items: [{
+      market: "KOSPI",
+      short_code: "000001",
+      standard_code: null,
+      status: "INCLUDED",
+      reason_codes: ["INCLUDED_BOUNDED_RESEARCH_ELIGIBLE"],
+    }],
+    next_cursor: "next-membership-cursor",
+  };
+}
+
+function rankingEntryPage(): RankingEntryPage {
+  const exactLarge = "900719925474099312345";
+  const contribution = {
+    factor_id: "SIZE_MARKET_CAP_RAW",
+    factor_version: "v1",
+    factor_definition_sha256: "d".repeat(64),
+    raw_value_integer: exactLarge,
+    normalized_score: { numerator: exactLarge, denominator: "3" },
+    direction: "HIGHER_IS_BETTER" as const,
+    weight_integer: "1",
+    contribution: { numerator: exactLarge, denominator: "9" },
+  };
+  return {
+    items: ["1", "1", "3"].map((rank, index) => ({
+      rank,
+      market: "KOSPI",
+      short_code: `00000${index + 1}`,
+      standard_code: null,
+      composite_score: { numerator: exactLarge, denominator: "9" },
+      factor_contributions: [contribution],
+    })),
+    next_cursor: null,
+  };
+}
+
 beforeEach(() => {
   vi.stubEnv("APP_ENV", "LOCAL");
   vi.stubEnv("TRADING_MODE", "PAPER");
@@ -71,6 +170,145 @@ beforeEach(() => {
   });
   backendMocks.fetchDashboardSummary.mockReset().mockResolvedValue({
     state: "loaded", data: emptySummary(),
+  });
+  backendMocks.fetchUniverseHistory.mockReset().mockResolvedValue({
+    state: "loaded", data: { items: [] },
+  });
+  backendMocks.fetchUniverseDetail.mockReset().mockResolvedValue({
+    state: "loaded", data: universeDetail(),
+  });
+  backendMocks.fetchUniverseMemberships.mockReset().mockResolvedValue({
+    state: "loaded", data: membershipPage(),
+  });
+  backendMocks.fetchRankingHistory.mockReset().mockResolvedValue({
+    state: "loaded", data: { items: [] },
+  });
+  backendMocks.fetchRankingDetail.mockReset().mockResolvedValue({
+    state: "loaded", data: rankingDetail(),
+  });
+  backendMocks.fetchRankingEntries.mockReset().mockResolvedValue({
+    state: "loaded", data: rankingEntryPage(),
+  });
+});
+
+describe("Research pages", () => {
+  it("shows the lineage and exact available Universe and Ranking destinations", async () => {
+    const summary = emptySummary();
+    summary.publications[0] = {
+      ...summary.publications[0], status: "AVAILABLE", exact_sha256: universeSha,
+      as_of_date: "2026-09-25", published_at: "2026-09-25T08:00:00Z",
+      result_grade: "BOUNDED_RESEARCH", logical_id: "universe.krx", logical_version: "v1",
+    };
+    summary.publications[1] = {
+      ...summary.publications[1], status: "AVAILABLE", exact_sha256: "c".repeat(64),
+      as_of_date: "2026-09-25", published_at: "2026-09-25T08:00:00Z",
+      result_grade: "BOUNDED_RESEARCH", logical_id: "factors.krx", logical_version: "v1",
+    };
+    summary.publications[2] = {
+      ...summary.publications[2], status: "AVAILABLE", exact_sha256: rankingSha,
+      as_of_date: "2026-09-25", published_at: "2026-09-25T08:00:00Z",
+      result_grade: "BOUNDED_RESEARCH", logical_id: "ranking.krx", logical_version: "v1",
+    };
+    summary.publications[3] = {
+      ...summary.publications[3], status: "AVAILABLE", exact_sha256: "e".repeat(64),
+      as_of_date: "2026-09-25", published_at: "2026-09-25T08:00:00Z",
+      result_grade: "BOUNDED_RESEARCH", logical_id: "sector.krx", logical_version: "v1",
+    };
+    backendMocks.fetchDashboardSummary.mockResolvedValue({ state: "loaded", data: summary });
+    backendMocks.fetchUniverseHistory.mockResolvedValue({ state: "loaded", data: { items: [{
+      ...universeDetail(),
+    }] } });
+    backendMocks.fetchRankingHistory.mockResolvedValue({ state: "loaded", data: { items: [{
+      snapshot_sha256: rankingSha,
+      ranking_id: "ranking.krx",
+      ranking_version: "v1",
+      as_of_date: "2026-09-25",
+      published_at: "2026-09-25T08:00:00Z",
+      universe_snapshot_sha256: universeSha,
+      factor_snapshot_sha256: "c".repeat(64),
+      bounded_grade: "BOUNDED_RESEARCH",
+    }] } });
+
+    const html = renderToStaticMarkup(await ResearchPage());
+
+    expect(html).toContain("Universe → Factors → Ranking → Sector / Regime");
+    expect(html).toContain(`href="/research/universes/${universeSha}"`);
+    expect(html).toContain(`href="/research/rankings/${rankingSha}"`);
+    expect(html).toContain("Factors");
+    expect(html).toContain("Sector / Regime");
+    expect(html).toContain("Bounded grade");
+    expect(html).toContain("aria-current=\"page\" href=\"/research\"");
+    expect(html).not.toContain(`href="/research/factors/${"c".repeat(64)}"`);
+    expect(html).not.toContain(`href="/research/sectors/${"e".repeat(64)}"`);
+    expect(html).toContain("투자 권유가 아닙니다");
+  });
+
+  it("renders exact Universe membership identity, pagination, and URL filter state", async () => {
+    const html = renderToStaticMarkup(await UniversePage({
+      params: Promise.resolve({ sha: universeSha }),
+      searchParams: Promise.resolve({ market: "KOSPI", status: "INCLUDED", limit: "25", cursor: "page-2" }),
+    }));
+
+    expect(html).toContain(universeSha);
+    expect(html).toContain("900719925474099312345");
+    expect(html).toContain("KOSPI");
+    expect(html).toContain("000001");
+    expect(html).toContain("INCLUDED_BOUNDED_RESEARCH_ELIGIBLE");
+    expect(html).toContain("Open next membership page");
+    expect(html).toContain('action="/research/universes/');
+    expect(html).not.toMatch(/<form[^>]*cursor=/);
+    expect(backendMocks.fetchUniverseMemberships).toHaveBeenCalledWith(
+      "", universeSha, { limit: 25, cursor: "page-2", market: "KOSPI", status: "INCLUDED" },
+    );
+    expect(html).toContain("No issuer names are available");
+  });
+
+  it("preserves tied stored ranks and large exact contribution values on Ranking", async () => {
+    const html = renderToStaticMarkup(await RankingPage({
+      params: Promise.resolve({ sha: rankingSha }),
+      searchParams: Promise.resolve({ market: "KOSPI", rank_min: "1", rank_max: "3" }),
+    }));
+
+    expect(html).toContain(rankingSha);
+    expect(html).toContain("Persisted rank");
+    expect(html).toContain("1, 1, 3");
+    expect(html).toContain("900719925474099312345/9");
+    expect(html).toContain("900719925474099312345/3");
+    expect(html).toContain("SIZE_MARKET_CAP_RAW");
+    expect(html).toContain("Raw factor value");
+    expect(html).toContain("Normalized score");
+    expect(html).toContain("Contribution");
+    expect(html).toContain("not expected return, alpha, a buy score");
+  });
+
+  it("renders safe empty, restricted, not-found, unavailable, and malformed states", async () => {
+    backendMocks.fetchUniverseHistory.mockResolvedValue({ state: "loaded", data: { items: [] } });
+    backendMocks.fetchRankingHistory.mockResolvedValue({ state: "loaded", data: { items: [] } });
+    backendMocks.fetchDashboardSummary.mockResolvedValue({ state: "not_configured" });
+    let html = renderToStaticMarkup(await ResearchPage());
+    expect(html.match(/게시된 연구 결과 없음/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(html).toContain("Research summary unavailable");
+
+    backendMocks.fetchUniverseDetail.mockResolvedValue({ state: "not_found" });
+    backendMocks.fetchUniverseMemberships.mockResolvedValue({ state: "not_found" });
+    html = renderToStaticMarkup(await UniversePage({
+      params: Promise.resolve({ sha: universeSha }), searchParams: Promise.resolve({}),
+    }));
+    expect(html).toContain("요청한 연구 결과를 찾을 수 없거나 표시할 수 없습니다.");
+    expect(html).not.toContain("universe.krx");
+    expect(html).not.toContain("900719925474099312345");
+
+    backendMocks.fetchRankingDetail.mockResolvedValue({ state: "invalid_response" });
+    backendMocks.fetchRankingEntries.mockResolvedValue({ state: "unavailable" });
+    html = renderToStaticMarkup(await RankingPage({
+      params: Promise.resolve({ sha: rankingSha }), searchParams: Promise.resolve({}),
+    }));
+    expect(html).toContain("연구 데이터를 안전하게 확인할 수 없습니다.");
+    expect(html).not.toContain("ranking.v1");
+
+    backendMocks.fetchUniverseHistory.mockResolvedValue({ state: "unavailable" });
+    html = renderToStaticMarkup(await ResearchPage());
+    expect(html).toContain("Universe history unavailable");
   });
 });
 
@@ -165,6 +403,7 @@ describe("System page and mobile navigation", () => {
     expect(html).toContain('<dialog class="mobile-drawer"');
     expect(html).toContain('aria-label="Mobile primary navigation"');
     expect(html).toContain('aria-current="page" href="/"');
+    expect(html).toContain('href="/research"');
     expect(html).toContain('href="/system"');
     expect(html).toContain("Close");
   });

@@ -1,6 +1,6 @@
 # Phase 11A Dashboard shell and read API foundation
 
-Phase 11A introduces the first product surface: a Dashboard home and a System page backed by a bounded SQLAlchemy read model. This package does not complete Phase 11. Research, Backtest, Portfolio, and Orders detail views remain deferred.
+Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. The Phase 11B1 implementation package adds the Research landing, exact Universe membership, and exact Ranking entries with factor contributions. It does not complete Phase 11B or Phase 11. Factor detail, Sector / Regime detail, Backtest, Portfolio, and Orders detail remain deferred.
 
 ## Scope and security boundary
 
@@ -8,7 +8,7 @@ Phase 11A introduces the first product surface: a Dashboard home and a System pa
 - Next.js development and production-start commands bind explicitly to `127.0.0.1`. This surface is for local use only; public hosting or remote private-data access is not safe until application authentication and authorization exist.
 - `API_BASE_URL` is read only by Next.js server components and the web read client accepts loopback URLs only. Browser code never calls FastAPI or PostgreSQL.
 - PostgreSQL dashboard sessions begin with `SET TRANSACTION READ ONLY`. Queries are SQLAlchemy `SELECT` statements; no migration is added.
-- The dashboard exposes no write controls, order actions, account values, balances, holdings, fills, factors, or child collections. It makes no KIS requests and does not read broker credentials.
+- The dashboard and 11B1 research pages expose no write controls or order actions. They make no KIS requests and do not read broker credentials.
 - `REMOTE_DASHBOARD_SECURITY_GATE=CLOSED` until application authentication and authorization are designed and implemented.
 
 ## API contracts
@@ -37,7 +37,7 @@ All timestamps remain distinct from `as_of_date`. Labels say “Recent publicati
 
 ## Web shell and responsive behavior
 
-The `/` Dashboard and `/system` System page share an AppShell. Desktop uses a left sidebar, compact context header, and bounded main content. At tablet and mobile widths, the sidebar gives way to a compact header and native accessible dialog drawer. The drawer has a visible focus style, a close control, native Escape handling, and Dashboard/System links only. Cards stack on narrow screens; SHA values wrap without hiding the full text.
+The `/` Dashboard, `/system` System page, and `/research` surfaces share an AppShell. Desktop uses a left sidebar, compact context header, and bounded main content. At tablet and mobile widths, the sidebar gives way to a compact header and native accessible dialog drawer. The drawer has a visible focus style, a close control, native Escape handling, and Dashboard/Research/System links. Cards stack on narrow screens; SHA values wrap without hiding the full text.
 
 The light-first layout uses local CSS tokens and no component library, charts, or table package. Empty, restricted, ambiguous, API-unavailable, invalid-response, and database-unavailable states keep the shell available and never fabricate production data.
 
@@ -45,10 +45,43 @@ Result grades remain visible beside available metadata, including `BOUNDED_SYNTH
 
 ## Deferred work
 
-- 11B: Research and Ranking detail
+- 11B2: Factor detail and Sector / Regime detail
 - 11C: Backtest detail and charts
 - 11D: Portfolio detail
 - 11E: Orders / OMS detail
 - Application authentication, remote private-data access, PAPER/LIVE controls, order actions, WebSocket, PWA, native mobile, and AI UI
 
-The Dashboard package does no
+The Dashboard package does not run trading actions or enable remote access.
+
+## Phase 11B1 Research implementation
+
+### Routes and lineage
+
+- `/research` presents the persisted flow `Universe → Factors → Ranking → Sector / Regime`. It reuses `GET /api/v1/dashboard/summary` for high-level publication cards and links only to available exact Universe and Ranking SHA values. Factors and Sector / Regime show status metadata; their detail routes are not active in 11B1.
+- `/research/universes/[sha]` shows the exact immutable Universe snapshot and paginated membership decisions.
+- `/research/rankings/[sha]` shows the exact Ranking snapshot, its Universe and FactorSnapshot lineage, pinned dataset metadata, persisted entries, and factor contributions.
+
+### Read APIs
+
+All research APIs use the accepted Phase 11A local product scope and FastAPI PostgreSQL read-only session dependency. They issue SELECT queries, reuse the same shared `RightsPolicy` / `evaluate_rights` authority, and require valid historical lineage plus currently eligible display rights before returning protected metadata. Missing or unpublished exact snapshots return a safe 404. Invalid filters and cursors return a bounded 422 response; database unavailability remains a safe 503. No migration or publication builder runs.
+
+- `GET /api/v1/research/universes`: bounded history ordered by `as_of_date` descending, `published_at` descending, then stable SHA. Supports persisted Universe ID/version, market, and as-of-date filters.
+- `GET /api/v1/research/universes/{sha}`: exact lowercase 64-hex SHA only; no latest fallback. Returns allowlisted metadata, grade, counts, and safe dataset provenance.
+- `GET /api/v1/research/universes/{sha}/memberships`: bounded market, short-code, and membership-status filters with keyset pagination.
+- `GET /api/v1/research/ranking-snapshots`: bounded published history with supported logical ID/version and as-of-date filters.
+- `GET /api/v1/research/ranking-snapshots/{sha}`: exact Ranking and parent lineage metadata, definition identity, dataset pins, manifest hashes, and bounded grade.
+- `GET /api/v1/research/ranking-snapshots/{sha}/entries`: bounded market, short-code, and rank-range filters with exact persisted ranks and factor contributions.
+
+Membership and entry pages default to 25 rows and cap at 100. Cursors encode a strict version, exact parent SHA, normalized filter binding, and last stable ordering key. Cursors from another parent or filter set, malformed cursors, and invalid values are rejected. Filter forms use GET and omit the cursor, so applying changed filters resets pagination. No offset pagination or issuer-name filter is supported.
+
+### Safe data policy
+
+Company-name authority is unavailable. The UI identifies securities with persisted market and short code, and shows standard code only when the persistence contract supplies it. It does not infer names or call external sources. Responses exclude raw provider data, captures, canonical evidence bytes, and rights-policy details.
+
+Exact rational authority is returned as canonical decimal-string `numerator` and `denominator`; large raw integer values are also strings. The UI does not convert exact values through JavaScript `Number`. Persisted competition rank is shown unchanged, so ties remain `1, 1, 3`. Factor rows keep canonical IDs such as `SIZE_MARKET_CAP_RAW`, `LIQUIDITY_TRADING_VALUE_RAW`, and `ACTIVITY_VOLUME_RAW`, and distinguish raw value, normalized score, weight, contribution, and composite score. None is described as expected return, alpha, or a buy score.
+
+### Responsive behavior and limits
+
+Desktop uses semantic HTML tables with captions and scoped headers. Mobile and tablet use stacked membership and Ranking cards; Ranking contributions remain expandable and readable. Filters and pagination have labels, visible focus, and touch-sized controls. Long SHA values wrap safely. Empty state text is `게시된 연구 결과 없음` for empty publication history and `조건에 맞는 결과 없음` for an empty filtered child page. Restricted results use generic text without policy details. No table, chart, or state library is added.
+
+This is a read-only local research interface. `WEB_SERVER_BINDING=LOOPBACK_ONLY`, `NO_AUTH_LOCAL_ONLY=YES`, and `REMOTE_DASHBOARD_SECURITY_GATE=CLOSED` remain in force. No broker credentials, KIS requests, PAPER execution, or LIVE operation are part of 11B1. This implementation package does not claim Phase 11B complete. Factor detail and Sector / Regime detail remain 11B2 scope.

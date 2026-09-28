@@ -2,6 +2,8 @@
 
 As of 2026-09-28 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–9 accepted / Phase 10 fake adapter, Stage A read-only transport code, and read-only connectivity harness accepted / Phase 11A Dashboard foundation accepted; Phase 11 remains in progress. Actual KIS connectivity/account setup, remote dashboard access, and PAPER/LIVE gates remain closed.
 
+Phase 11B1 implementation adds the Research landing, exact Universe history and membership decisions, and exact Ranking history, lineage, entries, and factor contributions. Its read APIs reuse Phase 11A's local-only gate, shared current-rights authority, and read-only PostgreSQL transaction. Company names remain unavailable; exact rational and large integer values stay strings; stored competition ties are preserved. Local implementation readiness and CI acceptance are tracked separately. Factor detail and Sector / Regime detail are deferred to 11B2; Phase 11B and Phase 11 remain incomplete.
+
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
 | Phase | 범위 | 진입·완료 Gate |
