@@ -17,6 +17,7 @@ from services.kis_paper_readonly.harness import (
     offline_preflight,
     run_read_sequence,
     scan_secret_leaks,
+    secret_leak_failure_output,
 )
 
 
@@ -143,33 +144,41 @@ def _query_price_or_failure(value: str | None) -> int | None:
 
 
 def _failure_output(error: HarnessFailure, settings: Settings | None = None) -> int:
+    # Without validated Settings there is no complete runtime-secret set to scan.
+    if settings is None:
+        return int(error.exit_code)
+    secret_values = (
+        settings.kis_paper_app_key,
+        settings.kis_paper_app_secret,
+        settings.kis_paper_account_number,
+        settings.kis_paper_account_product_code,
+        settings.database_url,
+    )
+    secrets = tuple(value.get_secret_value() for value in secret_values if value is not None)
     if error.exit_code is HarnessExitCode.SECRET_LEAK:
-        print("SECRET_LEAK_SCAN=FAIL")
+        output = secret_leak_failure_output(secrets)
+        if output:
+            print(output)
         return int(HarnessExitCode.SECRET_LEAK)
-    secrets: tuple[str, ...] = ()
-    if settings is not None:
-        secret_values = (
-            settings.kis_paper_app_key,
-            settings.kis_paper_app_secret,
-            settings.kis_paper_account_number,
-            settings.kis_paper_account_product_code,
-            settings.database_url,
-        )
-        secrets = tuple(value.get_secret_value() for value in secret_values if value is not None)
+
     error_text = error.render()
+    output = (
+        "READONLY_CONNECTIVITY_HARNESS=FAIL\n"
+        + error_text
+        + "\nSECRET_LEAK_SCAN=PASS"
+    )
     if scan_secret_leaks(
-        console_summary=error_text,
+        console_summary=output,
         evidence_content="",
         normalized_errors=(error_text, error.secret_scan_text),
         secret_values=secrets,
     ):
-        print("SECRET_LEAK_SCAN=FAIL")
+        safe_output = secret_leak_failure_output(secrets)
+        if safe_output:
+            print(safe_output)
         return int(HarnessExitCode.SECRET_LEAK)
-    print("READONLY_CONNECTIVITY_HARNESS=FAIL")
-    print(error_text)
-    print("SECRET_LEAK_SCAN=PASS")
+    print(output)
     return int(error.exit_code)
-
 
 def _execute_preflight(args: argparse.Namespace, *, settings: Settings | None = None) -> int:
     settings = settings or _settings_or_failure()
@@ -181,7 +190,7 @@ def _execute_preflight(args: argparse.Namespace, *, settings: Settings | None = 
         rate_profile=profile,
         transport_type=RealKISPaperReadOnlyTransport,
     )
-    summary = "OFFLINE_PREFLIGHT=PASS"
+    output = "OFFLINE_PREFLIGHT=PASS\nSECRET_LEAK_SCAN=PASS"
     secrets = tuple(
         value.get_secret_value()
         for value in (
@@ -194,15 +203,16 @@ def _execute_preflight(args: argparse.Namespace, *, settings: Settings | None = 
         if value is not None
     )
     if scan_secret_leaks(
-        console_summary=summary,
+        console_summary=output,
         evidence_content="",
         normalized_errors=(),
         secret_values=secrets,
     ):
-        print("SECRET_LEAK_SCAN=FAIL")
+        safe_output = secret_leak_failure_output(secrets)
+        if safe_output:
+            print(safe_output)
         return int(HarnessExitCode.SECRET_LEAK)
-    print(summary)
-    print("SECRET_LEAK_SCAN=PASS")
+    print(output)
     return int(HarnessExitCode.PASS)
 
 
@@ -268,15 +278,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "generate-scope-id":
         print(generate_scope_id())
         return int(HarnessExitCode.PASS)
+    settings: Settings | None = None
     try:
+        settings = _settings_or_failure()
         if args.command == "preflight":
-            return _execute_preflight(args)
+            return _execute_preflight(args, settings=settings)
         if args.command == "run-read-sequence":
-            return _execute_read_sequence(args)
+            return _execute_read_sequence(args, settings=settings)
     except HarnessFailure as exc:
-        return _failure_output(exc)
+        return _failure_output(exc, settings)
     return int(HarnessExitCode.PREFLIGHT_BLOCKED)
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

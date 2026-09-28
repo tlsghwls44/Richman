@@ -24,6 +24,7 @@ from core.brokers.kis_paper.real_read_transport import (
     RealKISPaperReadOnlyTransport,
 )
 from core.config import AppEnvironment, Settings, TradingMode
+import services.kis_paper_readonly.cli as cli
 from services.kis_paper_readonly.cli import _build_parser, main
 from services.kis_paper_readonly.harness import (
     HarnessExitCode,
@@ -163,6 +164,11 @@ def _handler_for(
                 return httpx.Response(200, json=_balance_payload(output1={"bad": "shape"}))
             return httpx.Response(200, json=_balance_payload())
         if request.url.path == BUY_AVAILABILITY_PATH:
+            if scenario == "availability_singleton_list":
+                return httpx.Response(
+                    200,
+                    json=_availability_payload(output=[{"nrcvb_buy_amt": "100000"}]),
+                )
             if scenario == "availability_fail":
                 return httpx.Response(
                     200,
@@ -506,6 +512,142 @@ def test_zero_operator_rate_duration_blocks_preflight_and_run(setup, duration_fi
         assert secret not in preflight_error.value.render()
         assert secret not in result.console_output
 
+
+
+
+def test_settings_failure_emits_no_unscanned_console_text(capsys) -> None:
+    failure = HarnessFailure(
+        exit_code=HarnessExitCode.PREFLIGHT_BLOCKED,
+        operation="preflight",
+        category="SETTINGS_INVALID",
+        safe_next_action="Review PAPER environment values locally without printing them.",
+    )
+
+    result = cli._failure_output(failure)
+
+    assert result == HarnessExitCode.PREFLIGHT_BLOCKED
+    assert capsys.readouterr().out == ""
+
+def test_final_status_sentinel_is_scanned_before_console_output(setup, monkeypatch, capsys) -> None:
+    _repo, evidence, settings, profile, _query_date = setup
+    collision_secret = "SECRET_LEAK_SCAN=PASS"
+    collision_settings = settings.model_copy(
+        update={"kis_paper_app_secret": SecretStr(collision_secret)}
+    )
+    monkeypatch.setattr(cli, "offline_preflight", lambda **_kwargs: None)
+    args = _build_parser().parse_args(
+        [
+            "preflight",
+            "--paper-account-scope-id",
+            SCOPE_ID,
+            "--evidence-jsonl",
+            str(evidence),
+            "--rate-profile-source",
+            "synthetic-reviewed-profile",
+            "--rate-profile-confirmed-date",
+            profile.confirmed_date.isoformat(),
+            "--rest-min-interval-seconds",
+            "0.000001",
+            "--token-min-interval-seconds",
+            "0.000001",
+            "--read-retry-delay-seconds",
+            "0.000001",
+            "--rate-limit-retry-delay-seconds",
+            "0.000001",
+            "--max-retry-after-seconds",
+            "0.000001",
+        ]
+    )
+
+    result = cli._execute_preflight(args, settings=collision_settings)
+
+    output = capsys.readouterr().out.strip()
+    assert result == HarnessExitCode.SECRET_LEAK
+    assert output == "SECRET_LEAK_SCAN=FAIL"
+    assert collision_secret not in output
+
+
+def test_cli_failure_path_scans_errors_against_loaded_runtime_secrets(
+    setup, monkeypatch, capsys
+) -> None:
+    _repo, evidence, settings, profile, _query_date = setup
+    error_secret = "safe_next_action=Provide a non-secret profile source."
+    configured = settings.model_copy(update={"kis_paper_app_secret": SecretStr(error_secret)})
+    monkeypatch.setattr(cli, "_settings_or_failure", lambda: configured)
+
+    result = cli.main(
+        [
+            "preflight",
+            "--paper-account-scope-id",
+            SCOPE_ID,
+            "--evidence-jsonl",
+            str(evidence),
+            "--rate-profile-source",
+            "",
+            "--rate-profile-confirmed-date",
+            profile.confirmed_date.isoformat(),
+            "--rest-min-interval-seconds",
+            "0.000001",
+            "--token-min-interval-seconds",
+            "0.000001",
+            "--read-retry-delay-seconds",
+            "0.000001",
+            "--rate-limit-retry-delay-seconds",
+            "0.000001",
+            "--max-retry-after-seconds",
+            "0.000001",
+        ]
+    )
+
+    output = capsys.readouterr().out.strip()
+    assert result == HarnessExitCode.SECRET_LEAK
+    assert output == "SECRET_LEAK_SCAN=FAIL"
+    assert error_secret not in output
+
+
+def test_sequence_scans_final_console_status_before_evidence_write(setup) -> None:
+    repo, evidence, settings, profile, query_date = setup
+    final_output_secret = "READONLY_CONNECTIVITY_HARNESS=PASS\nSECRET_LEAK_SCAN=PASS"
+    configured = settings.model_copy(
+        update={"kis_paper_app_secret": SecretStr(final_output_secret)}
+    )
+    handler = _handler_for(configured, profile)
+    result, _calls = _run(repo, evidence, configured, profile, query_date, handler)
+
+    assert result.exit_code is HarnessExitCode.SECRET_LEAK
+    assert result.console_output == "SECRET_LEAK_SCAN=FAIL"
+    assert final_output_secret not in result.console_output
+    assert not evidence.exists()
+
+
+def test_leak_failure_marker_is_suppressed_if_it_matches_a_runtime_secret(setup) -> None:
+    repo, evidence, settings, profile, query_date = setup
+    collision_secret = "SECRET_LEAK_SCAN=FAIL"
+    configured = settings.model_copy(
+        update={"kis_paper_app_secret": SecretStr(collision_secret)}
+    )
+    unsafe_profile = replace(profile, source=collision_secret)
+    handler = _handler_for(configured, unsafe_profile)
+    result, calls = _run(repo, evidence, configured, unsafe_profile, query_date, handler)
+
+    assert result.exit_code is HarnessExitCode.SECRET_LEAK
+    assert result.console_output == ""
+    assert calls == []
+    assert not evidence.exists()
+
+
+def test_buy_availability_accepts_one_item_output_list(setup) -> None:
+    repo, evidence, settings, profile, query_date = setup
+    handler = _handler_for(settings, profile, scenario="availability_singleton_list")
+    result, calls = _run(repo, evidence, settings, profile, query_date, handler)
+
+    assert result.exit_code is HarnessExitCode.PASS
+    assert [request.url.path for request in calls] == [
+        TOKEN_ENDPOINT,
+        BALANCE_PATH,
+        BUY_AVAILABILITY_PATH,
+        DAILY_ORDER_HISTORY_PATH,
+    ]
 
 def test_positive_operator_rate_profile_passes_preflight(setup) -> None:
     repo, evidence, settings, profile, _query_date = setup

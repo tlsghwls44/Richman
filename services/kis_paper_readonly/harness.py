@@ -434,6 +434,20 @@ def scan_secret_leaks(
     return False
 
 
+def secret_leak_failure_output(secret_values: Sequence[str]) -> str:
+    """Return a generic leak marker only if it cannot itself expose a secret."""
+
+    marker = "SECRET_LEAK_SCAN=FAIL"
+    if scan_secret_leaks(
+        console_summary=marker,
+        evidence_content="",
+        normalized_errors=(),
+        secret_values=secret_values,
+    ):
+        return ""
+    return marker
+
+
 def run_read_sequence(
     *,
     settings: Settings,
@@ -694,7 +708,7 @@ def _complete_run(
     if error is not None and error.exit_code is HarnessExitCode.SECRET_LEAK:
         return HarnessRunResult(
             exit_code=HarnessExitCode.SECRET_LEAK,
-            console_output="SECRET_LEAK_SCAN=FAIL",
+            console_output=secret_leak_failure_output(secrets),
             operations_completed=tuple(operations),
         )
     if error is not None:
@@ -726,6 +740,8 @@ def _complete_run(
         if error is None
         else "READONLY_CONNECTIVITY_HARNESS=FAIL\n" + error.render()
     )
+    output += "\nSECRET_LEAK_SCAN=PASS"
+    evidence_lines = [_sanitize_evidence_line(line) for line in evidence_lines]
     evidence_content = "".join(f"{line}\n" for line in evidence_lines)
     if scan_secret_leaks(
         console_summary=output,
@@ -735,12 +751,9 @@ def _complete_run(
     ):
         return HarnessRunResult(
             exit_code=HarnessExitCode.SECRET_LEAK,
-            console_output="SECRET_LEAK_SCAN=FAIL",
+            console_output=secret_leak_failure_output(secrets),
             operations_completed=tuple(operations),
         )
-    evidence_lines = [_sanitize_evidence_line(line) for line in evidence_lines]
-    evidence_content = "".join(f"{line}\n" for line in evidence_lines)
-    output += "\nSECRET_LEAK_SCAN=PASS"
     try:
         report.evidence_path.parent.mkdir(parents=True, exist_ok=True)
         with report.evidence_path.open("x", encoding="utf-8", newline="\n") as stream:
@@ -893,6 +906,10 @@ def _validate_balance_response(value: object) -> None:
 def _validate_buy_availability_response(value: object) -> None:
     body = _validate_success_envelope(value)
     output = body.get("output")
+    if isinstance(output, list):
+        if len(output) != 1:
+            raise KISProviderContractError("buy-availability output is malformed")
+        output = output[0]
     if not isinstance(output, Mapping):
         raise KISProviderContractError("buy-availability output is malformed")
     _provider_uint(output.get("nrcvb_buy_amt"))
@@ -1002,7 +1019,7 @@ def _result_for_failure(
     if error.exit_code is HarnessExitCode.SECRET_LEAK:
         return HarnessRunResult(
             exit_code=HarnessExitCode.SECRET_LEAK,
-            console_output="SECRET_LEAK_SCAN=FAIL",
+            console_output=secret_leak_failure_output(_runtime_secrets(settings)),
             operations_completed=tuple(operations),
         )
     normalized_errors = [error.render()]
@@ -1016,7 +1033,7 @@ def _result_for_failure(
     ):
         return HarnessRunResult(
             exit_code=HarnessExitCode.SECRET_LEAK,
-            console_output="SECRET_LEAK_SCAN=FAIL",
+            console_output=secret_leak_failure_output(_runtime_secrets(settings)),
             operations_completed=tuple(operations),
         )
     return HarnessRunResult(
