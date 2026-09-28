@@ -116,7 +116,7 @@ AUTO_RESUBMIT=FORBIDDEN
 MIGRATION_CHANGED=NO
 MIGRATION_HEAD=0012_phase10_kis_paper_adapter
 RESULT_GRADE=BOUNDED_KIS_PAPER_ADAPTER_SIMULATION
-NEXT_RECOMMENDED_WORK=PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_ENABLEMENT_AUDIT
+NEXT_RECOMMENDED_WORK=PHASE_10_KIS_PAPER_READONLY_FIRST_CONNECTIVITY_PREP
 ```
 
 ## CI acceptance closeout — 2026-09-27
@@ -157,7 +157,43 @@ LIVE_READY=NO
 REAL_PAPER_CALL_ALLOWED=NO
 DOCS_FINALIZED=YES
 SEPARATE_DOCS_PR_CREATED=NO
-NEXT_RECOMMENDED_WORK=PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_ENABLEMENT_AUDIT
+NEXT_RECOMMENDED_WORK=PHASE_10_KIS_PAPER_READONLY_FIRST_CONNECTIVITY_PREP
 ```
 
-This acceptance establishes implementation and CI only. Provider authentication, credential provisioning, account binding, account-specific rate-profile confirmation, and connectivity remain unverified. Actual authenticated reads require the next explicit connectivity enablement audit; no order call is permitted.
+This acceptance establishes implementation and CI only. Provider authentication, credential provisioning, account binding, account-specific rate-profile confirmation, and connectivity remain unverified. The next step is `PHASE_10_KIS_PAPER_READONLY_FIRST_CONNECTIVITY_PREP`; consider a first authenticated READ only after its checks and separate explicit approval. No order call is permitted.
+
+
+## Read-only connectivity harness acceptance closeout — 2026-09-28
+
+PR #49 passed its implementation acceptance gate on Foundation CI Run #154 at `b0d8ca5405ec9ff5e3352ffab6a38f2e7c375db8`. Backend and Frontend jobs passed; the full pytest suite reported 709 passed, 0 skipped, and 3 warnings using disposable PostgreSQL 17. Ruff, formatting, mypy, PostgreSQL integration, Alembic upgrade/check (no new upgrade operations), wheel/sdist build, installed-wheel smoke, and dependency audits passed. The repository's CI used no KIS credentials and made no KIS calls; provider tests use synthetic fixtures and `httpx.MockTransport`.
+
+The harness acceptance is limited to offline/operator readiness. The default CLI is offline; authenticated reads require the explicit `run-read-sequence` command after a clean-checkout SHA, lowercase UUIDv4 scope, PAPER-only settings, explicit positive rate durations and confirmation metadata, and an unused external JSONL path pass preflight. Evidence is allowlisted and scanned in-process for runtime-secret leaks. The harness has no order capability, and no authenticated KIS call, broker credential use, account binding, or PAPER execution occurred. Actual account setup and provider-specific rate confirmation remain pending. This acceptance/docs closeout stays in PR #49; the final PR head must pass Foundation CI before merge.
+
+PR #49 adds the standalone harness, read-response contracts, synthetic end-to-end coverage, and this documentation closeout. The existing fake submission/reconciliation path remains covered; attempt-before-submit end-to-end debt remains deferred to the order gate. Migration 0012 and trading enablement guards are unchanged. The only next step is local connectivity preparation: verify KIS registration and PAPER-account status, confirm the account's current rate tier, configure ignored local values, establish the scope UUID and canonical Git SHA, choose an external evidence directory, and run offline preflight. This does not authorize an authenticated request.
+
+```text
+PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_HARNESS_ACCEPTANCE=PASS
+PR_NUMBER=49
+PR_IMPLEMENTATION_HEAD=b0d8ca5405ec9ff5e3352ffab6a38f2e7c375db8
+FOUNDATION_CI=PASS_RUN_154
+BACKEND_FOUNDATION=PASS
+FRONTEND_FOUNDATION=PASS
+PYTEST_FULL=709_PASSED_0_SKIPPED_3_WARNINGS
+POSTGRES_INTEGRATION=PASS_POSTGRES_17
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+DOCS_FINALIZED=YES
+SEPARATE_DOCS_PR_CREATED=NO
+READONLY_CONNECTIVITY_HARNESS_READY=YES
+READONLY_CONNECTIVITY_ENABLEMENT_READY=NO
+REAL_KIS_CONNECTIVITY_VERIFIED=NO
+KIS_AUTHENTICATED_CALL=NO
+BROKER_CREDENTIALS_USED=NO
+PAPER_EXECUTION=NO
+REAL_PAPER_CALL_ALLOWED=NO
+PAPER_READY=NO
+LIVE_READY=NO
+MIGRATION_CHANGED=NO
+MIGRATION_HEAD=0012_phase10_kis_paper_adapter
+PERSIST_BEFORE_SUBMIT_E2E_DEBT=DEFER_TO_ORDER_GATE
+NEXT_RECOMMENDED_WORK=PHASE_10_KIS_PAPER_READONLY_FIRST_CONNECTIVITY_PREP
+```

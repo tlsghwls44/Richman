@@ -27,8 +27,8 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 
 ### Current Position
 
-- Current Phase: Phase 10 — bounded KIS PAPER fake adapter and Stage A read-only transport code accepted; connectivity/account binding remain unverified and PAPER/LIVE gates remain closed
-- Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking; Phase 6 Backtesting; Phase 7 Sector / Regime; Phase 8 Portfolio; Phase 9 bounded Trading Core; Phase 10 fake KIS PAPER adapter and default-disabled read-only transport code
+- Current Phase: Phase 10 — bounded KIS PAPER fake adapter, Stage A read-only transport, and read-only connectivity harness accepted; real connectivity/account binding remain unverified and PAPER/LIVE gates remain closed
+- Current accepted packages: P2-00 through P2-10; Phase 3 Universe; Phase 4 raw factors; Phase 5 Ranking; Phase 6 Backtesting; Phase 7 Sector / Regime; Phase 8 Portfolio; Phase 9 bounded Trading Core; Phase 10 fake KIS PAPER adapter, default-disabled read-only transport code, and offline-first connectivity harness
 - Phase 9 Trading Core: `PASS` — PR #46, Foundation CI Run #137. The accepted bounded core replays exact Portfolio authority with current-rights checks, derives and risk-gates intents, and persists internal OMS events and reconciliation. Result grade is `BOUNDED_TRADING_CORE_SIMULATION`; there is no broker transport, KIS call, PAPER execution, or LIVE enablement. See [Phase 9 Trading Core](docs/phase9/TRADING_CORE.md).
 - P2-09: `PASS` (P2-09A contracts and P2-09B runtime)
 - P2-10: `PASS` (bounded exact-pin research fixture acceptance)
@@ -42,8 +42,8 @@ Market Data → Universe → Factor → Ranking → Portfolio → Strategy → R
 - Phase 8 implementation: `PASS` — PR #45, Foundation CI Run #131
 - Phase 10 KIS PAPER fake adapter: `PASS` — PR #47, Foundation CI Run #144 passed 649 tests with 0 skips. Fake-only submission and reconciliation; no actual KIS call or PAPER execution.
 - Phase 10 Stage A real read-only transport code: `PASS` — PR #48, Foundation CI Run #147 passed 679 tests, 0 skipped, 3 warnings, with disposable PostgreSQL. Backend and Frontend passed; migration 0012 is unchanged. Transport tests use `httpx.MockTransport`; no KIS authentication, credentials, connectivity, account binding, or PAPER execution was used. `PAPER_READY=NO`, `LIVE_READY=NO`, and `REAL_PAPER_CALL_ALLOWED=NO`. See [Phase 10 KIS PAPER Adapter](docs/phase10/KIS_PAPER_ADAPTER.md).
-- Phase 10 read-only connectivity harness: local implementation uses offline preflight, UUIDv4 scope IDs, explicit rate-profile inputs, a serial read sequence, and allowlisted external JSONL evidence. All tests use synthetic values and `httpx.MockTransport`; no KIS call, credential use, or PAPER execution occurred. See [KIS PAPER read-only connectivity](docs/phase10/KIS_PAPER_READONLY_CONNECTIVITY.md).
-- Next work: `PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_HARNESS_CI_ACCEPTANCE_AND_MERGE`.
+- Phase 10 read-only connectivity harness: `PASS` — PR #49, Foundation CI Run #154 passed on implementation head `b0d8ca5405ec9ff5e3352ffab6a38f2e7c375db8`: 709 passed, 0 skipped, 3 warnings with disposable PostgreSQL 17. Backend, Frontend, migration/Alembic, build, installed-wheel smoke, and dependency audits passed. No KIS call or credential use occurred; `PAPER_READY=NO`, `LIVE_READY=NO`, and `REAL_PAPER_CALL_ALLOWED=NO`. See [KIS PAPER read-only connectivity](docs/phase10/KIS_PAPER_READONLY_CONNECTIVITY.md).
+- Next work: `PHASE_10_KIS_PAPER_READONLY_FIRST_CONNECTIVITY_PREP`.
 
 PR #39 accepted P2-09B authoritative replay/publication and P2-10 exact-pinned fixture acceptance. Foundation CI Run #100 passed on HEAD `b05092a7e30124d10d024e57342be9aad1a42d7a`: 496 tests passed with PostgreSQL integration; migration, Alembic check, package build, wheel smoke and dependency audits passed. At that Phase 2 closeout, neither a separately accepted PIT dataset nor a ResearchRun-bound research dataset was ready. Phase 3 PR #40 now satisfies the bounded ResearchRun-pinning condition described below; `P2_RESEARCH_DATASET_READY=YES` is restricted to the accepted synthetic/evidence fixture and does not mean `BACKTEST_GRADE`. `P2_PIT_DATASET_READY=NO`; real provider transport/storage remains unapproved and Market Data, PAPER and LIVE gates remain closed.
 
@@ -245,6 +245,41 @@ NEXT_WORK=PHASE_10_KIS_PAPER_READ_ONLY_IMPLEMENTATION_AUDIT
 NEXT_ENVIRONMENT=WORK
 ```
 
+### Phase 10 KIS PAPER read-only connectivity harness acceptance closeout — 2026-09-28
+
+PR #49 passed its implementation acceptance gate on Foundation CI Run #154 at `b0d8ca5405ec9ff5e3352ffab6a38f2e7c375db8`. Backend and Frontend jobs passed; the full pytest suite reported 709 passed, 0 skipped, and 3 warnings using disposable PostgreSQL 17. Ruff, formatting, mypy, PostgreSQL integration, Alembic upgrade/check (no new upgrade operations), wheel/sdist build, installed-wheel smoke, and dependency audits passed. The repository's CI used no KIS credentials and made no KIS calls; provider tests use synthetic fixtures and `httpx.MockTransport`.
+
+The harness acceptance is limited to offline/operator readiness. The default CLI is offline; authenticated reads require the explicit `run-read-sequence` command after a clean-checkout SHA, lowercase UUIDv4 scope, PAPER-only settings, explicit positive rate durations and confirmation metadata, and an unused external JSONL path pass preflight. Evidence is allowlisted and scanned in-process for runtime-secret leaks. The harness has no order capability, and no authenticated KIS call, broker credential use, account binding, or PAPER execution occurred. Actual account setup and provider-specific rate confirmation remain pending. This acceptance/docs closeout stays in PR #49; the final PR head must pass Foundation CI before merge.
+
+The accepted contract includes explicit positive operator timing values with source/date metadata; offline default and preflight; serial token, balance, optional availability, and bounded order-history reads; strict allowlisted JSONL outside the repository; and an in-process secret leak scan. Availability remains an optional read using only an operator-selected symbol and positive query price. Order history remains explicitly date-bounded in KST. No order endpoint or execution-service capability is available to the harness.
+
+```text
+PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_HARNESS_ACCEPTANCE=PASS
+PR_NUMBER=49
+PR_IMPLEMENTATION_HEAD=b0d8ca5405ec9ff5e3352ffab6a38f2e7c375db8
+FOUNDATION_CI=PASS_RUN_154
+BACKEND_FOUNDATION=PASS
+FRONTEND_FOUNDATION=PASS
+PYTEST_FULL=709_PASSED_0_SKIPPED_3_WARNINGS
+POSTGRES_INTEGRATION=PASS_POSTGRES_17
+ALEMBIC_CHECK=PASS_NO_NEW_UPGRADE_OPERATIONS
+DOCS_FINALIZED=YES
+SEPARATE_DOCS_PR_CREATED=NO
+READONLY_CONNECTIVITY_HARNESS_READY=YES
+READONLY_CONNECTIVITY_ENABLEMENT_READY=NO
+REAL_KIS_CONNECTIVITY_VERIFIED=NO
+KIS_AUTHENTICATED_CALL=NO
+BROKER_CREDENTIALS_USED=NO
+PAPER_EXECUTION=NO
+REAL_PAPER_CALL_ALLOWED=NO
+PAPER_READY=NO
+LIVE_READY=NO
+MIGRATION_CHANGED=NO
+MIGRATION_HEAD=0012_phase10_kis_paper_adapter
+PERSIST_BEFORE_SUBMIT_E2E_DEBT=DEFER_TO_ORDER_GATE
+NEXT_RECOMMENDED_WORK=PHASE_10_KIS_PAPER_READONLY_FIRST_CONNECTIVITY_PREP
+```
+
 ### Source Documents
 
 - [Project Roadmap](docs/phase0/PROJECT_ROADMAP.md)
@@ -425,7 +460,7 @@ NEXT_WORK=PHASE_10_REAL_PAPER_READONLY_TRANSPORT_CI_ACCEPTANCE_AND_MERGE
 
 PR #48 passed Foundation CI Run #147 on implementation head `6fad21486b8805b79aa54117d2c1d1303a1e12cb`: backend and frontend passed, with 679 tests passed, 0 skipped, and 3 warnings. Disposable PostgreSQL integration, Alembic check with no new operations, Ruff, mypy, wheel/sdist build, installed-wheel smoke, and dependency audits passed. The existing migration `0012_phase10_kis_paper_adapter` is unchanged.
 
-The separate synchronous HTTP transport supports token acquisition, balance, buy-availability, and paginated daily order-history reads against the fixed PAPER endpoint `https://openapivts.koreainvestment.com:29443`. HTTPS verification is enabled and redirects are disabled. It is default-disabled, requires `APP_ENV=PAPER`, an explicit enable flag, all four PAPER-only credentials, and an operator-supplied rate profile. The token cache is in-memory only and bounded to the earliest safe expiry and 24 hours; token acquisition and reads are rate-limited and single-flight/serialized as appropriate. Reads have bounded retry and sanitized evidence. The real class has no order, modify, cancel, WebSocket, or LIVE method; the execution service remains fake-only. CI uses `httpx.MockTransport` and requires no KIS credentials. No authenticated KIS call, account binding, or PAPER execution was performed. `PAPER_READY=NO`, `LIVE_READY=NO`, and `REAL_PAPER_CALL_ALLOWED=NO`. Next work after merge is `PHASE_10_KIS_PAPER_READONLY_CONNECTIVITY_ENABLEMENT_AUDIT`. See [Phase 10 KIS PAPER Adapter](docs/phase10/KIS_PAPER_ADAPTER.md).
+The separate synchronous HTTP transport supports token acquisition, balance, buy-availability, and paginated daily order-history reads against the fixed PAPER endpoint `https://openapivts.koreainvestment.com:29443`. HTTPS verification is enabled and redirects are disabled. It is default-disabled, requires `APP_ENV=PAPER`, an explicit enable flag, all four PAPER-only credentials, and an operator-supplied rate profile. The token cache is in-memory only and bounded to the earliest safe expiry and 24 hours; token acquisition and reads are rate-limited and single-flight/serialized as appropriate. Reads have bounded retry and sanitized evidence. The real class has no order, modify, cancel, WebSocket, or LIVE method; the execution service remains fake-only. CI uses `httpx.MockTransport` and requires no KIS credentials. No authenticated KIS call, account binding, or PAPER execution was performed. `PAPER_READY=NO`, `LIVE_READY=NO`, and `REAL_PAPER_CALL_ALLOWED=NO`. The next work after harness acceptance is `PHASE_10_KIS_PAPER_READONLY_FIRST_CONNECTIVITY_PREP`. See [Phase 10 KIS PAPER Adapter](docs/phase10/KIS_PAPER_ADAPTER.md).
 
 ## Phase 10 read-only connectivity harness
 
