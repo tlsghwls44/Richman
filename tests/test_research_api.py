@@ -11,10 +11,12 @@ from sqlalchemy.engine import make_url
 
 from core.config import Settings
 from core.read_models.research import (
+    FactorHistory,
     RankingDetail,
     RankingEntryPage,
     RankingHistory,
     ResearchNotFound,
+    SectorHistory,
     UniverseHistory,
     UniverseMembershipPage,
 )
@@ -140,7 +142,9 @@ def test_research_api_uses_real_postgres_read_only_transaction_without_mutation(
 
     monkeypatch.setenv("DATABASE_URL", database_url)
     monkeypatch.setenv("APP_ENV", "DEVELOPMENT")
+    from core.read_models.research_factors import get_factor_history
     from core.read_models.research_rankings import get_ranking_history
+    from core.read_models.research_sector_regime import get_sector_regime_history
     from core.read_models.research_universes import get_universe_history
 
     observed: list[tuple[str, object]] = []
@@ -163,15 +167,41 @@ def test_research_api_uses_real_postgres_read_only_transaction_without_mutation(
         observed.append((str(transaction_mode), assigned_transaction_id))
         return result
 
+    def factor_read_only_probe(session: Any, **_kwargs: object) -> FactorHistory:
+        result = get_factor_history(session, limit=1)
+        transaction_mode = session.execute(text("SHOW transaction_read_only")).scalar_one()
+        assigned_transaction_id = session.execute(
+            text("SELECT txid_current_if_assigned()")
+        ).scalar_one()
+        observed.append((str(transaction_mode), assigned_transaction_id))
+        return result
+
+    def sector_read_only_probe(session: Any, **_kwargs: object) -> SectorHistory:
+        result = get_sector_regime_history(session, limit=1)
+        transaction_mode = session.execute(text("SHOW transaction_read_only")).scalar_one()
+        assigned_transaction_id = session.execute(
+            text("SELECT txid_current_if_assigned()")
+        ).scalar_one()
+        observed.append((str(transaction_mode), assigned_transaction_id))
+        return result
+
     app = create_app(Settings())
     monkeypatch.setattr("services.api.main.get_universe_history", universe_read_only_probe)
     monkeypatch.setattr("services.api.main.get_ranking_history", ranking_read_only_probe)
+    monkeypatch.setattr("services.api.main.get_factor_history", factor_read_only_probe)
+    monkeypatch.setattr("services.api.main.get_sector_regime_history", sector_read_only_probe)
     with _client(app) as client:
         universe_response = client.get("/api/v1/research/universes?limit=1")
         ranking_response = client.get("/api/v1/research/ranking-snapshots?limit=1")
+        factor_response = client.get("/api/v1/research/factor-snapshots?limit=1")
+        sector_response = client.get("/api/v1/research/sector-regime-snapshots?limit=1")
 
     assert universe_response.status_code == 200
     assert "items" in universe_response.json()
     assert ranking_response.status_code == 200
     assert "items" in ranking_response.json()
-    assert observed == [("on", None), ("on", None)]
+    assert factor_response.status_code == 200
+    assert "items" in factor_response.json()
+    assert sector_response.status_code == 200
+    assert "items" in sector_response.json()
+    assert observed == [("on", None)] * 4

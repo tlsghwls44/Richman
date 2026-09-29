@@ -21,7 +21,7 @@ Phase 6 bounded backtesting was accepted through PR #43 after Foundation CI Run 
 
 Phase 7 Sector / Regime was accepted through PR #44 on 2026-09-26. Phase 8 Portfolio was accepted through PR #45 after canonical artifact decoding was fixed and Foundation CI Run #131 passed on head `55f09978dcbba176fc5a3a1e8ef824b5fb1a9400`: 598 tests passed, 0 skipped, and 3 warnings with disposable PostgreSQL. The Portfolio resolves exact persisted Ranking and Sector/Regime references, rechecks current rights, uses exact signal-date Daily CLOSE only as a valuation reference, preserves reserve cash, validates name/sector/turnover limits without optimization, and publishes immutable target deltas. It remains `BOUNDED_RESEARCH_PORTFOLIO`; it is not a broker order and does not promote backtest, PAPER, or LIVE readiness. See [Phase 8 Portfolio](docs/phase8/PORTFOLIO.md).
 
-Market Data → Universe → Factor → Ranking → Portfolio → Strategy → Risk → OMS → Execution → Korea Investment API is a later goal. Current running surfaces include the status API, Dashboard/System shell, and the 11B1 local read-only Research pages.
+Market Data, Universe, Factor, Ranking, Portfolio, Strategy, Risk, OMS, Execution, and broker integration remain separate future gates. The current local read surfaces include the status API, Dashboard/System shell, and the Phase 11B Research lineage.
 
 ## Project Progress
 
@@ -31,16 +31,27 @@ The 11B1 package adds `/research`, `/research/universes/[sha]`, and `/research/r
 
 The research pages describe published, bounded-grade records. They do not imply a recommendation, alpha, live market state, or broker authority. Company-name authority is unavailable, so securities are identified by market and short code, with persisted standard code only where present. Membership and entry lists use bounded keyset pagination with URL filters and cursors. Exact rational values and large integers remain decimal strings; persisted competition ranks retain ties such as `1, 1, 3`.
 
-Desktop uses semantic tables; mobile uses stacked decision and Ranking cards with readable factor contributions. No table, chart, or state library is added. Factor detail and Sector / Regime detail remain 11B2 work. This implementation does not complete Phase 11B or Phase 11.
+The 11B1 package used desktop semantic tables and mobile Universe/Ranking cards without adding table, chart, or state libraries. It did not complete Phase 11B or Phase 11; Phase 11B2 supplies the remaining local detail routes, with final completion gated on CI acceptance and merge.
 
 Phase 11B1 was accepted in PR #51 after Foundation CI Run #165 passed on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 tests passed, 0 skipped, and 3 warnings. PostgreSQL route acceptance and browser visual/accessibility acceptance passed. Browser evidence covers 1440x1000, 768x1024, 390x844, and 375x812; Research, Universe, Ranking, competition ties, filter/cursor behavior, mobile navigation, responsive overflow, and client-secret isolation passed. Screenshots are retained in the phase11b1-browser-acceptance artifact.
 
 PHASE_11B1_ACCEPTANCE=PASS
 PHASE_11B_COMPLETE=NO
 PHASE_11_COMPLETE=NO
-NEXT_RECOMMENDED_WORK=PHASE_11B2_FACTORS_SECTOR_REGIME_READ_ONLY_IMPLEMENTATION_AUDIT
+NEXT_RECOMMENDED_WORK=PHASE_11B2_FACTORS_SECTOR_REGIME_CI_ACCEPTANCE_AND_MERGE
 
 ### Current Position
 
-- Current Phase: Phase 11A Dashboard shell and read API accepted; Phase 11B1 Research Universe and Ranking accepted; 11B2 Factors and Sector / Regime detail remain deferred
-- Current accepted packages: P2-00 through P2-10; Phase 3 Universe; P
+- Current Phase: Phase 11A and Phase 11B1 are accepted; Phase 11B2 is locally implemented for CI acceptance. Phase 11B requires CI acceptance and merge; Phase 11 remains incomplete.
+- Accepted packages: P2-00 through P2-10; Phases 3-10; Phase 11A; Phase 11B1. Phase 11B2 is not merged.
+
+
+## Phase 11B2 Factors and Sector / Regime
+
+Phase 11B2 completes the local Research implementation across `/research`, `/research/universes/[sha]`, `/research/factors/[sha]`, `/research/rankings/[sha]`, and `/research/sector-regime/[sha]`. Recent Factor and Sector / Regime history is shown on `/research`; there are no separate history routes. Detail navigation follows exact persisted lineage: Factor to Universe, Ranking to Universe and Factor, and Sector / Regime to Ranking.
+
+Factor history, exact detail, and observations are served by `GET /api/v1/research/factor-snapshots`, `/{sha}`, and `/{sha}/observations`. Sector / Regime history, exact detail, assignments, and exposures are served by `GET /api/v1/research/sector-regime-snapshots`, `/{sha}`, `/{sha}/assignments`, and `/{sha}/exposures`. History defaults to 25 and caps at 50; child pages default to 25 and cap at 100. Cursors bind the exact parent SHA, filters, version, and stable key.
+
+`SIZE_MARKET_CAP_RAW` v1 and `LIQUIDITY_TRADING_VALUE_RAW` v1 are raw KRW inputs; `ACTIVITY_VOLUME_RAW` v1 is a raw SHARES input. Raw values are canonical non-negative decimal strings and have no direction, preference, ranking, alpha, or expected-return meaning. Signed exact fractions are reserved for breadth values; Ranking and composition fractions remain unsigned. Persisted `source_sector_label` values are shown exactly as stored and are not normalized, translated, or mapped to taxonomy. Classification wording is bounded source breadth.
+
+The APIs reuse loopback-only security, PostgreSQL read-only sessions, and shared current display rights. No migration, publication builder, provider request, broker credentials, company-name lookup, chart/table/state library, or trading action is added. `PHASE_11B2_IMPLEMENTATION_READY_FOR_CI=YES` means local readiness only. Phase 11B becomes complete only after CI acceptance and merge; Phase 11 remains incomplete, and Phase 11C waits for that acceptance.

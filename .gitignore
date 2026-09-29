@@ -90,3 +90,6 @@ Desktop.ini
 
 # Lockfiles and small reviewed test fixtures are not blanket-ignored.
 # Do not add an exception for generated/licensed data without review.
+
+# Generated local and CI browser acceptance screenshots
+apps/web/output/playwright/

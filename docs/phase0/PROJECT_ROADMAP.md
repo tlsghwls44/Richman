@@ -1,14 +1,14 @@
 # Project Roadmap
 
-As of 2026-09-28 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–9 accepted / Phase 10 fake adapter, Stage A read-only transport code, and read-only connectivity harness accepted / Phase 11A Dashboard foundation and Phase 11B1 Research Universe / Ranking accepted; Phase 11B2 and later work remain deferred; Phase 11 remains in progress. Actual KIS connectivity/account setup, remote dashboard access, and PAPER/LIVE gates remain closed.
+As of 2026-09-28 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–9 accepted / Phase 10 fake adapter, Stage A read-only transport code, and read-only connectivity harness accepted / Phase 11A Dashboard and Phase 11B1 Research Universe / Ranking accepted; Phase 11B2 is locally implemented for CI acceptance; Phase 11B completion requires CI and merge; Phase 11 remains in progress. Actual KIS connectivity/account setup, remote dashboard access, and PAPER/LIVE gates remain closed.
 
-Phase 11B1 implementation adds the Research landing, exact Universe history and membership decisions, and exact Ranking history, lineage, entries, and factor contributions. Its read APIs reuse Phase 11A's local-only gate, shared current-rights authority, and read-only PostgreSQL transaction. Company names remain unavailable; exact rational and large integer values stay strings; stored competition ties are preserved. Phase 11B1 was accepted in PR #51 after Foundation CI Run #165 passed on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 tests passed with 0 skipped. PostgreSQL integration, read-only transaction and rights checks, and browser visual/accessibility acceptance passed. Screenshots are retained as the phase11b1-browser-acceptance artifact.
+Phase 11B1 added the Research landing, exact Universe history and membership decisions, and exact Ranking history, lineage, entries, and factor contributions. Its read APIs reuse Phase 11A's local-only gate, shared current-rights authority, and read-only PostgreSQL transaction. Company names remain unavailable; exact rational and large integer values stay strings; stored competition ties are preserved. Phase 11B1 was accepted in PR #51 after Foundation CI Run #165 passed on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 tests passed with 0 skipped. PostgreSQL integration, read-only transaction and rights checks, and browser visual/accessibility acceptance passed. Screenshots are retained as the phase11b1-browser-acceptance artifact.
 
 PHASE_11B1_ACCEPTANCE=PASS
 PHASE_11B_COMPLETE=NO
 PHASE_11_COMPLETE=NO
 
-Factor detail and Sector / Regime detail remain deferred to 11B2; Phase 11B and Phase 11 remain incomplete.
+Phase 11B2 adds Factor and Sector / Regime detail and completes the local Research lineage. Its implementation readiness is tracked separately from CI acceptance and merge. Phase 11B completes only after CI acceptance and merge; Phase 11 remains incomplete, and Phase 11C waits for that acceptance.
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -77,3 +77,16 @@ LIVE_READY=NO
 Phase 0/1 이력은 유지한다. 이 재정립은 비운영 Research를 위한 bounded ingestion, deterministic normalization, immutable lineage, validation/quarantine, PIT-safe selection과 pinned dataset manifest 구현만 허용한다. Factor/Ranking/Portfolio, broad performance claim, PAPER/LIVE와 production data 승인은 포함하지 않는다.
 
 Historica
+
+
+## Phase 11B2 Factors and Sector / Regime implementation
+
+Phase 11B1 supplies exact Universe and Ranking detail. Phase 11B2 adds `/research/factors/[sha]` and `/research/sector-regime/[sha]`, completes the four-stage Research landing, and provides Factor and Sector / Regime publication history on `/research`.
+
+The Factor read API consists of `GET /api/v1/research/factor-snapshots`, its exact `{sha}` detail route, and `{sha}/observations`. The Sector / Regime read API consists of `GET /api/v1/research/sector-regime-snapshots`, its exact `{sha}` detail route, and separately paginated `{sha}/assignments` and `{sha}/exposures`. History is bounded to 50 rows; child pages are bounded to 100 rows. Filter and cursor state stays in the URL, and each cursor is bound to its exact parent publication and filter set.
+
+The three accepted v1 Factor IDs remain raw research inputs with exact non-negative integer values serialized as decimal strings: market capitalization in KRW, trading value in KRW, and volume in SHARES. The client does not treat those values as an investment score, direction, alpha, or expected return. Sector / Regime displays verified persisted composition and bounded source breadth. Its signed canonical fraction type is separate from the existing unsigned Ranking and composition fraction type. Opaque `source_sector_label` text is returned as stored; it is not trimmed, translated, fuzzy matched, or mapped to GICS/KSIC.
+
+Factor and Sector / Regime APIs reuse the Phase 11A loopback-only gate, `get_read_session()`, PostgreSQL read-only transactions, and the shared current-rights evaluator. Both pinned lineage and current display rights must pass; exact detail routes have no latest fallback and fail closed. No migration, write path, provider request, broker credential, company-name lookup, publication-builder execution, or fake runtime finance data is introduced.
+
+`PHASE_11B2_IMPLEMENTATION_READY_FOR_CI=YES` records local implementation validation only. `PHASE_11B_COMPLETE=YES` requires CI acceptance and merge. `PHASE_11_COMPLETE=NO`; do not begin Phase 11C until the 11B acceptance completes.

@@ -263,6 +263,25 @@ h1, h2, h3, p { overflow-wrap: anywhere; }
 .research-back-link { margin: 16px 0 0; font-size: 12px; }
 .research-back-link a { color: #294e65; text-decoration: underline; text-underline-offset: 3px; }
 
+/* Phase 11B2 Factors and Sector / Regime */
+.factor-table code, .composition-table code { font-family: "SFMono-Regular", Consolas, monospace; font-size: 10px; overflow-wrap: anywhere; }
+.raw-integer { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.factor-observation-cards, .sector-exposure-cards, .sector-assignment-cards { gap: 9px; }
+.factor-observation-card, .sector-exposure-card, .sector-assignment-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); box-shadow: var(--shadow); }
+.factor-card-identity { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 5px; }
+.factor-card-identity strong { font-family: "SFMono-Regular", Consolas, monospace; font-size: 18px; letter-spacing: .02em; }
+.factor-observation-card dl, .sector-exposure-card dl, .sector-assignment-card dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 13px 0 0; }
+.breadth-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 13px 0 0; }
+.factor-observation-card dl > div, .sector-exposure-card dl > div, .sector-assignment-card dl > div, .breadth-cards > div { min-width: 0; }
+.factor-observation-card dt, .sector-exposure-card dt, .sector-assignment-card dt, .breadth-cards dt { color: var(--muted); font-size: 10px; line-height: 1.4; }
+.factor-observation-card dd, .sector-exposure-card dd, .sector-assignment-card dd, .breadth-cards dd { min-width: 0; margin: 4px 0 0; color: var(--ink); font-size: 11px; font-weight: 600; overflow-wrap: anywhere; }
+.sector-exposure-card h3 { margin: 0; font-size: 12px; }
+.sector-exposure-card h3 span { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; font-weight: 500; }
+.opaque-sector-label { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.breadth-cards { padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.sector-exposure-filter { grid-template-columns: minmax(0, 2fr) minmax(130px, 1fr) auto; }
+.sector-assignment-filter { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
+
 @media (max-width: 1100px) {
   .research-lineage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .research-lineage > li:not(:last-child)::after { display: none; }
@@ -279,7 +298,10 @@ h1, h2, h3, p { overflow-wrap: anywhere; }
   .research-filter-form button { grid-column: 1 / -1; }
   .desktop-only { display: none; }
   .mobile-only { display: grid; }
+  .raw-integer { white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
   .contribution-item dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sector-exposure-filter, .sector-assignment-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sector-exposure-filter button, .sector-assignment-filter button { grid-column: 1 / -1; }
 }
 
 @media (max-width: 420px) {
@@ -292,4 +314,6 @@ h1, h2, h3, p { overflow-wrap: anywhere; }
   .ranking-entry-card { grid-template-columns: 58px minmax(0, 1fr); padding: 12px; }
   .ranking-entry-card .contribution-item dl { grid-template-columns: minmax(0, 1fr); }
   .research-pagination { align-items: flex-start; flex-direction: column; }
+  .factor-observation-card, .sector-exposure-card, .sector-assignment-card { padding: 12px; }
+  .factor-observation-card dl, .sector-exposure-card dl, .sector-assignment-card dl, .breadth-cards { gap: 8px; }
 }

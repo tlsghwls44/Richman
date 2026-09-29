@@ -142,12 +142,25 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser visual and accessibility acceptance
         run: npm run test:browser
+      - name: Verify Phase 11B2 screenshots exist
+        if: always()
+        run: |
+          for screenshot in \
+            output/playwright/phase11b2/research-desktop-1440x1000.png \
+            output/playwright/phase11b2/factors-desktop-1440x1000.png \
+            output/playwright/phase11b2/sector-regime-desktop-1440x1000.png \
+            output/playwright/phase11b2/factor-sector-mobile-390x844.png; do
+            if [ ! -s "$screenshot" ]; then
+              echo "::error file=$screenshot::required Phase 11B2 screenshot is missing"
+              exit 1
+            fi
+          done
       - name: Upload browser acceptance screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: phase11b1-browser-acceptance
-          path: apps/web/output/playwright/phase11b1/
-          if-no-files-found: warn
+          name: phase11b2-browser-acceptance
+          path: apps/web/output/playwright/phase11b2/
+          if-no-files-found: error
       - name: Dependency security audit
         run: npm audit --audit-level=high

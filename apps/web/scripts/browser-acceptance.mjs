@@ -7,7 +7,7 @@ import path from "node:path";
 import { chromium } from "playwright";
 
 const webRoot = process.cwd();
-const screenshotRoot = path.join(webRoot, "output", "playwright", "phase11b1");
+const screenshotRoot = path.join(webRoot, "output", "playwright", "phase11b2");
 const gitSha = process.env.GIT_SHA;
 assert.match(gitSha ?? "", /^[0-9a-f]{40}$/, "browser acceptance requires the reviewed Git SHA");
 await mkdir(screenshotRoot, { recursive: true });
@@ -30,6 +30,10 @@ const status = {
 };
 const universeSha = "a".repeat(64);
 const rankingSha = "b".repeat(64);
+const factorSha = "f".repeat(64);
+const sectorSha = "d".repeat(64);
+const mixedSectorSha = "e".repeat(64);
+const positiveSectorSha = "9".repeat(64);
 const largeExactInteger = "9007199254740993123456789";
 const domains = [
   "UNIVERSE",
@@ -43,16 +47,16 @@ const domains = [
 const summary = {
   publications: domains.map((domain, index) => ({
     domain,
-    status: ["AVAILABLE", "AMBIGUOUS", "AVAILABLE", "RESTRICTED", "AVAILABLE", "AMBIGUOUS", "NO_DATA"][index],
-    as_of_date: [0, 2, 4].includes(index) ? "2026-09-25" : null,
-    published_at: [0, 2, 4].includes(index) ? "2026-09-25T08:00:00Z" : null,
+    status: ["AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AMBIGUOUS", "AMBIGUOUS", "RESTRICTED"][index],
+    as_of_date: [0, 1, 2, 3].includes(index) ? "2026-09-25" : null,
+    published_at: [0, 1, 2, 3].includes(index) ? "2026-09-25T08:00:00Z" : null,
     recorded_at: null,
-    exact_sha256: [0, 2, 4].includes(index) ? ([universeSha, null, rankingSha, null, "c".repeat(64)][index]) : null,
-    result_grade: [0, 2, 4].includes(index)
-      ? index === 4 ? "BOUNDED_SYNTHETIC_BACKTEST" : "BOUNDED_RESEARCH"
+    exact_sha256: [0, 1, 2, 3].includes(index)
+      ? [universeSha, factorSha, rankingSha, sectorSha][index]
       : null,
-    logical_id: index === 0 ? "universe.synthetic" : index === 2 ? "ranking.synthetic" : null,
-    logical_version: [0, 2].includes(index) ? "v1" : null,
+    result_grade: [0, 1, 2, 3].includes(index) ? "BOUNDED_RESEARCH" : null,
+    logical_id: ["universe.synthetic", "raw-market-observations", "ranking.synthetic", "source-sector-breadth"][index] ?? null,
+    logical_version: [0, 1, 2, 3].includes(index) ? "v1" : null,
   })),
 };
 
@@ -77,7 +81,7 @@ const ranking = {
   as_of_date: "2026-09-25",
   published_at: "2026-09-25T08:00:00Z",
   universe_snapshot_sha256: universeSha,
-  factor_snapshot_sha256: "c".repeat(64),
+  factor_snapshot_sha256: factorSha,
   bounded_grade: "BOUNDED_RESEARCH",
   ranking_definition_sha256: "e".repeat(64),
   factor_set_id: "factor-set.v1",
@@ -91,6 +95,135 @@ const ranking = {
   universe_dataset_id: "dataset.synthetic",
   universe_dataset_version: "v1",
   universe_manifest_sha256: "d".repeat(64),
+};
+const factor = {
+  snapshot_sha256: factorSha,
+  factor_set_id: "raw-market-observations",
+  factor_set_version: "v1",
+  as_of_date: "2026-09-25",
+  published_at: "2026-09-25T08:00:00Z",
+  universe_snapshot_sha256: universeSha,
+  bounded_grade: "BOUNDED_RESEARCH",
+  dataset_id: "dataset.synthetic",
+  dataset_version: "v1",
+  manifest_sha256: "d".repeat(64),
+};
+const factorObservations = {
+  items: [
+    ["SIZE_MARKET_CAP_RAW", "MARKET_CAP", "KRW"],
+    ["LIQUIDITY_TRADING_VALUE_RAW", "TRADING_VALUE", "KRW"],
+    ["ACTIVITY_VOLUME_RAW", "VOLUME", "SHARES"],
+  ].map(([factor_id, source_metric, unit]) => ({
+    market: "KOSPI",
+    short_code: "000001",
+    factor_id,
+    factor_version: "v1",
+    source_metric,
+    raw_value: largeExactInteger,
+    unit,
+    factor_definition_sha256: "e".repeat(64),
+    observation_sha256: "f".repeat(64),
+  })),
+  next_cursor: "factor-next-cursor",
+};
+const sectorDetails = new Map([
+  [sectorSha, {
+    sector_regime_snapshot_sha256: sectorSha,
+    ranking_snapshot_sha256: rankingSha,
+    definition_id: "source-sector-breadth",
+    definition_version: "v1",
+    definition_sha256: "e".repeat(64),
+    as_of_date: "2026-09-25",
+    published_at: "2026-09-25T08:00:00Z",
+    result_grade: "BOUNDED_SECTOR_REGIME_RESEARCH",
+    dataset_id: "dataset.synthetic",
+    dataset_version: "v1",
+    manifest_sha256: "d".repeat(64),
+    breadth: {
+      advancing_count: "0", unchanged_count: "2", declining_count: "1",
+      net_breadth: { numerator: "-1", denominator: "3" },
+      positive_threshold: { numerator: "1", denominator: "3" },
+      negative_threshold: { numerator: "-1", denominator: "3" },
+      regime_classification: "NEGATIVE_BREADTH",
+    },
+  }],
+  [mixedSectorSha, {
+    sector_regime_snapshot_sha256: mixedSectorSha,
+    ranking_snapshot_sha256: rankingSha,
+    definition_id: "source-sector-breadth",
+    definition_version: "v1",
+    definition_sha256: "e".repeat(64),
+    as_of_date: "2026-09-24",
+    published_at: "2026-09-24T08:00:00Z",
+    result_grade: "BOUNDED_SECTOR_REGIME_RESEARCH",
+    dataset_id: "dataset.synthetic",
+    dataset_version: "v1",
+    manifest_sha256: "d".repeat(64),
+    breadth: {
+      advancing_count: "1", unchanged_count: "1", declining_count: "1",
+      net_breadth: { numerator: "0", denominator: "1" },
+      positive_threshold: { numerator: "1", denominator: "3" },
+      negative_threshold: { numerator: "-1", denominator: "3" },
+      regime_classification: "MIXED_BREADTH",
+    },
+  }],
+  [positiveSectorSha, {
+    sector_regime_snapshot_sha256: positiveSectorSha,
+    ranking_snapshot_sha256: rankingSha,
+    definition_id: "source-sector-breadth",
+    definition_version: "v1",
+    definition_sha256: "e".repeat(64),
+    as_of_date: "2026-09-23",
+    published_at: "2026-09-23T08:00:00Z",
+    result_grade: "BOUNDED_SECTOR_REGIME_RESEARCH",
+    dataset_id: "dataset.synthetic",
+    dataset_version: "v1",
+    manifest_sha256: "d".repeat(64),
+    breadth: {
+      advancing_count: "2", unchanged_count: "1", declining_count: "0",
+      net_breadth: { numerator: "2", denominator: "3" },
+      positive_threshold: { numerator: "1", denominator: "3" },
+      negative_threshold: { numerator: "-1", denominator: "3" },
+      regime_classification: "POSITIVE_BREADTH",
+    },
+  }],
+]);
+const sectorAssignments = {
+  items: [
+    { market: "KOSPI", short_code: "000001", standard_code: "KR7000000001", source_sector_label: "  Cloud / Infra  ", ranking_entry_sha256: "1".repeat(64) },
+    { market: "KOSPI", short_code: "000002", standard_code: "KR7000000002", source_sector_label: "Provider sector A", ranking_entry_sha256: "2".repeat(64) },
+    { market: "KOSDAQ", short_code: "000003", standard_code: "KR7000000003", source_sector_label: "Provider sector A", ranking_entry_sha256: "3".repeat(64) },
+  ],
+  next_cursor: "assignment-next-cursor",
+};
+const sectorExposures = {
+  items: [
+    { source_sector_label: "  Cloud / Infra  ", member_count: "1", member_share: { numerator: "1", denominator: "3" }, threshold: { numerator: "1", denominator: "2" }, threshold_status: "AT_OR_BELOW_THRESHOLD" },
+    { source_sector_label: "Provider sector A", member_count: "2", member_share: { numerator: "2", denominator: "3" }, threshold: { numerator: "1", denominator: "2" }, threshold_status: "ABOVE_THRESHOLD" },
+  ],
+  next_cursor: "exposure-next-cursor",
+};
+const factorHistory = {
+  items: [{
+    snapshot_sha256: factorSha,
+    factor_set_id: factor.factor_set_id,
+    factor_set_version: factor.factor_set_version,
+    as_of_date: factor.as_of_date,
+    published_at: factor.published_at,
+    universe_snapshot_sha256: universeSha,
+    bounded_grade: factor.bounded_grade,
+  }],
+};
+const sectorHistory = {
+  items: [...sectorDetails.values()].map((item) => ({
+    snapshot_sha256: item.sector_regime_snapshot_sha256,
+    ranking_snapshot_sha256: item.ranking_snapshot_sha256,
+    definition_id: item.definition_id,
+    definition_version: item.definition_version,
+    as_of_date: item.as_of_date,
+    published_at: item.published_at,
+    result_grade: item.result_grade,
+  })),
 };
 const factorContributions = [
   "SIZE_MARKET_CAP_RAW",
@@ -150,6 +283,23 @@ const apiServer = createServer((request, response) => {
       response.end(JSON.stringify(ranking));
     } else if (path === `/api/v1/research/ranking-snapshots/${rankingSha}/entries`) {
       response.end(JSON.stringify(rankingEntries));
+    } else if (path === "/api/v1/research/factor-snapshots") {
+      response.end(JSON.stringify(factorHistory));
+    } else if (path === `/api/v1/research/factor-snapshots/${factorSha}`) {
+      response.end(JSON.stringify(factor));
+    } else if (path === `/api/v1/research/factor-snapshots/${factorSha}/observations`) {
+      response.end(JSON.stringify(factorObservations));
+    } else if (path === "/api/v1/research/sector-regime-snapshots") {
+      response.end(JSON.stringify(sectorHistory));
+    } else if (path.startsWith("/api/v1/research/sector-regime-snapshots/")) {
+      const [, , , , , snapshotSha, childCollection] = path.split("/");
+      if (childCollection === "assignments") response.end(JSON.stringify(sectorAssignments));
+      else if (childCollection === "exposures") response.end(JSON.stringify(sectorExposures));
+      else if (sectorDetails.has(snapshotSha)) response.end(JSON.stringify(sectorDetails.get(snapshotSha)));
+      else {
+        response.statusCode = 404;
+        response.end(JSON.stringify({ error: { code: "NOT_FOUND" } }));
+      }
     } else {
       response.statusCode = 404;
       response.end(JSON.stringify({ error: { code: "NOT_FOUND" } }));
@@ -244,9 +394,19 @@ try {
 
   const assertNoOverflow = async (width) => {
     const result = await page.evaluate(() => ({
+      path: location.pathname,
       viewport: document.documentElement.clientWidth,
       document: document.documentElement.scrollWidth,
       body: document.body.scrollWidth,
+      offenders: [...document.querySelectorAll("body *")]
+        .map((element) => ({
+          tag: element.tagName,
+          className: typeof element.className === "string" ? element.className : "",
+          right: Math.round(element.getBoundingClientRect().right),
+          text: (element.textContent ?? "").trim().slice(0, 80),
+        }))
+        .filter((element) => element.right > document.documentElement.clientWidth + 1)
+        .slice(0, 8),
     }));
     assert.ok(result.document <= width, `document overflow at ${width}px: ${JSON.stringify(result)}`);
     assert.ok(result.body <= width, `body overflow at ${width}px: ${JSON.stringify(result)}`);
@@ -265,7 +425,9 @@ try {
   const dashboardUrl = "http://127.0.0.1:3100/";
   const researchUrl = "http://127.0.0.1:3100/research";
   const universeUrl = `${researchUrl}/universes/${universeSha}`;
+  const factorUrl = `${researchUrl}/factors/${factorSha}`;
   const rankingUrl = `${researchUrl}/rankings/${rankingSha}`;
+  const sectorUrl = `${researchUrl}/sector-regime/${sectorSha}`;
 
   await page.goto(dashboardUrl, { waitUntil: "networkidle" });
   assert.equal(await page.getByRole("heading", { name: "Dashboard", level: 1 }).count(), 1);
@@ -285,7 +447,9 @@ try {
   assert.equal(await page.locator(".research-stage").count(), 4);
   assert.equal(await page.locator(`a[href="${universeUrl.replace("http://127.0.0.1:3100", "")}"]`).count(), 2);
   assert.equal(await page.locator(`a[href="${rankingUrl.replace("http://127.0.0.1:3100", "")}"]`).count(), 2);
-  assert.equal(await page.locator("a[href*='/research/factors/'], a[href*='/research/sectors/']").count(), 0);
+  assert.equal(await page.locator(`a[href="${factorUrl.replace("http://127.0.0.1:3100", "")}"]`).count(), 2);
+  assert.equal(await page.locator(`a[href="${sectorUrl.replace("http://127.0.0.1:3100", "")}"]`).count(), 2);
+  assert.equal(await page.locator("a[href*='/research/sectors/'], a[href*='/research/regimes/']").count(), 0);
   assert.equal(await page.locator(".sidebar .nav-link[aria-current='page']").getAttribute("href"), "/research");
   await assertNoOverflow(1440);
   await assertNoSecrets();
@@ -320,6 +484,71 @@ try {
   await assertNoOverflow(1440);
   await assertNoSecrets();
   await page.screenshot({ path: path.join(screenshotRoot, "ranking-desktop-1440x1000.png"), fullPage: true });
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(factorUrl, { waitUntil: "networkidle" });
+  assert.equal(await page.getByRole("heading", { name: "Factors", level: 1 }).count(), 1);
+  assert.equal(await page.locator(".factor-table tbody tr").count(), 3);
+  assert.equal(await page.locator(".research-table-wrap.desktop-only").isVisible(), true,
+    "desktop Factor observations table should be visible at 1440x1000");
+  assert.equal(await page.locator(".factor-observation-cards.mobile-only").isVisible(), false,
+    "mobile Factor observation cards should be hidden at 1440x1000");
+  assert.equal(await page.locator(".raw-integer").first().getAttribute("title"), largeExactInteger);
+  assert.equal(await page.locator(".lineage-sha-link").getAttribute("href"), `/research/universes/${universeSha}`);
+  assert.match(await page.locator(".research-boundary-note").innerText(), /raw research inputs/i);
+  assert.doesNotMatch(await page.locator("main").innerText(), /investment score|alpha|expected return|buy score|signal strength/i);
+  await page.getByRole("link", { name: "Open next Factor observation page" }).click();
+  await page.waitForURL((url) => url.pathname === `/research/factors/${factorSha}` && url.searchParams.get("cursor") === "factor-next-cursor");
+  await page.locator('input[name="short_code"]').fill("000001");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await page.waitForURL((url) => url.pathname === `/research/factors/${factorSha}` && url.searchParams.get("short_code") === "000001");
+  assert.equal(new URL(page.url()).searchParams.has("cursor"), false, "Factor filter changes must reset the cursor");
+  await assertNoOverflow(1440);
+  await assertNoSecrets();
+  await page.screenshot({ path: path.join(screenshotRoot, "factors-desktop-1440x1000.png"), fullPage: true });
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(sectorUrl, { waitUntil: "networkidle" });
+  assert.equal(await page.getByRole("heading", { name: "Sector / Regime", level: 1 }).count(), 1);
+  assert.equal(await page.locator(".breadth-table tbody tr").count(), 1);
+  for (const tableSelector of [".breadth-table", ".composition-table", ".assignment-table"]) {
+    assert.equal(await page.locator(tableSelector).isVisible(), true,
+      `${tableSelector} should be visible at 1440x1000`);
+  }
+  for (const cardSelector of [
+    ".breadth-cards.mobile-only",
+    ".sector-exposure-cards.mobile-only",
+    ".sector-assignment-cards.mobile-only",
+  ]) {
+    assert.equal(await page.locator(cardSelector).isVisible(), false,
+      `${cardSelector} should be hidden at 1440x1000`);
+  }
+  assert.equal(await page.locator(".breadth-table").getByText("-1/3", { exact: true }).count(), 2);
+  assert.match(await page.locator("main").innerText(), /Negative source breadth/);
+  assert.match(await page.locator("main").innerText(), /Ranking composition/);
+  assert.equal(await page.locator(".composition-table tbody tr").count(), 2);
+  assert.equal(await page.locator(".assignment-table tbody tr").count(), 3);
+  assert.equal(await page.locator(".opaque-sector-label").first().textContent(), "  Cloud / Infra  ");
+  assert.equal(await page.locator("a.lineage-sha-link").getAttribute("href"), `/research/rankings/${rankingSha}`);
+  await page.getByRole("link", { name: "Open next Ranking composition page" }).click();
+  await page.waitForURL((url) => url.pathname === `/research/sector-regime/${sectorSha}` && url.searchParams.get("exposure_cursor") === "exposure-next-cursor");
+  await page.locator('input[name="exposure_sector_label"]').fill("Provider sector A");
+  await page.getByRole("button", { name: "Apply filters" }).first().click();
+  await page.waitForURL((url) => url.pathname === `/research/sector-regime/${sectorSha}` && url.searchParams.get("exposure_sector_label") === "Provider sector A");
+  assert.equal(new URL(page.url()).searchParams.has("exposure_cursor"), false,
+    "Sector exposure filter changes must reset its cursor");
+  for (const [snapshotSha, safeLabel] of [
+    [mixedSectorSha, "Mixed source breadth"],
+    [positiveSectorSha, "Positive source breadth"],
+  ]) {
+    await page.goto(`${researchUrl}/sector-regime/${snapshotSha}`, { waitUntil: "networkidle" });
+    assert.match(await page.locator("main").innerText(), new RegExp(safeLabel));
+    assert.doesNotMatch(await page.locator("main").innerText(), /bull|bear|risk.on|risk.off|market timing|buy|sell/i);
+  }
+  await assertNoOverflow(1440);
+  await assertNoSecrets();
+  await page.goto(sectorUrl, { waitUntil: "networkidle" });
+  await page.screenshot({ path: path.join(screenshotRoot, "sector-regime-desktop-1440x1000.png"), fullPage: true });
 
   const menu = page.getByRole("button", { name: "Open navigation menu" });
   for (const viewport of [
@@ -369,6 +598,31 @@ try {
     if (viewport.width === 390) {
       await page.screenshot({ path: path.join(screenshotRoot, "ranking-mobile-390x844.png"), fullPage: true });
     }
+    await page.goto(factorUrl, { waitUntil: "networkidle" });
+    assert.equal(await page.locator(".factor-observation-card").count(), 3,
+      `${viewport.label}: raw-factor cards should render`);
+    assert.equal(await page.locator(".research-table-wrap.desktop-only").isVisible(), false,
+      `${viewport.label}: wide factor table should be hidden`);
+    assert.equal(await page.locator(".factor-observation-cards.mobile-only").isVisible(), true,
+      `${viewport.label}: raw-factor cards should be visible`);
+    await assertNoOverflow(viewport.width);
+    await page.goto(sectorUrl, { waitUntil: "networkidle" });
+    assert.equal(await page.locator(".breadth-cards.mobile-only").isVisible(), true,
+      `${viewport.label}: breadth summary should stack`);
+    assert.equal(await page.locator(".sector-exposure-cards.mobile-only").isVisible(), true,
+      `${viewport.label}: composition cards should be visible`);
+    assert.equal(await page.locator(".sector-assignment-cards.mobile-only").isVisible(), true,
+      `${viewport.label}: assignment cards should be visible`);
+    assert.equal(await page.locator(".sector-exposure-card").count(), 2,
+      `${viewport.label}: composition cards should render`);
+    assert.equal(await page.locator(".sector-assignment-card").count(), 3,
+      `${viewport.label}: assignment cards should render`);
+    assert.equal(await page.locator(".research-table-wrap.desktop-only:visible").count(), 0,
+      `${viewport.label}: wide Sector / Regime tables should be hidden`);
+    await assertNoOverflow(viewport.width);
+    if (viewport.width === 390) {
+      await page.screenshot({ path: path.join(screenshotRoot, "factor-sector-mobile-390x844.png"), fullPage: true });
+    }
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -403,7 +657,7 @@ try {
   await page.waitForURL("**/system");
   assert.equal(await page.getByRole("heading", { name: "System", level: 1 }).count(), 1);
   assert.equal(await page.getByText("Runtime identity", { exact: true }).count(), 1);
-  assert.equal(await page.getByText("KIS 연결은 NOT VERIFIED", { exact: true }).count(), 1);
+  assert.ok(await page.getByText(/NOT VERIFIED/).count() >= 1);
   assert.equal(await page.locator("input, select, textarea").count(), 0, "System page must have no data-entry controls");
   await assertNoOverflow(390);
   await assertNoSecrets();
@@ -426,7 +680,7 @@ try {
 
   assert.deepEqual(browserApiRequests, [], "browser must not call the private FastAPI directly");
   assert.deepEqual(browserErrors, [], "browser runtime must not report uncaught errors");
-  console.log("VISUAL_DESKTOP=PASS VISUAL_MOBILE=PASS VISUAL_NARROW_MOBILE=PASS VISUAL_TABLET=PASS RESEARCH_DESKTOP=PASS UNIVERSE_DESKTOP=PASS RANKING_DESKTOP=PASS RESEARCH_MOBILE=PASS UNIVERSE_MOBILE=PASS RANKING_MOBILE=PASS TIE_RANKS=PASS FILTER_CURSOR_RESET=PASS MOBILE_NAV_ACCESSIBILITY=PASS RESPONSIVE_OVERFLOW=PASS CLIENT_SECRET_BOUNDARY=PASS WEB_SERVER_BINDING=LOOPBACK_ONLY");
+  console.log("VISUAL_DESKTOP=PASS VISUAL_MOBILE=PASS VISUAL_NARROW_MOBILE=PASS VISUAL_TABLET=PASS RESEARCH_DESKTOP=PASS UNIVERSE_DESKTOP=PASS FACTOR_DESKTOP=PASS SECTOR_REGIME_DESKTOP=PASS RANKING_DESKTOP=PASS RESEARCH_MOBILE=PASS UNIVERSE_MOBILE=PASS FACTOR_MOBILE=PASS SECTOR_REGIME_MOBILE=PASS RANKING_MOBILE=PASS TIE_RANKS=PASS FILTER_CURSOR_RESET=PASS SOURCE_BREADTH_WORDING=PASS MOBILE_NAV_ACCESSIBILITY=PASS RESPONSIVE_OVERFLOW=PASS CLIENT_SECRET_BOUNDARY=PASS WEB_SERVER_BINDING=LOOPBACK_ONLY");
 } finally {
   if (browser) await browser.close();
   if (nextProcess && nextProcess.exitCode === null) {

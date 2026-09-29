@@ -5,6 +5,7 @@ import type {
   ExactRationalValue,
   PublicationMetadata,
   ResearchFetchResult,
+  SignedExactRationalValue,
 } from "../lib/backend";
 import { StatusBadge } from "./status-badge";
 
@@ -24,6 +25,14 @@ export function ExactRational({ value }: { value: ExactRationalValue }) {
   );
 }
 
+export function SignedExactRational({ value }: { value: SignedExactRationalValue }) {
+  return (
+    <code className="exact-rational" aria-label={`Exact signed fraction ${value.numerator} over ${value.denominator}`}>
+      {value.numerator}/{value.denominator}
+    </code>
+  );
+}
+
 export function ResearchFailure({
   state,
   title = "Research data unavailable",
@@ -32,16 +41,16 @@ export function ResearchFailure({
   title?: string;
 }) {
   const message = state === "not_found"
-    ? "요청한 연구 결과를 찾을 수 없거나 표시할 수 없습니다."
+    ? "The published research result is missing or restricted."
     : state === "database_unavailable"
-      ? "데이터베이스를 확인할 수 없습니다. 연결이 복구되면 다시 확인해 주세요."
+      ? "The research database is unavailable. Try again when the connection returns."
       : state === "not_configured"
-        ? "로컬 API_BASE_URL 설정 후 게시된 연구 결과를 표시합니다."
+        ? "Configure the local API connection to read published research."
         : state === "request_rejected"
-          ? "필터 또는 페이지 값이 유효하지 않습니다. 조건을 다시 확인해 주세요."
+          ? "The filter or page cursor is invalid. Review the values and try again."
           : state === "invalid_response"
-            ? "연구 데이터를 안전하게 확인할 수 없습니다."
-            : "연구 API에 연결할 수 없습니다. 잠시 후 다시 확인해 주세요.";
+            ? "The research response did not pass validation."
+            : "The research API is unavailable. Try again shortly.";
   return (
     <div className="error-state research-error" role="status">
       <span className="error-symbol" aria-hidden="true">!</span>
@@ -63,20 +72,19 @@ export function ResearchStage({
 }) {
   const state = publication?.status ?? "NO_DATA";
   const statusLabel = state === "AVAILABLE"
-    ? "게시됨"
+    ? "Available"
     : state === "RESTRICTED"
-      ? "표시할 수 없음"
+      ? "Restricted"
       : state === "AMBIGUOUS"
-        ? "모호한 게시 계보"
-        : "게시된 연구 결과 없음";
+        ? "Ambiguous"
+        : "No published research result";
   const content = (
     <>
       <div className="research-stage-heading">
-        <span className="research-stage-number" aria-hidden="true">{title === "Universe" ? "01" : title === "Factors" ? "02" : title === "Ranking" ? "03" : "04"}</span>
-        <div>
-          <h3>{title}</h3>
-          <p>{detail}</p>
-        </div>
+        <span className="research-stage-number" aria-hidden="true">
+          {title === "Universe" ? "01" : title === "Factors" ? "02" : title === "Ranking" ? "03" : "04"}
+        </span>
+        <div><h3>{title}</h3><p>{detail}</p></div>
       </div>
       <StatusBadge tone={state === "AVAILABLE" ? "info" : "notice"}>{statusLabel}</StatusBadge>
       {state === "AVAILABLE" && publication ? (
@@ -91,21 +99,28 @@ export function ResearchStage({
           {publication.exact_sha256 ? <ExactSha value={publication.exact_sha256} /> : null}
         </>
       ) : (
-        <p className="research-stage-date">{state === "RESTRICTED" ? "게시 메타데이터를 숨겼습니다." : "이 단계의 세부 화면은 후속 범위입니다."}</p>
+        <p className="research-stage-date">
+          {state === "RESTRICTED" ? "Published metadata is not available." : "No exact published snapshot is available."}
+        </p>
       )}
-      {href && state === "AVAILABLE" ? <span className="research-stage-action">정확한 게시 결과 보기 <span aria-hidden="true">→</span></span> : null}
+      {href && state === "AVAILABLE" ? (
+        <span className="research-stage-action">Open exact published detail <span aria-hidden="true">{"\u2192"}</span></span>
+      ) : null}
     </>
   );
   return href && state === "AVAILABLE" ? (
     <Link className="research-stage research-stage-link" href={href} aria-label={`${title} exact published detail`}>
       {content}
     </Link>
-  ) : (
-    <article className="research-stage">{content}</article>
-  );
+  ) : <article className="research-stage">{content}</article>;
 }
 
-export function ResearchHistoryList<T extends { snapshot_sha256: string; as_of_date: string; bounded_grade: string }>(
+export function ResearchHistoryList<T extends {
+  snapshot_sha256: string;
+  as_of_date: string;
+  bounded_grade?: string;
+  result_grade?: string;
+}>(
   {
     title,
     basePath,
@@ -132,15 +147,12 @@ export function ResearchHistoryList<T extends { snapshot_sha256: string; as_of_d
         <ul className="research-history-list">
           {items.map((item) => (
             <li key={item.snapshot_sha256}>
-              <Link
-                href={`${basePath}/${item.snapshot_sha256}`}
-                aria-label={`Open exact ${title} detail ${item.snapshot_sha256}`}
-              >
+              <Link href={`${basePath}/${item.snapshot_sha256}`} aria-label={`Open exact ${title} detail ${item.snapshot_sha256}`}>
                 <span className="research-history-date">{item.as_of_date}</span>
-                <ExactSha value={`${item.snapshot_sha256.slice(0, 12)}…`} />
-                <StatusBadge tone="grade">{item.bounded_grade}</StatusBadge>
+                <ExactSha value={`${item.snapshot_sha256.slice(0, 12)}\u2026`} />
+                <StatusBadge tone="grade">{item.bounded_grade ?? item.result_grade ?? "Published research"}</StatusBadge>
                 {children?.(item)}
-                <span className="research-history-action" aria-hidden="true">열기 →</span>
+                <span className="research-history-action" aria-hidden="true">Open detail {"\u2192"}</span>
               </Link>
             </li>
           ))}
