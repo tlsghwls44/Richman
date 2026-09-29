@@ -17,10 +17,11 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from sqlalchemy import Engine, func, insert, select, text, update
+from sqlalchemy import Engine, event, func, insert, select, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
+from starlette.requests import Request
 
 from core.brokers.kis_paper.adapter import (
     KISPaperAttemptAlreadyConsumedError,
@@ -724,11 +725,13 @@ def _persisted_dataset(
                 "000002": (9_007_199_254_740_993, 9_007_199_254_740_995, 9_007_199_254_740_997),
                 "000003": (1_000_000, 1_000_001, 1_000_002),
             }
+            # Two decliners and one advancer exercise exact signed breadth of -1/3.
             daily_rows = [
                 {
                     **daily_row,
                     "ISU_CD": code,
                     "ISU_NM": f"Synthetic {code}",
+                    "CMPPREVDD_PRC": {"000001": "-2", "000002": "-2", "000003": "1"}[code],
                     "ACC_TRDVOL": str(metrics[2]),
                     "ACC_TRDVAL": str(metrics[1]),
                     "MKTCAP": str(metrics[0]),
@@ -913,6 +916,374 @@ def test_exact_replay_universe_publication_run_pinning_rights_and_immutability(
             build_research_universe(engine=engine, store=store, definition=definition)
         with pytest.raises(DatasetPublicationRightsError):
             pin_research_run(engine=engine, store=store, input_pin=run_pin)
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.integration
+def test_phase11b2_all_seven_research_apis_read_persisted_postgres_publications(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    engine = _disposable_engine(monkeypatch)
+    from core.market_data.sector_regime import ExactSectorRegimeRational
+    from services.api import main as api_main
+
+    monkeypatch.setattr("core.market_data.capture._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.validation._utc_now", lambda: TRUSTED_NOW)
+    monkeypatch.setattr("core.market_data.dataset_publisher._utc_now", lambda: TRUSTED_NOW)
+    store = TemporaryLocalArtifactStore(tmp_path / "phase11b2-research-api-artifacts")
+    try:
+        pin, policy_version = _persisted_dataset(
+            engine,
+            store,
+            include_research_ranking_tie_members=True,
+        )
+        universe_definition = _definition(
+            pin=pin,
+            universe_id=f"phase11b2-api-{uuid4().hex}",
+            allowed_security_type_labels=("COMMON",),
+        )
+        universe_publication = build_research_universe(
+            engine=engine,
+            store=store,
+            definition=universe_definition,
+        )
+        input_pin = ResearchRunInputPin(
+            research_run_id=uuid4(),
+            pinned_dataset=pin,
+            universe=UniverseRef(
+                universe_id=universe_definition.universe_id,
+                universe_version=universe_definition.universe_version,
+                as_of_date=AS_OF,
+                universe_sha256=universe_publication.snapshot.universe_sha256,
+            ),
+            code_git_sha="3" * 40,
+            research_config_version="phase11b2-read-api-v1",
+            research_config_sha256="4" * 64,
+        )
+        pin_research_run(engine=engine, store=store, input_pin=input_pin)
+        factor_publication = build_factor_snapshot(
+            engine=engine,
+            store=store,
+            research_run_id=input_pin.research_run_id,
+        )
+        ranking_definition = RANKING_DEFINITION_V1.model_copy(
+            update={"ranking_id": f"phase11b2-api-{uuid4().hex}"}
+        )
+        ranking_publication = build_ranking_snapshot(
+            engine=engine,
+            store=store,
+            research_run_id=input_pin.research_run_id,
+            ranking_definition=ranking_definition,
+        )
+        sector_publication = build_sector_regime_snapshot(
+            engine=engine,
+            store=store,
+            ranking_snapshot_sha256=ranking_publication.snapshot.ranking_snapshot_sha256,
+            definition=SECTOR_REGIME_DEFINITION_V1.model_copy(
+                update={"definition_id": f"phase11b2-api-{uuid4().hex}"}
+            ),
+        )
+
+        universe_sha = universe_publication.snapshot.universe_sha256
+        factor_sha = factor_publication.snapshot.factor_snapshot_sha256
+        ranking_sha = ranking_publication.snapshot.ranking_snapshot_sha256
+        sector_sha = sector_publication.snapshot.sector_regime_snapshot_sha256
+        factor_set_id = factor_publication.snapshot.factor_set.factor_set_id
+        factor_set_version = factor_publication.snapshot.factor_set.factor_set_version
+        assert len(universe_publication.snapshot.decisions) == 3
+        assert len(factor_publication.snapshot.observations) == 9
+        assert len(ranking_publication.snapshot.entries) == 3
+        assert sector_publication.snapshot.breadth.net_breadth == ExactSectorRegimeRational(
+            numerator=-1,
+            denominator=3,
+        )
+
+        with engine.begin() as connection:
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(factor_observations)
+                    .where(factor_observations.c.factor_snapshot_sha256 == factor_sha)
+                ).scalar_one()
+                == 9
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(ranking_entries)
+                    .where(ranking_entries.c.ranking_snapshot_sha256 == ranking_sha)
+                ).scalar_one()
+                == 3
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(sector_assignments)
+                    .where(sector_assignments.c.sector_regime_snapshot_sha256 == sector_sha)
+                ).scalar_one()
+                == 3
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(sector_exposures)
+                    .where(sector_exposures.c.sector_regime_snapshot_sha256 == sector_sha)
+                ).scalar_one()
+                == 1
+            )
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(sector_breadth_observations)
+                    .where(
+                        sector_breadth_observations.c.sector_regime_snapshot_sha256 == sector_sha
+                    )
+                ).scalar_one()
+                == 3
+            )
+
+        app = create_app(Settings())
+        assert app.dependency_overrides == {}
+        read_only_modes: list[str] = []
+
+        def record_read_only_mode(
+            connection: Any,
+            _cursor: Any,
+            statement: str,
+            _parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            if statement.strip().upper() == "SET TRANSACTION READ ONLY":
+                mode = connection.exec_driver_sql("SHOW transaction_read_only").scalar_one()
+                read_only_modes.append(str(mode))
+
+        with TestClient(app, client=("127.0.0.1", 43121)) as client:
+            api_engine = app.state.database_engine
+            assert api_engine is not None
+            event.listen(api_engine, "after_cursor_execute", record_read_only_mode)
+            try:
+                factor_history = client.get(
+                    "/api/v1/research/factor-snapshots",
+                    params={
+                        "limit": 50,
+                        "factor_set_id": factor_set_id,
+                        "factor_set_version": factor_set_version,
+                        "universe_sha256": universe_sha,
+                    },
+                )
+                factor_detail = client.get(f"/api/v1/research/factor-snapshots/{factor_sha}")
+                factor_observations_response = client.get(
+                    f"/api/v1/research/factor-snapshots/{factor_sha}/observations",
+                    params={"limit": 100},
+                )
+                sector_history = client.get(
+                    "/api/v1/research/sector-regime-snapshots",
+                    params={"limit": 50, "ranking_snapshot_sha256": ranking_sha},
+                )
+                sector_detail = client.get(f"/api/v1/research/sector-regime-snapshots/{sector_sha}")
+                sector_assignments_response = client.get(
+                    f"/api/v1/research/sector-regime-snapshots/{sector_sha}/assignments",
+                    params={"limit": 100},
+                )
+                sector_exposures_response = client.get(
+                    f"/api/v1/research/sector-regime-snapshots/{sector_sha}/exposures",
+                    params={"limit": 100},
+                )
+
+                initial_responses = (
+                    factor_history,
+                    factor_detail,
+                    factor_observations_response,
+                    sector_history,
+                    sector_detail,
+                    sector_assignments_response,
+                    sector_exposures_response,
+                )
+                assert [response.status_code for response in initial_responses] == [200] * 7
+                assert len(read_only_modes) == 7
+                assert read_only_modes == ["on"] * 7
+
+                factor_history_items = factor_history.json()["items"]
+                assert [item["snapshot_sha256"] for item in factor_history_items] == [factor_sha]
+                assert factor_history_items[0]["universe_snapshot_sha256"] == universe_sha
+                assert factor_detail.json()["snapshot_sha256"] == factor_sha
+                assert factor_detail.json()["universe_snapshot_sha256"] == universe_sha
+                factor_rows = factor_observations_response.json()["items"]
+                assert len(factor_rows) == 9
+                assert factor_observations_response.json()["next_cursor"] is None
+                assert {item["short_code"] for item in factor_rows} == {
+                    "000001",
+                    "000002",
+                    "000003",
+                }
+                assert {item["factor_id"] for item in factor_rows} == {
+                    "SIZE_MARKET_CAP_RAW",
+                    "LIQUIDITY_TRADING_VALUE_RAW",
+                    "ACTIVITY_VOLUME_RAW",
+                }
+                assert all(isinstance(item["raw_value"], str) for item in factor_rows)
+                factor_values = {
+                    (item["short_code"], item["factor_id"]): item["raw_value"]
+                    for item in factor_rows
+                }
+                large_factor_value = next(
+                    item["raw_value"]
+                    for item in factor_rows
+                    if item["short_code"] == "000001" and item["factor_id"] == "SIZE_MARKET_CAP_RAW"
+                )
+                assert large_factor_value == "9007199254740993"
+                assert int(large_factor_value) > 2**53
+                assert factor_values[("000001", "LIQUIDITY_TRADING_VALUE_RAW")] == (
+                    "9007199254740995"
+                )
+                assert factor_values[("000001", "ACTIVITY_VOLUME_RAW")] == "9007199254740997"
+
+                sector_history_items = sector_history.json()["items"]
+                assert [item["snapshot_sha256"] for item in sector_history_items] == [sector_sha]
+                assert sector_history_items[0]["ranking_snapshot_sha256"] == ranking_sha
+                sector_detail_body = sector_detail.json()
+                assert sector_detail_body["sector_regime_snapshot_sha256"] == sector_sha
+                assert sector_detail_body["breadth"]["net_breadth"] == {
+                    "numerator": "-1",
+                    "denominator": "3",
+                }
+                assert sector_detail_body["breadth"]["negative_threshold"] == {
+                    "numerator": "-1",
+                    "denominator": "3",
+                }
+                assignment_rows = sector_assignments_response.json()["items"]
+                assert len(assignment_rows) == 3
+                assert {item["source_sector_label"] for item in assignment_rows} == {
+                    "Provider sector"
+                }
+                exposure_rows = sector_exposures_response.json()["items"]
+                assert exposure_rows == [
+                    {
+                        "source_sector_label": "Provider sector",
+                        "member_count": "3",
+                        "member_share": {"numerator": "1", "denominator": "1"},
+                        "threshold": {"numerator": "1", "denominator": "2"},
+                        "threshold_status": "ABOVE_THRESHOLD",
+                    }
+                ]
+
+                write_probe_policy_version = f"phase11b2-read-only-probe-{uuid4().hex}"
+                request = Request(
+                    {
+                        "type": "http",
+                        "asgi": {"version": "3.0", "spec_version": "2.3"},
+                        "http_version": "1.1",
+                        "method": "GET",
+                        "scheme": "http",
+                        "path": "/",
+                        "raw_path": b"/",
+                        "query_string": b"",
+                        "headers": [],
+                        "client": ("127.0.0.1", 43121),
+                        "server": ("testserver", 80),
+                        "app": app,
+                    }
+                )
+                read_session_dependency = api_main.get_read_session(request)
+                read_session = next(read_session_dependency)
+                try:
+                    assert (
+                        str(read_session.execute(text("SHOW transaction_read_only")).scalar_one())
+                        == "on"
+                    )
+                    with pytest.raises(DBAPIError):
+                        with read_session.begin_nested():
+                            read_session.execute(
+                                insert(data_source_policy_versions).values(
+                                    source_key=KRX_SOURCE_KEY,
+                                    policy_version=write_probe_policy_version,
+                                    license_status="ACTIVE",
+                                    valid_from=RUN_STARTED_AT - timedelta(days=1),
+                                    valid_until=TRUSTED_NOW + timedelta(days=365),
+                                    permitted_purposes=[KRX_CAPTURE_PURPOSE],
+                                    permitted_storage=[KRX_CAPTURE_STORAGE],
+                                    retention_class="synthetic.temporary",
+                                    purge_dependency="synthetic.test_end",
+                                    created_at=RUN_STARTED_AT,
+                                )
+                            )
+                finally:
+                    read_session_dependency.close()
+
+                with api_engine.connect() as connection:
+                    assert (
+                        connection.execute(
+                            select(func.count())
+                            .select_from(data_source_policy_versions)
+                            .where(
+                                data_source_policy_versions.c.policy_version
+                                == write_probe_policy_version
+                            )
+                        ).scalar_one()
+                        == 0
+                    )
+
+                with engine.begin() as connection:
+                    connection.execute(
+                        update(data_source_policy_versions)
+                        .where(
+                            data_source_policy_versions.c.source_key == KRX_SOURCE_KEY,
+                            data_source_policy_versions.c.policy_version == policy_version,
+                        )
+                        .values(license_status="REVOKED")
+                    )
+
+                restricted_responses = (
+                    client.get(
+                        "/api/v1/research/factor-snapshots",
+                        params={
+                            "limit": 50,
+                            "factor_set_id": factor_set_id,
+                            "factor_set_version": factor_set_version,
+                            "universe_sha256": universe_sha,
+                        },
+                    ),
+                    client.get(f"/api/v1/research/factor-snapshots/{factor_sha}"),
+                    client.get(
+                        f"/api/v1/research/factor-snapshots/{factor_sha}/observations",
+                        params={"limit": 100},
+                    ),
+                    client.get(
+                        "/api/v1/research/sector-regime-snapshots",
+                        params={"limit": 50, "ranking_snapshot_sha256": ranking_sha},
+                    ),
+                    client.get(f"/api/v1/research/sector-regime-snapshots/{sector_sha}"),
+                    client.get(
+                        f"/api/v1/research/sector-regime-snapshots/{sector_sha}/assignments",
+                        params={"limit": 100},
+                    ),
+                    client.get(
+                        f"/api/v1/research/sector-regime-snapshots/{sector_sha}/exposures",
+                        params={"limit": 100},
+                    ),
+                )
+                assert [response.status_code for response in restricted_responses] == [
+                    200,
+                    404,
+                    404,
+                    200,
+                    404,
+                    404,
+                    404,
+                ]
+                assert restricted_responses[0].json()["items"] == []
+                assert restricted_responses[3].json()["items"] == []
+                assert all(
+                    value not in response.text
+                    for response in restricted_responses
+                    for value in (factor_sha, sector_sha, pin.manifest_sha256)
+                )
+                assert read_only_modes == ["on"] * len(read_only_modes)
+            finally:
+                event.remove(api_engine, "after_cursor_execute", record_read_only_mode)
     finally:
         engine.dispose()
 
