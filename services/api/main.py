@@ -20,6 +20,20 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from core.config import Settings, load_settings
 from core.database import create_database_engine, create_session_factory, database_is_ready
 from core.logging import configure_logging
+from core.read_models.backtests import (
+    MAX_BACKTEST_STEPS,
+    BacktestDetail,
+    BacktestEquity,
+    BacktestFillPage,
+    BacktestHistory,
+    BacktestReadLimitError,
+    BacktestStepPage,
+    get_backtest_detail,
+    get_backtest_equity,
+    get_backtest_fills,
+    get_backtest_history,
+    get_backtest_steps,
+)
 from core.read_models.dashboard import DashboardSummary, get_dashboard_summary
 from core.read_models.research import (
     FactorDetail,
@@ -217,6 +231,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers={"Cache-Control": "no-store"},
         )
 
+    @application.exception_handler(BacktestReadLimitError)
+    async def backtest_read_limit_failure(
+        request: Request, _exc: BacktestReadLimitError
+    ) -> JSONResponse:
+        logging.getLogger("richman").error("backtest_read_limit_exceeded")
+        return JSONResponse(
+            status_code=500,
+            content=_safe_error(request, "BACKTEST_READ_LIMIT_EXCEEDED"),
+            headers={"Cache-Control": "no-store"},
+        )
+
     @application.get("/health/live", response_model=LiveResponse)
     def live() -> LiveResponse:
         return LiveResponse()
@@ -278,6 +303,129 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         del _local_scope
         response.headers["Cache-Control"] = "no-store"
         return get_dashboard_summary(session)
+
+    @application.get("/api/v1/backtests", response_model=BacktestHistory)
+    def backtest_history(
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=50)] = 25,
+        cursor: Annotated[str | None, Query(max_length=2048)] = None,
+        backtest_id: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
+        backtest_version: Annotated[str | None, Query(min_length=1, max_length=80)] = None,
+        result_grade: Literal["BOUNDED_SYNTHETIC_BACKTEST"] | None = None,
+        published_from: date | None = None,
+        published_to: date | None = None,
+    ) -> BacktestHistory:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_backtest_history(
+                session,
+                limit=limit,
+                cursor=cursor,
+                backtest_id=backtest_id,
+                backtest_version=backtest_version,
+                result_grade=result_grade,
+                published_from=published_from,
+                published_to=published_to,
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get(
+        "/api/v1/backtests/{result_sha256}",
+        response_model=BacktestDetail,
+    )
+    def backtest_detail(
+        result_sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+    ) -> BacktestDetail:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_backtest_detail(session, result_sha256)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get(
+        "/api/v1/backtests/{result_sha256}/steps",
+        response_model=BacktestStepPage,
+    )
+    def backtest_step_page(
+        result_sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=100)] = 25,
+        cursor: Annotated[str | None, Query(max_length=2048)] = None,
+        split: Literal["IN_SAMPLE", "OUT_OF_SAMPLE"] | None = None,
+        signal_date_from: date | None = None,
+        signal_date_to: date | None = None,
+    ) -> BacktestStepPage:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_backtest_steps(
+                session,
+                result_sha256,
+                limit=limit,
+                cursor=cursor,
+                split=split,
+                signal_date_from=signal_date_from,
+                signal_date_to=signal_date_to,
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get(
+        "/api/v1/backtests/{result_sha256}/steps/{step_index}/fills",
+        response_model=BacktestFillPage,
+    )
+    def backtest_fill_page(
+        result_sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+        step_index: Annotated[int, Path(ge=1, le=MAX_BACKTEST_STEPS)],
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+        limit: Annotated[int, Query(ge=1, le=100)] = 25,
+        cursor: Annotated[str | None, Query(max_length=2048)] = None,
+        market: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+        short_code: Annotated[str | None, Query(min_length=1, max_length=32)] = None,
+    ) -> BacktestFillPage:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_backtest_fills(
+                session,
+                result_sha256,
+                step_index,
+                limit=limit,
+                cursor=cursor,
+                market=market,
+                short_code=short_code,
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
+
+    @application.get(
+        "/api/v1/backtests/{result_sha256}/equity",
+        response_model=BacktestEquity,
+    )
+    def backtest_equity(
+        result_sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
+        _local_scope: Annotated[None, Depends(require_local_product_scope)],
+        session: Annotated[Session, Depends(get_read_session)],
+        response: Response,
+    ) -> BacktestEquity:
+        del _local_scope
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return get_backtest_equity(session, result_sha256)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="INVALID_REQUEST") from None
 
     @application.get("/api/v1/research/universes", response_model=UniverseHistory)
     def research_universes(

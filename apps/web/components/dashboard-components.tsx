@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 
 import type {
   DatabaseStatus,
@@ -111,12 +112,18 @@ function displayTimestamp(value: string): string {
 
 export function PublicationCard({ publication }: { publication: PublicationMetadata }) {
   const label = PUBLICATION_LABELS[publication.domain];
+  const exactBacktestHref = publication.domain === "BACKTEST" &&
+    publication.status === "AVAILABLE" && publication.exact_sha256
+    ? `/backtests/${publication.exact_sha256}`
+    : undefined;
   return (
     <article className="publication-card">
       <div className="publication-heading">
         <div>
           <p className="section-eyebrow">Recent publication</p>
-          <h3>{label}</h3>
+          <h3>{exactBacktestHref
+            ? <Link className="publication-exact-link" href={exactBacktestHref}>{label}</Link>
+            : label}</h3>
         </div>
         <StatusBadge tone={publication.status === "AVAILABLE" ? "info" : "notice"}>
           {STATUS_LABELS[publication.status]}

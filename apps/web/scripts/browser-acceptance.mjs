@@ -7,7 +7,7 @@ import path from "node:path";
 import { chromium } from "playwright";
 
 const webRoot = process.cwd();
-const screenshotRoot = path.join(webRoot, "output", "playwright", "phase11b2");
+const screenshotRoot = path.join(webRoot, "output", "playwright", "phase11c");
 const gitSha = process.env.GIT_SHA;
 assert.match(gitSha ?? "", /^[0-9a-f]{40}$/, "browser acceptance requires the reviewed Git SHA");
 await mkdir(screenshotRoot, { recursive: true });
@@ -34,6 +34,9 @@ const factorSha = "f".repeat(64);
 const sectorSha = "d".repeat(64);
 const mixedSectorSha = "e".repeat(64);
 const positiveSectorSha = "9".repeat(64);
+const backtestSha = "6".repeat(64);
+const rankingSecondSha = "8".repeat(64);
+const rankingThirdSha = "7".repeat(64);
 const largeExactInteger = "9007199254740993123456789";
 const domains = [
   "UNIVERSE",
@@ -47,16 +50,16 @@ const domains = [
 const summary = {
   publications: domains.map((domain, index) => ({
     domain,
-    status: ["AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AMBIGUOUS", "AMBIGUOUS", "RESTRICTED"][index],
-    as_of_date: [0, 1, 2, 3].includes(index) ? "2026-09-25" : null,
-    published_at: [0, 1, 2, 3].includes(index) ? "2026-09-25T08:00:00Z" : null,
+    status: ["AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AMBIGUOUS", "RESTRICTED"][index],
+    as_of_date: [0, 1, 2, 3, 4].includes(index) ? "2026-09-25" : null,
+    published_at: [0, 1, 2, 3, 4].includes(index) ? "2026-09-25T08:00:00Z" : null,
     recorded_at: null,
-    exact_sha256: [0, 1, 2, 3].includes(index)
-      ? [universeSha, factorSha, rankingSha, sectorSha][index]
+    exact_sha256: [0, 1, 2, 3, 4].includes(index)
+      ? [universeSha, factorSha, rankingSha, sectorSha, backtestSha][index]
       : null,
-    result_grade: [0, 1, 2, 3].includes(index) ? "BOUNDED_RESEARCH" : null,
-    logical_id: ["universe.synthetic", "raw-market-observations", "ranking.synthetic", "source-sector-breadth"][index] ?? null,
-    logical_version: [0, 1, 2, 3].includes(index) ? "v1" : null,
+    result_grade: index === 4 ? "BOUNDED_SYNTHETIC_BACKTEST" : [0, 1, 2, 3].includes(index) ? "BOUNDED_RESEARCH" : null,
+    logical_id: ["universe.synthetic", "raw-market-observations", "ranking.synthetic", "source-sector-breadth", "backtest.synthetic"][index] ?? null,
+    logical_version: [0, 1, 2, 3, 4].includes(index) ? "v1" : null,
   })),
 };
 
@@ -260,6 +263,143 @@ const memberships = {
   }],
   next_cursor: "next-membership-cursor",
 };
+const backtestHistory = {
+  items: [{
+    result_sha256: backtestSha,
+    backtest_id: "backtest.synthetic",
+    backtest_version: "v1",
+    published_at: "2026-09-25T08:00:00Z",
+    result_grade: "BOUNDED_SYNTHETIC_BACKTEST",
+    step_count: 2,
+    definition_sha256: "5".repeat(64),
+  }],
+  next_cursor: "next-backtest-history",
+};
+const backtestMetrics = {
+  step_count: 2,
+  selected_count: 2,
+  fill_count: 2,
+  gross_return: { numerator: "-1", denominator: "100" },
+  cost_total: { numerator: "1", denominator: "500" },
+  net_return: { numerator: "-11999", denominator: "1000000" },
+  max_drawdown: { numerator: "101", denominator: "1000" },
+};
+const backtestDetail = {
+  result_sha256: backtestSha,
+  backtest_id: "backtest.synthetic",
+  backtest_version: "v1",
+  definition_sha256: "5".repeat(64),
+  published_at: "2026-09-25T08:00:00Z",
+  result_grade: "BOUNDED_SYNTHETIC_BACKTEST",
+  step_count: 2,
+  definition: {
+    selection_policy: "TOP_K_INCLUDE_ALL_TIES_V1",
+    top_k: 1,
+    fill_policy: "NEXT_PINNED_DATE_OPEN_CLOSE_V1",
+    cost_policy: "FIXED_ENTRY_EXIT_BPS_V1",
+    entry_cost_bps: "5",
+    exit_cost_bps: "5",
+    oos_start_signal_date: "2026-09-23",
+    ranking_sequence: [
+      { ranking_sha256: rankingSha, as_of_date: "2026-09-22" },
+      { ranking_sha256: rankingSecondSha, as_of_date: "2026-09-23" },
+      { ranking_sha256: rankingThirdSha, as_of_date: "2026-09-24" },
+    ],
+  },
+  overall: backtestMetrics,
+  in_sample: {
+    step_count: 1, selected_count: 1, fill_count: 1,
+    gross_return: { numerator: "1", denominator: "10" },
+    cost_total: { numerator: "1", denominator: "1000" },
+    net_return: { numerator: "99", denominator: "1000" },
+    max_drawdown: { numerator: "0", denominator: "1" },
+  },
+  out_of_sample: {
+    step_count: 1, selected_count: 1, fill_count: 1,
+    gross_return: { numerator: "-1", denominator: "10" },
+    cost_total: { numerator: "1", denominator: "1000" },
+    net_return: { numerator: "-101", denominator: "1000" },
+    max_drawdown: { numerator: "101", denominator: "1000" },
+  },
+};
+const backtestSteps = {
+  items: [
+    {
+      step_index: 1,
+      signal_ranking_snapshot_sha256: rankingSha,
+      signal_date: "2026-09-22",
+      execution_ranking_snapshot_sha256: rankingSecondSha,
+      execution_date: "2026-09-23",
+      split: "IN_SAMPLE",
+      selected_count: 1,
+      fill_count: 1,
+      gross_return: { numerator: "1", denominator: "10" },
+      cost: { numerator: "1", denominator: "1000" },
+      net_return: { numerator: "99", denominator: "1000" },
+      equity_before: { numerator: "1", denominator: "1" },
+      equity_after: { numerator: "1099", denominator: "1000" },
+      cumulative_return: { numerator: "99", denominator: "1000" },
+      peak_equity: { numerator: "1099", denominator: "1000" },
+      drawdown: { numerator: "0", denominator: "1" },
+    },
+    {
+      step_index: 2,
+      signal_ranking_snapshot_sha256: rankingSecondSha,
+      signal_date: "2026-09-23",
+      execution_ranking_snapshot_sha256: rankingThirdSha,
+      execution_date: "2026-09-24",
+      split: "OUT_OF_SAMPLE",
+      selected_count: 1,
+      fill_count: 1,
+      gross_return: { numerator: "-1", denominator: "10" },
+      cost: { numerator: "1", denominator: "1000" },
+      net_return: { numerator: "-101", denominator: "1000" },
+      equity_before: { numerator: "1099", denominator: "1000" },
+      equity_after: { numerator: "988001", denominator: "1000000" },
+      cumulative_return: { numerator: "-11999", denominator: "1000000" },
+      peak_equity: { numerator: "1099", denominator: "1000" },
+      drawdown: { numerator: "101", denominator: "1000" },
+    },
+  ],
+  next_cursor: "next-backtest-steps",
+};
+const backtestFills = {
+  items: [{
+    market: "KOSPI",
+    short_code: "000001",
+    signal_rank: "1",
+    target_weight: { numerator: "1", denominator: "1" },
+    entry_open: "100",
+    exit_close: "110",
+    entry_cost_bps: "5",
+    exit_cost_bps: "5",
+    gross_contribution: { numerator: "1", denominator: "10" },
+    cost_contribution: { numerator: "1", denominator: "1000" },
+    net_contribution: { numerator: "99", denominator: "1000" },
+  }],
+  next_cursor: "next-backtest-fills",
+};
+const backtestEquity = {
+  items: [
+    {
+      sequence_index: 0, label: "Start", execution_date: null, split: null,
+      equity: { numerator: "1", denominator: "1" }, cumulative_return: null,
+      drawdown: { numerator: "0", denominator: "1" },
+    },
+    {
+      sequence_index: 1, label: null, execution_date: "2026-09-23", split: "IN_SAMPLE",
+      equity: { numerator: "1099", denominator: "1000" },
+      cumulative_return: { numerator: "99", denominator: "1000" },
+      drawdown: { numerator: "0", denominator: "1" },
+    },
+    {
+      sequence_index: 2, label: null, execution_date: "2026-09-24", split: "OUT_OF_SAMPLE",
+      equity: { numerator: "988001", denominator: "1000000" },
+      cumulative_return: { numerator: "-11999", denominator: "1000000" },
+      drawdown: { numerator: "101", denominator: "1000" },
+    },
+  ],
+};
 
 const apiServer = createServer((request, response) => {
   response.setHeader("content-type", "application/json; charset=utf-8");
@@ -271,7 +411,17 @@ const apiServer = createServer((request, response) => {
   } else {
     const url = new URL(request.url ?? "/", "http://127.0.0.1:8000");
     const path = url.pathname;
-    if (path === "/api/v1/research/universes") {
+    if (path === "/api/v1/backtests") {
+      response.end(JSON.stringify(backtestHistory));
+    } else if (path === `/api/v1/backtests/${backtestSha}`) {
+      response.end(JSON.stringify(backtestDetail));
+    } else if (path === `/api/v1/backtests/${backtestSha}/equity`) {
+      response.end(JSON.stringify(backtestEquity));
+    } else if (path === `/api/v1/backtests/${backtestSha}/steps`) {
+      response.end(JSON.stringify(backtestSteps));
+    } else if (/^\/api\/v1\/backtests\/[0-9a-f]{64}\/steps\/[1-9][0-9]*\/fills$/.test(path)) {
+      response.end(JSON.stringify(backtestFills));
+    } else if (path === "/api/v1/research/universes") {
       response.end(JSON.stringify({ items: [universe] }));
     } else if (path === `/api/v1/research/universes/${universeSha}`) {
       response.end(JSON.stringify(universe));
@@ -437,10 +587,78 @@ try {
   assert.equal(await page.getByText("Recent does not indicate current authority", { exact: true }).count(), 1);
   assert.equal(await page.getByText("a".repeat(64), { exact: true }).count(), 1);
   assert.equal(await page.getByText("Restricted / unavailable", { exact: true }).count(), 1);
-  assert.equal(await page.getByText("Ambiguous authority", { exact: true }).count(), 2);
+  assert.equal(await page.getByText("Ambiguous authority", { exact: true }).count(), 1);
+  assert.equal(
+    await page.locator(`.publication-card a[href="/backtests/${backtestSha}"]`).count(),
+    1,
+    "Dashboard Backtest publication must link to its exact result SHA",
+  );
   await assertNoOverflow(1440);
   await assertNoSecrets();
   await page.screenshot({ path: path.join(screenshotRoot, "dashboard-desktop-1440x1000.png"), fullPage: true });
+
+  const backtestsUrl = "http://127.0.0.1:3100/backtests";
+  const backtestDetailUrl = `${backtestsUrl}/${backtestSha}`;
+  await page.goto(backtestsUrl, { waitUntil: "networkidle" });
+  assert.equal(await page.getByRole("heading", { name: "Published Backtests", level: 1 }).count(), 1);
+  assert.equal(await page.locator(".backtest-history-table").isVisible(), true,
+    "published Backtest table should be visible at 1440x1000");
+  assert.equal(await page.locator(".sidebar .nav-link[aria-current='page']").getAttribute("href"), "/backtests");
+  assert.equal(await page.locator(".backtest-history-cards").isVisible(), false,
+    "published Backtest cards should be hidden at 1440x1000");
+  assert.equal(await page.locator(`.backtest-history-table a[href="/backtests/${backtestSha}"]`).count(), 1);
+  assert.equal(await page.locator(`.backtest-history-card a[href="/backtests/${backtestSha}"]`).count(), 1);
+  assert.match(await page.locator("main").innerText(), /Recent published Backtests/);
+  assert.doesNotMatch(await page.locator("main").innerText(), /Best strategy|Top strategy|Winning strategy|Current strategy/i);
+  await assertNoOverflow(1440);
+  await assertNoSecrets();
+  await page.screenshot({ path: path.join(screenshotRoot, "backtests-desktop-1440x1000.png"), fullPage: true });
+
+  await page.getByRole("link", { name: "Open next Backtest history page" }).click();
+  await page.waitForURL((url) => url.pathname === "/backtests" && url.searchParams.get("cursor") === "next-backtest-history");
+  await page.locator('input[name="backtest_id"]').fill("backtest.synthetic");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await page.waitForURL((url) => url.pathname === "/backtests" && url.searchParams.get("backtest_id") === "backtest.synthetic");
+  assert.equal(new URL(page.url()).searchParams.has("cursor"), false,
+    "Backtest filter changes must reset the history cursor");
+
+  await page.goto(backtestDetailUrl, { waitUntil: "networkidle" });
+  assert.equal(await page.getByRole("heading", { name: "Backtest detail", level: 1 }).count(), 1,
+    await page.locator("main").innerText());
+  assert.equal(await page.locator(".backtest-step-table").isVisible(), true,
+    "ordered step table should be visible at 1440x1000");
+  assert.equal(await page.locator(".backtest-step-cards").isVisible(), false,
+    "step cards should be hidden at 1440x1000");
+  assert.equal(await page.locator(".backtest-fill-table").isVisible(), true,
+    "simulated fill table should be visible at 1440x1000");
+  assert.equal(await page.locator(".backtest-fill-cards").isVisible(), false,
+    "fill cards should be hidden at 1440x1000");
+  assert.equal(await page.locator(".backtest-chart svg").count(), 2);
+  assert.equal(await page.locator(".backtest-chart-data-table").count(), 1);
+  assert.equal(await page.locator(`a[href="/research/rankings/${rankingSha}"]`).count(), 1);
+  assert.equal(await page.locator(`a[href="/research/rankings/${rankingSecondSha}"]`).count(), 1);
+  assert.equal(await page.locator(`a[href="/research/rankings/${rankingThirdSha}"]`).count(), 1);
+  assert.match(await page.locator("main").innerText(), /BACKTEST_GRADE_READY=NO/);
+  assert.match(await page.locator("main").innerText(), /not asserted to be the next KRX trading session/i);
+  assert.match(await page.locator("main").innerText(), /not broker execution, a PAPER fill, a LIVE fill, or an actual trade/i);
+  await page.locator(".chart-data-details summary").click();
+  assert.equal(await page.locator(".chart-data-details").getAttribute("open"), "");
+  await assertNoOverflow(1440);
+  await assertNoSecrets();
+  await page.screenshot({ path: path.join(screenshotRoot, "backtest-detail-desktop-1440x1000.png"), fullPage: true });
+
+  await page.getByRole("link", { name: "Open next step page" }).click();
+  await page.waitForURL((url) => url.pathname === `/backtests/${backtestSha}` && url.searchParams.get("step_cursor") === "next-backtest-steps");
+  assert.equal(new URL(page.url()).searchParams.has("split"), false);
+  await page.getByRole("link", { name: "Open next fill page" }).click();
+  await page.waitForURL((url) => url.pathname === `/backtests/${backtestSha}` && url.searchParams.get("fill_cursor") === "next-backtest-fills");
+  await page.locator('.backtest-step-filter select[name="split"]').selectOption("OUT_OF_SAMPLE");
+  await page.getByRole("button", { name: "Apply step filters" }).click();
+  await page.waitForURL((url) => url.pathname === `/backtests/${backtestSha}` && url.searchParams.get("split") === "OUT_OF_SAMPLE");
+  assert.equal(new URL(page.url()).searchParams.has("step_cursor"), false,
+    "Backtest step filter changes must reset the step cursor");
+  assert.equal(new URL(page.url()).searchParams.has("fill_cursor"), false,
+    "Backtest step filter changes must reset the selected step fill cursor");
 
   await page.goto(researchUrl, { waitUntil: "networkidle" });
   assert.equal(await page.getByRole("heading", { name: "Research", level: 1 }).count(), 1);
@@ -606,6 +824,39 @@ try {
     assert.equal(await page.locator(".factor-observation-cards.mobile-only").isVisible(), true,
       `${viewport.label}: raw-factor cards should be visible`);
     await assertNoOverflow(viewport.width);
+    await page.goto(backtestsUrl, { waitUntil: "networkidle" });
+    assert.equal(await page.locator(".mobile-drawer .nav-link[aria-current='page']").getAttribute("href"), "/backtests",
+      `${viewport.label}: Backtests must be the active mobile navigation destination`);
+    assert.equal(await page.locator(".backtest-history-table").isVisible(), false,
+      `${viewport.label}: wide Backtest history table should be hidden`);
+    assert.equal(await page.locator(".backtest-history-cards").isVisible(), true,
+      `${viewport.label}: published Backtest cards should be visible`);
+    await assertNoOverflow(viewport.width);
+    if (viewport.width === 390) {
+      await page.screenshot({ path: path.join(screenshotRoot, "backtests-mobile-390x844.png"), fullPage: true });
+    }
+    await page.goto(backtestDetailUrl, { waitUntil: "networkidle" });
+    assert.equal(await page.locator(".backtest-step-table").isVisible(), false,
+      `${viewport.label}: wide Backtest steps table should be hidden`);
+    assert.equal(await page.locator(".backtest-step-cards").isVisible(), true,
+      `${viewport.label}: ordered Backtest step cards should be visible`);
+    assert.equal(await page.locator(".backtest-fill-table").isVisible(), false,
+      `${viewport.label}: wide simulated fill table should be hidden`);
+    assert.equal(await page.locator(".backtest-fill-cards").isVisible(), true,
+      `${viewport.label}: simulated fill cards should be visible`);
+    assert.equal(await page.locator(".backtest-chart svg").count(), 2);
+    assert.equal(await page.locator(".backtest-chart-data-table").count(), 1,
+      `${viewport.label}: exact chart data alternative should be available`);
+    assert.equal(await page.locator(".backtest-grade-warning").isVisible(), true);
+    await assertNoOverflow(viewport.width);
+    await assertNoSecrets();
+    if (viewport.width === 390) {
+      await page.screenshot({ path: path.join(screenshotRoot, "backtest-mobile-390x844.png"), fullPage: true });
+    } else if (viewport.width === 375) {
+      await page.screenshot({ path: path.join(screenshotRoot, "backtest-narrow-mobile-375x812.png"), fullPage: true });
+    } else {
+      await page.screenshot({ path: path.join(screenshotRoot, "backtest-tablet-768x1024.png"), fullPage: true });
+    }
     await page.goto(sectorUrl, { waitUntil: "networkidle" });
     assert.equal(await page.locator(".breadth-cards.mobile-only").isVisible(), true,
       `${viewport.label}: breadth summary should stack`);
@@ -680,7 +931,7 @@ try {
 
   assert.deepEqual(browserApiRequests, [], "browser must not call the private FastAPI directly");
   assert.deepEqual(browserErrors, [], "browser runtime must not report uncaught errors");
-  console.log("VISUAL_DESKTOP=PASS VISUAL_MOBILE=PASS VISUAL_NARROW_MOBILE=PASS VISUAL_TABLET=PASS RESEARCH_DESKTOP=PASS UNIVERSE_DESKTOP=PASS FACTOR_DESKTOP=PASS SECTOR_REGIME_DESKTOP=PASS RANKING_DESKTOP=PASS RESEARCH_MOBILE=PASS UNIVERSE_MOBILE=PASS FACTOR_MOBILE=PASS SECTOR_REGIME_MOBILE=PASS RANKING_MOBILE=PASS TIE_RANKS=PASS FILTER_CURSOR_RESET=PASS SOURCE_BREADTH_WORDING=PASS MOBILE_NAV_ACCESSIBILITY=PASS RESPONSIVE_OVERFLOW=PASS CLIENT_SECRET_BOUNDARY=PASS WEB_SERVER_BINDING=LOOPBACK_ONLY");
+  console.log("VISUAL_DESKTOP=PASS VISUAL_MOBILE=PASS VISUAL_NARROW_MOBILE=PASS VISUAL_TABLET=PASS BACKTEST_HISTORY=PASS BACKTEST_DETAIL=PASS BACKTEST_CHART_ACCESSIBILITY=PASS BACKTEST_RESPONSIVE_LAYOUT=PASS RESEARCH_DESKTOP=PASS UNIVERSE_DESKTOP=PASS FACTOR_DESKTOP=PASS SECTOR_REGIME_DESKTOP=PASS RANKING_DESKTOP=PASS RESEARCH_MOBILE=PASS UNIVERSE_MOBILE=PASS FACTOR_MOBILE=PASS SECTOR_REGIME_MOBILE=PASS RANKING_MOBILE=PASS TIE_RANKS=PASS FILTER_CURSOR_RESET=PASS SOURCE_BREADTH_WORDING=PASS MOBILE_NAV_ACCESSIBILITY=PASS RESPONSIVE_OVERFLOW=PASS CLIENT_SECRET_BOUNDARY=PASS WEB_SERVER_BINDING=LOOPBACK_ONLY");
 } finally {
   if (browser) await browser.close();
   if (nextProcess && nextProcess.exitCode === null) {

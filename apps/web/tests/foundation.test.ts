@@ -2,6 +2,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  fetchBacktestDetail,
+  fetchBacktestEquity,
+  fetchBacktestFills,
+  fetchBacktestHistory,
+  fetchBacktestSteps,
   fetchDashboardSummary,
   fetchFactorDetail,
   fetchFactorHistory,
@@ -159,6 +164,139 @@ describe("server-side dashboard API access", () => {
       status: "AVAILABLE", exact_sha256: "c".repeat(64), result_grade: "BOUNDED_RESEARCH",
     });
     expect(result.data.publications.slice(1).every((item) => item.status === "NO_DATA")).toBe(true);
+  });
+
+  it("parses read-only Backtest DTOs with reduced signed fractions and exact lineage", async () => {
+    const sha = "6".repeat(64);
+    const rankings = ["b", "8", "7"].map((character, index) => ({
+      ranking_sha256: character.repeat(64),
+      as_of_date: [`2026-09-22`, `2026-09-23`, `2026-09-24`][index],
+    }));
+    const metrics = {
+      step_count: 2,
+      selected_count: 2,
+      fill_count: 2,
+      gross_return: { numerator: "-1", denominator: "100" },
+      cost_total: { numerator: "1", denominator: "500" },
+      net_return: { numerator: "-11999", denominator: "1000000" },
+      max_drawdown: { numerator: "101", denominator: "1000" },
+    };
+    const detail = {
+      result_sha256: sha,
+      backtest_id: "backtest.synthetic",
+      backtest_version: "v1",
+      definition_sha256: "5".repeat(64),
+      published_at: "2026-09-25T08:00:00Z",
+      result_grade: "BOUNDED_SYNTHETIC_BACKTEST",
+      step_count: 2,
+      definition: {
+        selection_policy: "TOP_K_INCLUDE_ALL_TIES_V1",
+        top_k: 1,
+        fill_policy: "NEXT_PINNED_DATE_OPEN_CLOSE_V1",
+        cost_policy: "FIXED_ENTRY_EXIT_BPS_V1",
+        entry_cost_bps: "5",
+        exit_cost_bps: "5",
+        oos_start_signal_date: "2026-09-23",
+        ranking_sequence: rankings,
+      },
+      overall: metrics,
+      in_sample: {
+        ...metrics, step_count: 1, selected_count: 1, fill_count: 1,
+        gross_return: { numerator: "1", denominator: "10" },
+        cost_total: { numerator: "1", denominator: "1000" },
+        net_return: { numerator: "99", denominator: "1000" },
+        max_drawdown: { numerator: "0", denominator: "1" },
+      },
+      out_of_sample: {
+        ...metrics, step_count: 1, selected_count: 1, fill_count: 1,
+        gross_return: { numerator: "-1", denominator: "10" },
+        cost_total: { numerator: "1", denominator: "1000" },
+        net_return: { numerator: "-101", denominator: "1000" },
+      },
+    };
+    const steps = {
+      items: [1, 2].map((step_index) => ({
+        step_index,
+        signal_ranking_snapshot_sha256: rankings[step_index - 1]?.ranking_sha256,
+        signal_date: rankings[step_index - 1]?.as_of_date,
+        execution_ranking_snapshot_sha256: rankings[step_index]?.ranking_sha256,
+        execution_date: rankings[step_index]?.as_of_date,
+        split: step_index === 1 ? "IN_SAMPLE" : "OUT_OF_SAMPLE",
+        selected_count: 1,
+        fill_count: 1,
+        gross_return: { numerator: step_index === 1 ? "1" : "-1", denominator: "10" },
+        cost: { numerator: "1", denominator: "1000" },
+        net_return: { numerator: step_index === 1 ? "99" : "-101", denominator: "1000" },
+        equity_before: { numerator: step_index === 1 ? "1" : "1099", denominator: step_index === 1 ? "1" : "1000" },
+        equity_after: { numerator: step_index === 1 ? "1099" : "988001", denominator: step_index === 1 ? "1000" : "1000000" },
+        cumulative_return: { numerator: step_index === 1 ? "99" : "-11999", denominator: step_index === 1 ? "1000" : "1000000" },
+        peak_equity: { numerator: "1099", denominator: "1000" },
+        drawdown: { numerator: step_index === 1 ? "0" : "101", denominator: step_index === 1 ? "1" : "1000" },
+      })),
+      next_cursor: "step-cursor",
+    };
+    const fills = {
+      items: [{
+        market: "KOSPI", short_code: "000001", signal_rank: "1",
+        target_weight: { numerator: "1", denominator: "1" },
+        entry_open: "100", exit_close: "110", entry_cost_bps: "5", exit_cost_bps: "5",
+        gross_contribution: { numerator: "1", denominator: "10" },
+        cost_contribution: { numerator: "1", denominator: "1000" },
+        net_contribution: { numerator: "99", denominator: "1000" },
+      }],
+      next_cursor: null,
+    };
+    const equity = {
+      items: [
+        { sequence_index: 0, label: "Start", execution_date: null, split: null,
+          equity: { numerator: "1", denominator: "1" }, cumulative_return: null,
+          drawdown: { numerator: "0", denominator: "1" } },
+        { sequence_index: 1, label: null, execution_date: "2026-09-23", split: "IN_SAMPLE",
+          equity: { numerator: "1099", denominator: "1000" },
+          cumulative_return: { numerator: "99", denominator: "1000" },
+          drawdown: { numerator: "0", denominator: "1" } },
+        { sequence_index: 2, label: null, execution_date: "2026-09-24", split: "OUT_OF_SAMPLE",
+          equity: { numerator: "988001", denominator: "1000000" },
+          cumulative_return: { numerator: "-11999", denominator: "1000000" },
+          drawdown: { numerator: "101", denominator: "1000" } },
+      ],
+    };
+    const responses = new Map<string, unknown>([
+      ["/api/v1/backtests", { items: [{
+        result_sha256: sha, backtest_id: "backtest.synthetic", backtest_version: "v1",
+        published_at: "2026-09-25T08:00:00Z", result_grade: "BOUNDED_SYNTHETIC_BACKTEST",
+        step_count: 2, definition_sha256: "5".repeat(64),
+      }], next_cursor: null }],
+      [`/api/v1/backtests/${sha}`, detail],
+      [`/api/v1/backtests/${sha}/steps`, steps],
+      [`/api/v1/backtests/${sha}/steps/1/fills`, fills],
+      [`/api/v1/backtests/${sha}/equity`, equity],
+    ]);
+    const fetcher: typeof fetch = async (input) => {
+      const body = responses.get(new URL(String(input)).pathname);
+      return body === undefined
+        ? Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 })
+        : Response.json(body);
+    };
+
+    expect((await fetchBacktestHistory("http://localhost:8000", {}, fetcher)).state).toBe("loaded");
+    const parsedDetail = await fetchBacktestDetail("http://localhost:8000", sha, fetcher);
+    expect(parsedDetail.state).toBe("loaded");
+    if (parsedDetail.state === "loaded") {
+      expect(parsedDetail.data.overall.net_return).toEqual({ numerator: "-11999", denominator: "1000000" });
+      expect(parsedDetail.data.definition.ranking_sequence).toHaveLength(3);
+    }
+    expect((await fetchBacktestSteps("http://localhost:8000", sha, {}, fetcher)).state).toBe("loaded");
+    expect((await fetchBacktestFills("http://localhost:8000", sha, 1, {}, fetcher)).state).toBe("loaded");
+    expect((await fetchBacktestEquity("http://localhost:8000", sha, fetcher)).state).toBe("loaded");
+
+    const unreducedDetailFetcher: typeof fetch = async () => Response.json({
+      ...detail,
+      overall: { ...metrics, max_drawdown: { numerator: "110999", denominator: "1099000" } },
+    });
+    expect(await fetchBacktestDetail("http://localhost:8000", sha, unreducedDetailFetcher)).toEqual({
+      state: "invalid_response",
+    });
   });
 
   it("handles database unavailability without leaking error details", async () => {
