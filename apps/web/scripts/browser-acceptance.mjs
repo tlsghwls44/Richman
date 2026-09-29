@@ -485,9 +485,14 @@ try {
   await assertNoSecrets();
   await page.screenshot({ path: path.join(screenshotRoot, "ranking-desktop-1440x1000.png"), fullPage: true });
 
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(factorUrl, { waitUntil: "networkidle" });
   assert.equal(await page.getByRole("heading", { name: "Factors", level: 1 }).count(), 1);
   assert.equal(await page.locator(".factor-table tbody tr").count(), 3);
+  assert.equal(await page.locator(".research-table-wrap.desktop-only").isVisible(), true,
+    "desktop Factor observations table should be visible at 1440x1000");
+  assert.equal(await page.locator(".factor-observation-cards.mobile-only").isVisible(), false,
+    "mobile Factor observation cards should be hidden at 1440x1000");
   assert.equal(await page.locator(".raw-integer").first().getAttribute("title"), largeExactInteger);
   assert.equal(await page.locator(".lineage-sha-link").getAttribute("href"), `/research/universes/${universeSha}`);
   assert.match(await page.locator(".research-boundary-note").innerText(), /raw research inputs/i);
@@ -502,9 +507,22 @@ try {
   await assertNoSecrets();
   await page.screenshot({ path: path.join(screenshotRoot, "factors-desktop-1440x1000.png"), fullPage: true });
 
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(sectorUrl, { waitUntil: "networkidle" });
   assert.equal(await page.getByRole("heading", { name: "Sector / Regime", level: 1 }).count(), 1);
   assert.equal(await page.locator(".breadth-table tbody tr").count(), 1);
+  for (const tableSelector of [".breadth-table", ".composition-table", ".assignment-table"]) {
+    assert.equal(await page.locator(tableSelector).isVisible(), true,
+      `${tableSelector} should be visible at 1440x1000`);
+  }
+  for (const cardSelector of [
+    ".breadth-cards.mobile-only",
+    ".sector-exposure-cards.mobile-only",
+    ".sector-assignment-cards.mobile-only",
+  ]) {
+    assert.equal(await page.locator(cardSelector).isVisible(), false,
+      `${cardSelector} should be hidden at 1440x1000`);
+  }
   assert.equal(await page.locator(".breadth-table").getByText("-1/3", { exact: true }).count(), 2);
   assert.match(await page.locator("main").innerText(), /Negative source breadth/);
   assert.match(await page.locator("main").innerText(), /Ranking composition/);
@@ -583,17 +601,23 @@ try {
     await page.goto(factorUrl, { waitUntil: "networkidle" });
     assert.equal(await page.locator(".factor-observation-card").count(), 3,
       `${viewport.label}: raw-factor cards should render`);
-    assert.equal(await page.locator(".research-table-wrap").isVisible(), false,
+    assert.equal(await page.locator(".research-table-wrap.desktop-only").isVisible(), false,
       `${viewport.label}: wide factor table should be hidden`);
+    assert.equal(await page.locator(".factor-observation-cards.mobile-only").isVisible(), true,
+      `${viewport.label}: raw-factor cards should be visible`);
     await assertNoOverflow(viewport.width);
     await page.goto(sectorUrl, { waitUntil: "networkidle" });
-    assert.equal(await page.locator(".breadth-cards").isVisible(), true,
+    assert.equal(await page.locator(".breadth-cards.mobile-only").isVisible(), true,
       `${viewport.label}: breadth summary should stack`);
+    assert.equal(await page.locator(".sector-exposure-cards.mobile-only").isVisible(), true,
+      `${viewport.label}: composition cards should be visible`);
+    assert.equal(await page.locator(".sector-assignment-cards.mobile-only").isVisible(), true,
+      `${viewport.label}: assignment cards should be visible`);
     assert.equal(await page.locator(".sector-exposure-card").count(), 2,
       `${viewport.label}: composition cards should render`);
     assert.equal(await page.locator(".sector-assignment-card").count(), 3,
       `${viewport.label}: assignment cards should render`);
-    assert.equal(await page.locator(".research-table-wrap:visible").count(), 0,
+    assert.equal(await page.locator(".research-table-wrap.desktop-only:visible").count(), 0,
       `${viewport.label}: wide Sector / Regime tables should be hidden`);
     await assertNoOverflow(viewport.width);
     if (viewport.width === 390) {

@@ -266,11 +266,12 @@ h1, h2, h3, p { overflow-wrap: anywhere; }
 /* Phase 11B2 Factors and Sector / Regime */
 .factor-table code, .composition-table code { font-family: "SFMono-Regular", Consolas, monospace; font-size: 10px; overflow-wrap: anywhere; }
 .raw-integer { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.factor-observation-cards, .sector-exposure-cards, .sector-assignment-cards { display: grid; gap: 9px; }
+.factor-observation-cards, .sector-exposure-cards, .sector-assignment-cards { gap: 9px; }
 .factor-observation-card, .sector-exposure-card, .sector-assignment-card { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); box-shadow: var(--shadow); }
 .factor-card-identity { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 5px; }
 .factor-card-identity strong { font-family: "SFMono-Regular", Consolas, monospace; font-size: 18px; letter-spacing: .02em; }
-.factor-observation-card dl, .sector-exposure-card dl, .sector-assignment-card dl, .breadth-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 13px 0 0; }
+.factor-observation-card dl, .sector-exposure-card dl, .sector-assignment-card dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 13px 0 0; }
+.breadth-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 13px 0 0; }
 .factor-observation-card dl > div, .sector-exposure-card dl > div, .sector-assignment-card dl > div, .breadth-cards > div { min-width: 0; }
 .factor-observation-card dt, .sector-exposure-card dt, .sector-assignment-card dt, .breadth-cards dt { color: var(--muted); font-size: 10px; line-height: 1.4; }
 .factor-observation-card dd, .sector-exposure-card dd, .sector-assignment-card dd, .breadth-cards dd { min-width: 0; margin: 4px 0 0; color: var(--ink); font-size: 11px; font-weight: 600; overflow-wrap: anywhere; }
