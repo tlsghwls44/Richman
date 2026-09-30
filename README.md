@@ -25,25 +25,36 @@ Market Data, Universe, Factor, Ranking, Portfolio, Strategy, Risk, OMS, Executio
 
 ## Project Progress
 
+| Phase 11 package | Current status |
+| --- | --- |
+| 11A Dashboard / System | COMPLETE (accepted) |
+| 11B Research: Universe → Factors → Ranking → Sector / Regime | COMPLETE (11B1 and 11B2 accepted) |
+| 11C Backtest | IMPLEMENTED_AND_ACCEPTANCE_PENDING_MERGE (PR #53 open) |
+
+`PHASE_11B2_ACCEPTANCE=PASS`, `PHASE_11B_COMPLETE=YES`, and `PHASE_11_COMPLETE=NO`.
+
 ### Phase 11B1 Research Universe and Ranking (accepted)
 
 The 11B1 package adds `/research`, `/research/universes/[sha]`, and `/research/rankings/[sha]`, with read-only APIs for published Universe history, exact Universe metadata and membership decisions, published Ranking history, exact Ranking lineage, and paginated entries with factor contributions. It reuses the Phase 11A local-only request gate, shared current-rights authority, loopback API client, and PostgreSQL read-only transaction dependency.
 
 The research pages describe published, bounded-grade records. They do not imply a recommendation, alpha, live market state, or broker authority. Company-name authority is unavailable, so securities are identified by market and short code, with persisted standard code only where present. Membership and entry lists use bounded keyset pagination with URL filters and cursors. Exact rational values and large integers remain decimal strings; persisted competition ranks retain ties such as `1, 1, 3`.
 
-The 11B1 package used desktop semantic tables and mobile Universe/Ranking cards without adding table, chart, or state libraries. It did not complete Phase 11B or Phase 11; Phase 11B2 supplies the remaining local detail routes, with final completion gated on CI acceptance and merge.
+The 11B1 package used desktop semantic tables and mobile Universe/Ranking cards without adding table, chart, or state libraries. It did not complete Phase 11B or Phase 11. Phase 11B2 subsequently supplied the remaining detail routes and was merged through PR #52 as `fccfb102f43d615839ef8b2135d24af12cb9aed6`; post-merge Foundation CI Run #172 passed. Phase 11B is complete; Phase 11 remains incomplete.
 
 Phase 11B1 was accepted in PR #51 after Foundation CI Run #165 passed on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 tests passed, 0 skipped, and 3 warnings. PostgreSQL route acceptance and browser visual/accessibility acceptance passed. Browser evidence covers 1440x1000, 768x1024, 390x844, and 375x812; Research, Universe, Ranking, competition ties, filter/cursor behavior, mobile navigation, responsive overflow, and client-secret isolation passed. Screenshots are retained in the phase11b1-browser-acceptance artifact.
 
+```text
 PHASE_11B1_ACCEPTANCE=PASS
-PHASE_11B_COMPLETE=NO
+PHASE_11B2_ACCEPTANCE=PASS
+PHASE_11B_COMPLETE=YES
 PHASE_11_COMPLETE=NO
-NEXT_RECOMMENDED_WORK=PHASE_11B2_FACTORS_SECTOR_REGIME_CI_ACCEPTANCE_AND_MERGE
+NEXT_RECOMMENDED_WORK=PHASE_11C_BACKTEST_FINAL_ACCEPTANCE_AND_MERGE
+```
 
 ### Current Position
 
-- Current Phase: Phase 11A and Phase 11B1 are accepted; Phase 11B2 is locally implemented for CI acceptance. Phase 11B requires CI acceptance and merge; Phase 11 remains incomplete.
-- Accepted packages: P2-00 through P2-10; Phases 3-10; Phase 11A; Phase 11B1. Phase 11B2 is not merged.
+- Current Phase: Phase 11A and Phase 11B are accepted. Phase 11C Backtest is under final acceptance; PR #53 merge and post-merge CI are pending. Phase 11 remains incomplete.
+- Accepted packages: P2-00 through P2-10; Phases 3-10; Phase 11A; Phase 11B1 and Phase 11B2. PR #52 is merged and its post-merge Foundation CI Run #172 passed.
 
 
 ## Phase 11B2 Factors and Sector / Regime
@@ -54,9 +65,9 @@ Factor history, exact detail, and observations are served by `GET /api/v1/resear
 
 `SIZE_MARKET_CAP_RAW` v1 and `LIQUIDITY_TRADING_VALUE_RAW` v1 are raw KRW inputs; `ACTIVITY_VOLUME_RAW` v1 is a raw SHARES input. Raw values are canonical non-negative decimal strings and have no direction, preference, ranking, alpha, or expected-return meaning. Signed exact fractions are reserved for breadth values; Ranking and composition fractions remain unsigned. Persisted `source_sector_label` values are shown exactly as stored and are not normalized, translated, or mapped to taxonomy. Classification wording is bounded source breadth.
 
-The APIs reuse loopback-only security, PostgreSQL read-only sessions, and shared current display rights. No migration, publication builder, provider request, broker credentials, company-name lookup, chart/table/state library, or trading action is added. `PHASE_11B2_IMPLEMENTATION_READY_FOR_CI=YES` means local readiness only. Phase 11B becomes complete only after CI acceptance and merge; Phase 11 remains incomplete.
+The APIs reuse loopback-only security, PostgreSQL read-only sessions, and shared current display rights. No migration, publication builder, provider request, broker credentials, company-name lookup, chart/table/state library, or trading action is added. Phase 11B2 is accepted and merged through PR #52; post-merge Foundation CI Run #172 passed. `PHASE_11B_COMPLETE=YES`; Phase 11 remains incomplete.
 
-### Phase 11C Backtest read surfaces (local implementation)
+### Phase 11C Backtest read surfaces (final acceptance pending)
 
 Phase 11C adds `/backtests` and `/backtests/[sha]`, plus GET-only history, exact detail, ordered step, simulated fill, and equity APIs. The detail read verifies canonical Definition and Ranking sequence authority, the exact canonical `BacktestResult`, metric hashes, all persisted steps and fills, and current rights for every exact Ranking and its pinned source datasets before returning DTOs. It does not run a Backtest builder or expose canonical bytes.
 
@@ -64,4 +75,8 @@ Only stored `step_count`, `selected_count`, `fill_count`, `gross_return`, `cost_
 
 Execution means the next Ranking date in the pinned sequence, not necessarily the next KRX trading session. `FIXED_ENTRY_EXIT_BPS_V1` is a reproducible research assumption, not a verified exchange fee, Korean tax, or broker commission schedule. Fill rows are simulated research fills and are not broker, PAPER, LIVE, or actual trades. Native accessible SVG charts use fixed-point BigInt coordinate scaling and retain exact rational table alternatives. Read limits are 10,000 steps, 50,000 total fills, and 64 MiB per canonical artifact.
 
-Local Phase 11C readiness is tracked separately from CI acceptance and merge. `BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, and `PHASE_11_COMPLETE=NO` remain in force. See [Phase 11 Dashboard and Backtest implementation](docs/phase11/DASHBOARD.md).
+Phase 11C implementation is present in open PR #53. `PHASE_11C_IMPLEMENTATION_READY_FOR_CI=YES`; final acceptance remains gated on exact-head CI, merge, and post-merge CI.
+
+Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. After this docs commit, Run #175 is not final merge authorization: Foundation CI must pass on the actual new PR head and subsequently on the main merge SHA.
+
+`BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, and `PHASE_11_COMPLETE=NO` remain in force. See [Phase 11 Dashboard and Backtest implementation](docs/phase11/DASHBOARD.md).

@@ -1,16 +1,30 @@
 # Phase 11A Dashboard shell and read API foundation
 
-Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. Phase 11B1 adds the Research landing, exact Universe membership, and exact Ranking entries with factor contributions. Phase 11B2 adds exact Factor and Sector / Regime detail. Local implementation readiness is distinct from Phase 11B acceptance, which requires CI acceptance and merge. Phase 11 is incomplete; Backtest read-only implementation is local and awaits CI acceptance and merge, as do Portfolio and Orders detail.
+Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. Phase 11B1 adds the Research landing, exact Universe membership, and exact Ranking entries with factor contributions. Phase 11B2 adds exact Factor and Sector / Regime detail. Phase 11B2 is accepted and merged through PR #52, with post-merge Foundation CI Run #172 PASS; Phase 11B is complete. Phase 11 is incomplete. Backtest exact-head Foundation CI Run #175 passed; final acceptance, PR #53 merge, and post-merge CI remain pending. Portfolio and Orders detail are not implemented.
+
+## Current Phase 11 lifecycle
+
+| Phase 11 package | Current status |
+| --- | --- |
+| 11A Dashboard / System | COMPLETE (accepted) |
+| 11B Research: Universe → Factors → Ranking → Sector / Regime | COMPLETE (11B1 and 11B2 accepted) |
+| 11C Backtest | IMPLEMENTED_AND_ACCEPTANCE_PENDING_MERGE (PR #53 open) |
+
+`PHASE_11B2_ACCEPTANCE=PASS`, `PHASE_11B_COMPLETE=YES`, and `PHASE_11_COMPLETE=NO`.
 
 ## Phase 11B1 acceptance closeout
 
-PHASE_11B1_ACCEPTANCE=PASS  
-PHASE_11B_COMPLETE=NO  
+The statuses below record the historical PR #51 closeout. Phase 11B2 subsequently completed Phase 11B through merged PR #52 and successful post-merge Foundation CI Run #172.
+
+```text
+PHASE_11B1_ACCEPTANCE=PASS
+PHASE_11B_COMPLETE_AT_PR_51=NO
 PHASE_11_COMPLETE=NO
+```
 
 PR #51 passed Foundation CI Run #165 on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 backend tests passed with 0 skipped and 3 warnings. PostgreSQL integration exercised published Universe and Ranking history/detail plus filtered child paging, rights revocation, exact SHA handling, persisted competition ranks 1, 1, 3, large exact integers, and the actual FastAPI read-only session boundary. Browser visual/accessibility acceptance passed for Dashboard/System regression, Research landing, Universe detail, and Ranking detail at 1440x1000, 768x1024, 390x844, and 375x812.
 
-The accepted 11B1 scope is local read-only Research. Factor detail and Sector / Regime detail are added in 11B2; Phase 11B and Phase 11 remain incomplete until the 11B2 CI acceptance and merge.
+The accepted 11B1 scope is local read-only Research. Factor detail and Sector / Regime detail were added in 11B2. At the PR #51 closeout, Phase 11B and Phase 11 remained incomplete. Phase 11B2 later completed Phase 11B; Phase 11 remains incomplete.
 
 ## Scope and security boundary
 
@@ -122,7 +136,7 @@ Breadth values are persisted and verified against exact Ranking membership and `
 
 Desktop uses semantic tables; mobile uses stacked Factor observation, breadth, composition, and assignment cards. Filters and cursors are query parameters, and changed filters reset their own cursor. Tables, charts, and state libraries are not added. Exact lineage and complete child integrity are checked before responses; invalid filters/cursors return sanitized 422, missing/unpublished/restricted publications return generic 404, database unavailability returns 503, and integrity failures return sanitized 500 with request ID.
 
-The APIs keep the existing loopback-only security gate, `get_read_session()`, PostgreSQL read-only transaction, and shared current display-rights evaluator. `MIGRATION_CHANGED=NO`. No publication builder, KIS/provider request, broker credential, external company-name lookup, order action, PAPER/LIVE control, or synthetic runtime finance data is used. `PHASE_11B2_IMPLEMENTATION_READY_FOR_CI=YES` means local package readiness only. `PHASE_11B_COMPLETE=YES` requires CI acceptance and merge. `PHASE_11_COMPLETE=NO`.
+The APIs keep the existing loopback-only security gate, `get_read_session()`, PostgreSQL read-only transaction, and shared current display-rights evaluator. `MIGRATION_CHANGED=NO`. No publication builder, KIS/provider request, broker credential, external company-name lookup, order action, PAPER/LIVE control, or synthetic runtime finance data is used. Phase 11B2 is accepted and merged through PR #52, with post-merge Foundation CI Run #172 PASS. `PHASE_11B_COMPLETE=YES`. `PHASE_11_COMPLETE=NO`.
 
 ## Phase 11C Backtest implementation
 
@@ -152,4 +166,8 @@ The fill policy is described as execution on the next Ranking date in the pinned
 
 Equity and drawdown use responsive native SVG without a chart library. Coordinates are deterministically scaled from exact rational values with BigInt before bounded SVG coordinate conversion. Each chart has a caption, screen-reader description, non-color split markers, and an exact-data table alternative. Desktop history/step/fill tables switch to cards at tablet/mobile sizes. No chart, table, or global-state dependency is added. Sensitive provenance remains collapsed and canonical/provider bytes are never exposed.
 
-Phase 11C preserves local-only unauthenticated access, loopback-only web/API binding, and the closed remote dashboard gate. `MIGRATION_CHANGED=NO`; repository migration head remains `0012_phase10_kis_paper_adapter`. `PHASE_11C_IMPLEMENTATION_READY_FOR_CI=YES` means local implementation readiness only; it does not mean Phase 11C acceptance or Phase 11 completion. `PHASE_11_COMPLETE=NO`. Next work is `PHASE_11C_BACKTEST_CI_ACCEPTANCE_AND_MERGE`.
+Phase 11C preserves local-only unauthenticated access, loopback-only web/API binding, and the closed remote dashboard gate. `MIGRATION_CHANGED=NO`; repository migration head remains `0012_phase10_kis_paper_adapter`. Phase 11C implementation is present in open PR #53. `PHASE_11C_IMPLEMENTATION_READY_FOR_CI=YES`; final acceptance remains gated on exact-head CI, merge, and post-merge CI.
+
+Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. After this docs commit, Run #175 is not final merge authorization: Foundation CI must pass on the actual new PR head and subsequently on the main merge SHA.
+
+`PHASE_11_COMPLETE=NO`. Current work is `PHASE_11C_BACKTEST_FINAL_ACCEPTANCE_AND_MERGE`. Only after final acceptance, merge, and post-merge CI PASS may next work advance to `PHASE_11D_PORTFOLIO_READ_ONLY_IMPLEMENTATION_AUDIT`.
