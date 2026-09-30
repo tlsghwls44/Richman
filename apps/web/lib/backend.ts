@@ -231,6 +231,120 @@ export interface SectorExposurePage {
   next_cursor: string | null;
 }
 
+export type BacktestSplit = "IN_SAMPLE" | "OUT_OF_SAMPLE";
+
+export interface BacktestHistoryItem {
+  result_sha256: string;
+  backtest_id: string;
+  backtest_version: string;
+  published_at: string;
+  result_grade: "BOUNDED_SYNTHETIC_BACKTEST";
+  step_count: number;
+  definition_sha256: string;
+}
+
+export interface BacktestHistory {
+  items: BacktestHistoryItem[];
+  next_cursor: string | null;
+}
+
+export interface BacktestRankingRef {
+  ranking_sha256: string;
+  as_of_date: string;
+}
+
+export interface BacktestDefinitionDto {
+  selection_policy: "TOP_K_INCLUDE_ALL_TIES_V1";
+  top_k: number;
+  fill_policy: "NEXT_PINNED_DATE_OPEN_CLOSE_V1";
+  cost_policy: "FIXED_ENTRY_EXIT_BPS_V1";
+  entry_cost_bps: string;
+  exit_cost_bps: string;
+  oos_start_signal_date: string;
+  ranking_sequence: BacktestRankingRef[];
+}
+
+export interface BacktestMetricsDto {
+  step_count: number;
+  selected_count: number;
+  fill_count: number;
+  gross_return: SignedExactRationalValue;
+  cost_total: SignedExactRationalValue;
+  net_return: SignedExactRationalValue;
+  max_drawdown: SignedExactRationalValue;
+}
+
+export interface BacktestDetail {
+  result_sha256: string;
+  backtest_id: string;
+  backtest_version: string;
+  definition_sha256: string;
+  published_at: string;
+  result_grade: "BOUNDED_SYNTHETIC_BACKTEST";
+  step_count: number;
+  definition: BacktestDefinitionDto;
+  overall: BacktestMetricsDto;
+  in_sample: BacktestMetricsDto;
+  out_of_sample: BacktestMetricsDto;
+}
+
+export interface BacktestStepValue {
+  step_index: number;
+  signal_ranking_snapshot_sha256: string;
+  signal_date: string;
+  execution_ranking_snapshot_sha256: string;
+  execution_date: string;
+  split: BacktestSplit;
+  selected_count: number;
+  fill_count: number;
+  gross_return: SignedExactRationalValue;
+  cost: SignedExactRationalValue;
+  net_return: SignedExactRationalValue;
+  equity_before: SignedExactRationalValue;
+  equity_after: SignedExactRationalValue;
+  cumulative_return: SignedExactRationalValue;
+  peak_equity: SignedExactRationalValue;
+  drawdown: SignedExactRationalValue;
+}
+
+export interface BacktestStepPage {
+  items: BacktestStepValue[];
+  next_cursor: string | null;
+}
+
+export interface BacktestFillValue {
+  market: string;
+  short_code: string;
+  signal_rank: string;
+  target_weight: ExactRationalValue;
+  entry_open: string;
+  exit_close: string;
+  entry_cost_bps: string;
+  exit_cost_bps: string;
+  gross_contribution: SignedExactRationalValue;
+  cost_contribution: SignedExactRationalValue;
+  net_contribution: SignedExactRationalValue;
+}
+
+export interface BacktestFillPage {
+  items: BacktestFillValue[];
+  next_cursor: string | null;
+}
+
+export interface BacktestEquityPoint {
+  sequence_index: number;
+  label: string | null;
+  execution_date: string | null;
+  split: BacktestSplit | null;
+  equity: SignedExactRationalValue;
+  cumulative_return: SignedExactRationalValue | null;
+  drawdown: SignedExactRationalValue;
+}
+
+export interface BacktestEquity {
+  items: BacktestEquityPoint[];
+}
+
 export interface ResearchFetchOptions {
   limit?: number;
   cursor?: string;
@@ -241,10 +355,14 @@ export interface ResearchFetchOptions {
   rank_max?: string;
   factor_id?: string;
   source_sector_label?: string;
+  split?: string;
+  signal_date_from?: string;
+  signal_date_to?: string;
 }
 
 export interface HistoryOptions {
   limit?: number;
+  cursor?: string;
   universe_id?: string;
   universe_version?: string;
   ranking_id?: string;
@@ -257,6 +375,11 @@ export interface HistoryOptions {
   ranking_snapshot_sha256?: string;
   market?: string;
   as_of_date?: string;
+  backtest_id?: string;
+  backtest_version?: string;
+  result_grade?: string;
+  published_from?: string;
+  published_to?: string;
 }
 
 export type ResearchFetchResult<T> =
@@ -791,6 +914,248 @@ function parseSectorExposurePage(value: unknown): SectorExposurePage | null {
   return { items, next_cursor: value.next_cursor };
 }
 
+function parseBacktestHistoryItem(value: unknown): BacktestHistoryItem | null {
+  if (
+    !isRecord(value) ||
+    typeof value.result_sha256 !== "string" || !RESEARCH_SHA.test(value.result_sha256) ||
+    !isText(value.backtest_id) || !isText(value.backtest_version) ||
+    !isTimestamp(value.published_at) || value.result_grade !== "BOUNDED_SYNTHETIC_BACKTEST" ||
+    typeof value.step_count !== "number" || !Number.isInteger(value.step_count) ||
+    value.step_count < 2 || value.step_count > 10_000 ||
+    typeof value.definition_sha256 !== "string" || !RESEARCH_SHA.test(value.definition_sha256)
+  ) return null;
+  return {
+    result_sha256: value.result_sha256,
+    backtest_id: value.backtest_id,
+    backtest_version: value.backtest_version,
+    published_at: value.published_at,
+    result_grade: "BOUNDED_SYNTHETIC_BACKTEST",
+    step_count: value.step_count,
+    definition_sha256: value.definition_sha256,
+  };
+}
+
+function parseBacktestHistory(value: unknown): BacktestHistory | null {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 50) return null;
+  const items = value.items.map(parseBacktestHistoryItem);
+  if (items.some((item) => item === null) ||
+      !(value.next_cursor === null || isText(value.next_cursor))) return null;
+  return { items: items as BacktestHistoryItem[], next_cursor: value.next_cursor };
+}
+
+function parseBacktestMetrics(value: unknown): BacktestMetricsDto | null {
+  if (!isRecord(value)) return null;
+  const count = (key: string, maximum: number): number | null => {
+    const candidate = value[key];
+    return typeof candidate === "number" && Number.isInteger(candidate) &&
+      candidate >= 0 && candidate <= maximum ? candidate : null;
+  };
+  const stepCount = count("step_count", 10_000);
+  const selectedCount = count("selected_count", 50_000);
+  const fillCount = count("fill_count", 50_000);
+  const grossReturn = parseSignedRational(value.gross_return);
+  const costTotal = parseSignedRational(value.cost_total);
+  const netReturn = parseSignedRational(value.net_return);
+  const maxDrawdown = parseSignedRational(value.max_drawdown);
+  if (
+    stepCount === null || selectedCount === null || fillCount === null ||
+    !grossReturn || !costTotal || BigInt(costTotal.numerator) < BigInt(0) ||
+    !netReturn || !maxDrawdown || BigInt(maxDrawdown.numerator) < BigInt(0) ||
+    BigInt(maxDrawdown.numerator) > BigInt(maxDrawdown.denominator)
+  ) return null;
+  return {
+    step_count: stepCount,
+    selected_count: selectedCount,
+    fill_count: fillCount,
+    gross_return: grossReturn,
+    cost_total: costTotal,
+    net_return: netReturn,
+    max_drawdown: maxDrawdown,
+  };
+}
+
+function parseBacktestDetail(value: unknown): BacktestDetail | null {
+  if (!isRecord(value) || !isRecord(value.definition) || !Array.isArray(value.definition.ranking_sequence)) {
+    return null;
+  }
+  const definition = value.definition as Record<string, unknown>;
+  const rankingSequence = definition.ranking_sequence as unknown[];
+  const refs = rankingSequence.map((item): BacktestRankingRef | null => {
+    if (!isRecord(item) || typeof item.ranking_sha256 !== "string" ||
+        !RESEARCH_SHA.test(item.ranking_sha256) || !isDate(item.as_of_date)) return null;
+    return { ranking_sha256: item.ranking_sha256, as_of_date: item.as_of_date };
+  });
+  const overall = parseBacktestMetrics(value.overall);
+  const inSample = parseBacktestMetrics(value.in_sample);
+  const outOfSample = parseBacktestMetrics(value.out_of_sample);
+  if (
+    typeof value.result_sha256 !== "string" || !RESEARCH_SHA.test(value.result_sha256) ||
+    !isText(value.backtest_id) || !isText(value.backtest_version) ||
+    typeof value.definition_sha256 !== "string" || !RESEARCH_SHA.test(value.definition_sha256) ||
+    !isTimestamp(value.published_at) || value.result_grade !== "BOUNDED_SYNTHETIC_BACKTEST" ||
+    typeof value.step_count !== "number" || !Number.isInteger(value.step_count) ||
+    value.step_count < 2 || value.step_count > 10_000 ||
+    definition.selection_policy !== "TOP_K_INCLUDE_ALL_TIES_V1" ||
+    typeof definition.top_k !== "number" || !Number.isInteger(definition.top_k) || definition.top_k < 1 ||
+    definition.fill_policy !== "NEXT_PINNED_DATE_OPEN_CLOSE_V1" ||
+    definition.cost_policy !== "FIXED_ENTRY_EXIT_BPS_V1" ||
+    typeof definition.entry_cost_bps !== "string" || !EXACT_DECIMAL.test(definition.entry_cost_bps) ||
+    typeof definition.exit_cost_bps !== "string" || !EXACT_DECIMAL.test(definition.exit_cost_bps) ||
+    !isDate(definition.oos_start_signal_date) || refs.some((item) => item === null) ||
+    refs.length !== value.step_count + 1 || refs.length > 10_001 ||
+    !overall || !inSample || !outOfSample ||
+    overall.step_count !== value.step_count ||
+    inSample.step_count + outOfSample.step_count !== overall.step_count ||
+    inSample.fill_count + outOfSample.fill_count !== overall.fill_count
+  ) return null;
+  return {
+    result_sha256: value.result_sha256,
+    backtest_id: value.backtest_id,
+    backtest_version: value.backtest_version,
+    definition_sha256: value.definition_sha256,
+    published_at: value.published_at,
+    result_grade: "BOUNDED_SYNTHETIC_BACKTEST",
+    step_count: value.step_count,
+    definition: {
+      selection_policy: "TOP_K_INCLUDE_ALL_TIES_V1",
+      top_k: definition.top_k,
+      fill_policy: "NEXT_PINNED_DATE_OPEN_CLOSE_V1",
+      cost_policy: "FIXED_ENTRY_EXIT_BPS_V1",
+      entry_cost_bps: definition.entry_cost_bps,
+      exit_cost_bps: definition.exit_cost_bps,
+      oos_start_signal_date: definition.oos_start_signal_date,
+      ranking_sequence: refs as BacktestRankingRef[],
+    },
+    overall,
+    in_sample: inSample,
+    out_of_sample: outOfSample,
+  };
+}
+
+function parseBacktestStep(value: unknown): BacktestStepValue | null {
+  if (!isRecord(value)) return null;
+  const rationals = [
+    "gross_return", "cost", "net_return", "equity_before", "equity_after",
+    "cumulative_return", "peak_equity", "drawdown",
+  ] as const;
+  const parsed = Object.fromEntries(rationals.map((key) => [key, parseSignedRational(value[key])]));
+  if (
+    typeof value.step_index !== "number" || !Number.isInteger(value.step_index) ||
+    value.step_index < 1 || value.step_index > 10_000 ||
+    typeof value.signal_ranking_snapshot_sha256 !== "string" || !RESEARCH_SHA.test(value.signal_ranking_snapshot_sha256) ||
+    !isDate(value.signal_date) ||
+    typeof value.execution_ranking_snapshot_sha256 !== "string" || !RESEARCH_SHA.test(value.execution_ranking_snapshot_sha256) ||
+    !isDate(value.execution_date) ||
+    (value.split !== "IN_SAMPLE" && value.split !== "OUT_OF_SAMPLE") ||
+    typeof value.selected_count !== "number" || !Number.isInteger(value.selected_count) || value.selected_count < 1 || value.selected_count > 50_000 ||
+    typeof value.fill_count !== "number" || !Number.isInteger(value.fill_count) || value.fill_count < 1 || value.fill_count > 50_000 ||
+    value.selected_count !== value.fill_count ||
+    rationals.some((key) => parsed[key] === null)
+  ) return null;
+  return {
+    step_index: value.step_index,
+    signal_ranking_snapshot_sha256: value.signal_ranking_snapshot_sha256,
+    signal_date: value.signal_date,
+    execution_ranking_snapshot_sha256: value.execution_ranking_snapshot_sha256,
+    execution_date: value.execution_date,
+    split: value.split,
+    selected_count: value.selected_count,
+    fill_count: value.fill_count,
+    gross_return: parsed.gross_return as SignedExactRationalValue,
+    cost: parsed.cost as SignedExactRationalValue,
+    net_return: parsed.net_return as SignedExactRationalValue,
+    equity_before: parsed.equity_before as SignedExactRationalValue,
+    equity_after: parsed.equity_after as SignedExactRationalValue,
+    cumulative_return: parsed.cumulative_return as SignedExactRationalValue,
+    peak_equity: parsed.peak_equity as SignedExactRationalValue,
+    drawdown: parsed.drawdown as SignedExactRationalValue,
+  };
+}
+
+function parseBacktestStepPage(value: unknown): BacktestStepPage | null {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100 ||
+      !(value.next_cursor === null || isText(value.next_cursor))) return null;
+  const items = value.items.map(parseBacktestStep);
+  if (items.some((item) => item === null)) return null;
+  return { items: items as BacktestStepValue[], next_cursor: value.next_cursor };
+}
+
+function parseBacktestFill(value: unknown): BacktestFillValue | null {
+  if (!isRecord(value)) return null;
+  const targetWeight = parseRational(value.target_weight);
+  const gross = parseSignedRational(value.gross_contribution);
+  const cost = parseSignedRational(value.cost_contribution);
+  const net = parseSignedRational(value.net_contribution);
+  if (
+    !isText(value.market) || typeof value.short_code !== "string" ||
+    !/^[A-Za-z0-9._:/+-]{1,32}$/.test(value.short_code) ||
+    typeof value.signal_rank !== "string" || !POSITIVE_DECIMAL.test(value.signal_rank) ||
+    !targetWeight || BigInt(targetWeight.numerator) <= BigInt(0) ||
+    typeof value.entry_open !== "string" || !POSITIVE_DECIMAL.test(value.entry_open) ||
+    typeof value.exit_close !== "string" || !POSITIVE_DECIMAL.test(value.exit_close) ||
+    typeof value.entry_cost_bps !== "string" || !EXACT_DECIMAL.test(value.entry_cost_bps) ||
+    typeof value.exit_cost_bps !== "string" || !EXACT_DECIMAL.test(value.exit_cost_bps) ||
+    !gross || !cost || !net || BigInt(cost.numerator) < BigInt(0)
+  ) return null;
+  return {
+    market: value.market,
+    short_code: value.short_code,
+    signal_rank: value.signal_rank,
+    target_weight: targetWeight,
+    entry_open: value.entry_open,
+    exit_close: value.exit_close,
+    entry_cost_bps: value.entry_cost_bps,
+    exit_cost_bps: value.exit_cost_bps,
+    gross_contribution: gross,
+    cost_contribution: cost,
+    net_contribution: net,
+  };
+}
+
+function parseBacktestFillPage(value: unknown): BacktestFillPage | null {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length > 100 ||
+      !(value.next_cursor === null || isText(value.next_cursor))) return null;
+  const items = value.items.map(parseBacktestFill);
+  if (items.some((item) => item === null)) return null;
+  return { items: items as BacktestFillValue[], next_cursor: value.next_cursor };
+}
+
+function parseBacktestEquityPoint(value: unknown): BacktestEquityPoint | null {
+  if (!isRecord(value)) return null;
+  const equity = parseSignedRational(value.equity);
+  const cumulative = value.cumulative_return === null ? null : parseSignedRational(value.cumulative_return);
+  const drawdown = parseSignedRational(value.drawdown);
+  if (
+    typeof value.sequence_index !== "number" || !Number.isInteger(value.sequence_index) ||
+    value.sequence_index < 0 || value.sequence_index > 10_000 ||
+    !(value.label === null || isText(value.label)) ||
+    !(value.execution_date === null || isDate(value.execution_date)) ||
+    !(value.split === null || value.split === "IN_SAMPLE" || value.split === "OUT_OF_SAMPLE") ||
+    !equity || !drawdown || BigInt(drawdown.numerator) < BigInt(0) ||
+    BigInt(drawdown.numerator) > BigInt(drawdown.denominator) ||
+    (value.sequence_index === 0 && (value.label !== "Start" || value.execution_date !== null || value.split !== null || cumulative !== null)) ||
+    (value.sequence_index > 0 && (value.label !== null || value.execution_date === null || value.split === null || cumulative === null))
+  ) return null;
+  return {
+    sequence_index: value.sequence_index,
+    label: value.label,
+    execution_date: value.execution_date,
+    split: value.split,
+    equity,
+    cumulative_return: cumulative,
+    drawdown,
+  };
+}
+
+function parseBacktestEquity(value: unknown): BacktestEquity | null {
+  if (!isRecord(value) || !Array.isArray(value.items) || value.items.length < 3 || value.items.length > 10_001) return null;
+  const items = value.items.map(parseBacktestEquityPoint);
+  if (items.some((item) => item === null)) return null;
+  const points = items as BacktestEquityPoint[];
+  if (points.some((point, index) => point.sequence_index !== index)) return null;
+  return { items: points };
+}
+
 function buildQuery(values: HistoryOptions | ResearchFetchOptions): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) {
@@ -989,6 +1354,74 @@ export function fetchSectorRegimeExposures(
     baseUrl,
     `/api/v1/research/sector-regime-snapshots/${encodeURIComponent(sha)}/exposures${buildQuery(options)}`,
     parseSectorExposurePage,
+    fetcher,
+  );
+}
+
+export function fetchBacktestHistory(
+  baseUrl: string | undefined,
+  options: HistoryOptions = {},
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<BacktestHistory>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/backtests${buildQuery(options)}`,
+    parseBacktestHistory,
+    fetcher,
+  );
+}
+
+export function fetchBacktestDetail(
+  baseUrl: string | undefined,
+  sha: string,
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<BacktestDetail>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/backtests/${encodeURIComponent(sha)}`,
+    parseBacktestDetail,
+    fetcher,
+  );
+}
+
+export function fetchBacktestSteps(
+  baseUrl: string | undefined,
+  sha: string,
+  options: ResearchFetchOptions = {},
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<BacktestStepPage>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/backtests/${encodeURIComponent(sha)}/steps${buildQuery(options)}`,
+    parseBacktestStepPage,
+    fetcher,
+  );
+}
+
+export function fetchBacktestFills(
+  baseUrl: string | undefined,
+  sha: string,
+  stepIndex: number,
+  options: ResearchFetchOptions = {},
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<BacktestFillPage>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/backtests/${encodeURIComponent(sha)}/steps/${stepIndex}/fills${buildQuery(options)}`,
+    parseBacktestFillPage,
+    fetcher,
+  );
+}
+
+export function fetchBacktestEquity(
+  baseUrl: string | undefined,
+  sha: string,
+  fetcher: typeof fetch = fetch,
+): Promise<ResearchFetchResult<BacktestEquity>> {
+  return requestResearch(
+    baseUrl,
+    `/api/v1/backtests/${encodeURIComponent(sha)}/equity`,
+    parseBacktestEquity,
     fetcher,
   );
 }

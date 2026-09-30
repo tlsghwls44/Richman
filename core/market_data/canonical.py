@@ -30,6 +30,8 @@ type DecodedCanonicalValue = (
 MAX_CANONICAL_DECODE_BYTES = 8 * 1024 * 1024
 _MAX_CANONICAL_DECODE_DEPTH = 64
 _MAX_CANONICAL_DECODE_NODES = 100_000
+_HARD_CANONICAL_DECODE_BYTES = 64 * 1024 * 1024
+_HARD_CANONICAL_DECODE_NODES = 3_000_000
 _CANONICAL_DATETIME_RE = re.compile(
     r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z$"
 )
@@ -147,10 +149,10 @@ def _reject_json_constant(_value: str) -> object:
 
 
 def _decode_canonical_value(
-    value: object, *, depth: int, budget: list[int]
+    value: object, *, depth: int, budget: list[int], max_nodes: int
 ) -> DecodedCanonicalValue:
     budget[0] += 1
-    if budget[0] > _MAX_CANONICAL_DECODE_NODES:
+    if budget[0] > max_nodes:
         raise ValueError("canonical JSON exceeds the decoded node limit")
     if depth > _MAX_CANONICAL_DECODE_DEPTH:
         raise ValueError("canonical JSON exceeds the nesting limit")
@@ -167,7 +169,10 @@ def _decode_canonical_value(
             raise ValueError("JSON strings must contain valid Unicode scalar values") from exc
         return value
     if isinstance(value, list):
-        return [_decode_canonical_value(item, depth=depth + 1, budget=budget) for item in value]
+        return [
+            _decode_canonical_value(item, depth=depth + 1, budget=budget, max_nodes=max_nodes)
+            for item in value
+        ]
     if isinstance(value, dict):
         for key in value:
             if not isinstance(key, str):
@@ -240,18 +245,30 @@ def _decode_canonical_value(
                 raise ValueError("mapping keys collide after Unicode NFC normalization")
             normalized_keys.add(normalized_key)
             decoded_mapping[key] = _decode_canonical_value(
-                nested_value, depth=depth + 1, budget=budget
+                nested_value, depth=depth + 1, budget=budget, max_nodes=max_nodes
             )
         return decoded_mapping
     raise TypeError(f"unsupported canonical decoded value type: {type(value).__name__}")
 
 
-def decode_canonical_json_bytes(payload: bytes) -> DecodedCanonicalValue:
-    """Decode the bounded strict JSON subset emitted by the canonical encoder."""
+def decode_canonical_json_bytes(
+    payload: bytes,
+    *,
+    max_bytes: int = MAX_CANONICAL_DECODE_BYTES,
+    max_nodes: int = _MAX_CANONICAL_DECODE_NODES,
+) -> DecodedCanonicalValue:
+    """Decode canonical JSON with defaults unchanged and optional hard-capped limits."""
 
     if not isinstance(payload, bytes):
         raise TypeError("canonical JSON payload must be bytes")
-    if len(payload) > MAX_CANONICAL_DECODE_BYTES:
+    if (
+        type(max_bytes) is not int
+        or not 1 <= max_bytes <= _HARD_CANONICAL_DECODE_BYTES
+        or type(max_nodes) is not int
+        or not 1 <= max_nodes <= _HARD_CANONICAL_DECODE_NODES
+    ):
+        raise ValueError("canonical decoder limits are outside the supported bounds")
+    if len(payload) > max_bytes:
         raise ValueError("canonical JSON payload exceeds the byte limit")
     try:
         text = payload.decode("utf-8", errors="strict")
@@ -266,7 +283,7 @@ def decode_canonical_json_bytes(payload: bytes) -> DecodedCanonicalValue:
         )
     except (json.JSONDecodeError, RecursionError) as exc:
         raise ValueError("invalid or excessively nested canonical JSON") from exc
-    return _decode_canonical_value(parsed, depth=0, budget=[0])
+    return _decode_canonical_value(parsed, depth=0, budget=[0], max_nodes=max_nodes)
 
 
 def _json_lists_to_tuples(value: object) -> object:

@@ -154,6 +154,7 @@ from core.market_data.validation import (
     SYNTHETIC_VALIDATION_PURPOSE,
     SYNTHETIC_VALIDATION_STORAGE,
 )
+from core.read_models.research_common import ResearchIntegrityError
 from core.trading.contracts import (
     NormalizedExecutionObservation,
     NormalizedExternalOrderSnapshot,
@@ -718,8 +719,6 @@ def _persisted_dataset(
                 for code in metric_values
             ]
         elif include_research_ranking_tie_members:
-            if len(business_dates) != 1:
-                raise ValueError("Research API tie fixture requires exactly one date")
             metric_values = {
                 "000001": (9_007_199_254_740_993, 9_007_199_254_740_995, 9_007_199_254_740_997),
                 "000002": (9_007_199_254_740_993, 9_007_199_254_740_995, 9_007_199_254_740_997),
@@ -1909,6 +1908,7 @@ def test_backtest_migration_authority_publication_retry_immutability_rollback_an
             engine,
             store,
             business_dates=dates,
+            include_research_ranking_tie_members=True,
         )
         ranking_snapshots_for_test = []
         for index, business_date in enumerate(dates):
@@ -1973,7 +1973,188 @@ def test_backtest_migration_authority_publication_retry_immutability_rollback_an
         ]
         assert tuple(step.execution_date for step in published.result.steps) == dates[1:]
         assert len(published.result.steps) == 2
-        assert sum(len(step.fills) for step in published.result.steps) == 2
+        assert sum(len(step.fills) for step in published.result.steps) == 4
+
+        second_history_publication = build_backtest(
+            engine=engine,
+            store=store,
+            definition=definition.model_copy(update={"backtest_version": "v2"}),
+        )
+        assert second_history_publication.reused is False
+
+        from core.read_models import backtests as backtest_read_model
+        from services.api import main as api_main
+
+        read_only_modes: list[str] = []
+        write_rejected: list[bool] = []
+        with engine.begin() as connection:
+            published_count_before = connection.execute(
+                select(func.count())
+                .select_from(backtest_runs)
+                .where(backtest_runs.c.backtest_id == definition.backtest_id)
+            ).scalar_one()
+
+        def instrument_detail(session: Session, result_sha256: str) -> Any:
+            detail = backtest_read_model.get_backtest_detail(session, result_sha256)
+            assert str(session.execute(text("SHOW transaction_read_only")).scalar_one()) == "on"
+            if not write_rejected:
+                with pytest.raises(DBAPIError):
+                    with session.begin_nested():
+                        session.execute(
+                            update(backtest_runs)
+                            .where(backtest_runs.c.backtest_result_sha256 == result_sha256)
+                            .values(result_grade="WRITE_MUST_FAIL"),
+                        )
+                write_rejected.append(True)
+            return detail
+
+        monkeypatch.setattr(api_main, "get_backtest_detail", instrument_detail)
+        app = create_app(Settings())
+        with TestClient(app, client=("127.0.0.1", 43121)) as client:
+            api_engine = app.state.database_engine
+            assert api_engine is not None
+
+            def record_backtest_read_only(
+                connection: Any,
+                _cursor: Any,
+                statement: str,
+                _parameters: Any,
+                _context: Any,
+                _executemany: bool,
+            ) -> None:
+                if statement.strip().upper() == "SET TRANSACTION READ ONLY":
+                    read_only_modes.append(
+                        str(connection.exec_driver_sql("SHOW transaction_read_only").scalar_one())
+                    )
+
+            event.listen(api_engine, "after_cursor_execute", record_backtest_read_only)
+            try:
+                history = client.get(
+                    "/api/v1/backtests",
+                    params={"backtest_id": definition.backtest_id, "limit": 1},
+                )
+                history_cursor = history.json()["next_cursor"]
+                history_second_page = client.get(
+                    "/api/v1/backtests",
+                    params={
+                        "backtest_id": definition.backtest_id,
+                        "limit": 1,
+                        "cursor": history_cursor,
+                    },
+                )
+                mismatched_history_cursor = client.get(
+                    "/api/v1/backtests",
+                    params={
+                        "backtest_id": definition.backtest_id,
+                        "backtest_version": "v1",
+                        "limit": 1,
+                        "cursor": history_cursor,
+                    },
+                )
+                detail = client.get(f"/api/v1/backtests/{published.result.backtest_result_sha256}")
+                first_steps = client.get(
+                    f"/api/v1/backtests/{published.result.backtest_result_sha256}/steps",
+                    params={"limit": 1},
+                )
+                assert first_steps.status_code == 200
+                step_cursor = first_steps.json()["next_cursor"]
+                second_steps = client.get(
+                    f"/api/v1/backtests/{published.result.backtest_result_sha256}/steps",
+                    params={"limit": 1, "cursor": step_cursor},
+                )
+                filtered_steps = client.get(
+                    f"/api/v1/backtests/{published.result.backtest_result_sha256}/steps",
+                    params={"split": "OUT_OF_SAMPLE", "signal_date_from": FUTURE_DATE.isoformat()},
+                )
+                mismatched_step_cursor = client.get(
+                    f"/api/v1/backtests/{published.result.backtest_result_sha256}/steps",
+                    params={"limit": 1, "cursor": step_cursor, "split": "OUT_OF_SAMPLE"},
+                )
+                first_fills = client.get(
+                    f"/api/v1/backtests/{published.result.backtest_result_sha256}/steps/1/fills",
+                    params={"limit": 1},
+                )
+                fill_cursor = first_fills.json()["next_cursor"]
+                second_fills = client.get(
+                    f"/api/v1/backtests/{published.result.backtest_result_sha256}/steps/1/fills",
+                    params={"limit": 1, "cursor": fill_cursor},
+                )
+                filtered_fills = client.get(
+                    f"/api/v1/backtests/{published.result.backtest_result_sha256}/steps/1/fills",
+                    params={"market": "KOSPI", "short_code": "000002"},
+                )
+                mismatched_fill_cursor = client.get(
+                    f"/api/v1/backtests/{published.result.backtest_result_sha256}/steps/1/fills",
+                    params={"limit": 1, "cursor": fill_cursor, "market": "KOSDAQ"},
+                )
+                equity = client.get(
+                    f"/api/v1/backtests/{published.result.backtest_result_sha256}/equity"
+                )
+                missing_detail = client.get(f"/api/v1/backtests/{'0' * 64}")
+                malformed_sha = client.get("/api/v1/backtests/NOT_A_SHA")
+            finally:
+                event.remove(api_engine, "after_cursor_execute", record_backtest_read_only)
+
+        assert [
+            response.status_code
+            for response in (
+                history,
+                history_second_page,
+                detail,
+                first_steps,
+                second_steps,
+                filtered_steps,
+                first_fills,
+                second_fills,
+                filtered_fills,
+                equity,
+            )
+        ] == [200] * 10
+        assert mismatched_history_cursor.status_code == 422
+        assert mismatched_step_cursor.status_code == 422
+        assert mismatched_fill_cursor.status_code == 422
+        assert missing_detail.status_code == 404
+        assert malformed_sha.status_code == 422
+        history_payload = history.json()
+        assert [item["result_sha256"] for item in history_payload["items"]] == [
+            second_history_publication.result.backtest_result_sha256
+        ]
+        assert [item["result_sha256"] for item in history_second_page.json()["items"]] == [
+            published.result.backtest_result_sha256
+        ]
+        detail_payload = detail.json()
+        assert detail_payload["result_sha256"] == published.result.backtest_result_sha256
+        assert detail_payload["result_grade"] == "BOUNDED_SYNTHETIC_BACKTEST"
+        assert detail_payload["definition"]["ranking_sequence"][0] == {
+            "ranking_sha256": ranking_snapshots_for_test[0].ranking_snapshot_sha256,
+            "as_of_date": dates[0].isoformat(),
+        }
+        assert "canonical_result" not in detail_payload
+        assert [item["step_index"] for item in first_steps.json()["items"]] == [1]
+        assert [item["step_index"] for item in second_steps.json()["items"]] == [2]
+        assert [item["step_index"] for item in filtered_steps.json()["items"]] == [2]
+        assert first_fills.json()["items"][0]["short_code"] == "000001"
+        assert second_fills.json()["items"][0]["short_code"] == "000002"
+        assert [item["short_code"] for item in filtered_fills.json()["items"]] == ["000002"]
+        assert first_fills.json()["items"][0]["entry_open"] == "110"
+        assert all(
+            isinstance(first_fills.json()["items"][0][key], str)
+            for key in ("entry_open", "exit_close")
+        )
+        assert [item["sequence_index"] for item in equity.json()["items"]] == [0, 1, 2]
+        assert equity.json()["items"][0]["label"] == "Start"
+        assert equity.json()["items"][0]["execution_date"] is None
+        assert write_rejected == [True]
+        assert read_only_modes == ["on"] * 15
+        with engine.begin() as connection:
+            assert (
+                connection.execute(
+                    select(func.count())
+                    .select_from(backtest_runs)
+                    .where(backtest_runs.c.backtest_id == definition.backtest_id)
+                ).scalar_one()
+                == published_count_before
+            )
 
         retry = build_backtest(engine=engine, store=store, definition=definition)
         assert retry.reused is True
@@ -1992,7 +2173,7 @@ def test_backtest_migration_authority_publication_retry_immutability_rollback_an
                     .select_from(backtest_runs)
                     .where(backtest_runs.c.backtest_id == definition.backtest_id)
                 ).scalar_one()
-                == 1
+                == 2
             )
             assert (
                 connection.execute(
@@ -2014,7 +2195,7 @@ def test_backtest_migration_authority_publication_retry_immutability_rollback_an
                         == published.result.backtest_result_sha256
                     )
                 ).scalar_one()
-                == 2
+                == 4
             )
             with pytest.raises(DBAPIError):
                 with connection.begin_nested():
@@ -2113,6 +2294,35 @@ def test_backtest_migration_authority_publication_retry_immutability_rollback_an
             )
         with pytest.raises(BacktestAuthorityError):
             build_backtest(engine=engine, store=store, definition=definition)
+
+        with TestClient(create_app(Settings()), client=("127.0.0.1", 43122)) as client:
+            restricted = client.get(f"/api/v1/backtests/{published.result.backtest_result_sha256}")
+            assert restricted.status_code == 404
+            assert restricted.json()["error"]["code"] == "NOT_FOUND"
+            assert len(restricted.json()["error"]["request_id"]) == 32
+            assert "canonical_result" not in restricted.text
+
+            def over_limit(_session: Session, _sha: str) -> Any:
+                raise backtest_read_model.BacktestReadLimitError("private limit details")
+
+            monkeypatch.setattr(api_main, "get_backtest_detail", over_limit)
+            size_limited = client.get(
+                f"/api/v1/backtests/{published.result.backtest_result_sha256}"
+            )
+            assert size_limited.status_code == 500
+            assert size_limited.json()["error"]["code"] == "BACKTEST_READ_LIMIT_EXCEEDED"
+            assert len(size_limited.json()["error"]["request_id"]) == 32
+            assert "private limit details" not in size_limited.text
+
+            def corrupt_authority(_session: Session, _sha: str) -> Any:
+                raise ResearchIntegrityError("private canonical payload")
+
+            monkeypatch.setattr(api_main, "get_backtest_detail", corrupt_authority)
+            corrupt = client.get(f"/api/v1/backtests/{published.result.backtest_result_sha256}")
+            assert corrupt.status_code == 500
+            assert corrupt.json()["error"]["code"] == "INTEGRITY_FAILURE"
+            assert len(corrupt.json()["error"]["request_id"]) == 32
+            assert "private canonical payload" not in corrupt.text
     finally:
         engine.dispose()
 

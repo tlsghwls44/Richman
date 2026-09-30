@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from fractions import Fraction
 from inspect import signature
@@ -13,10 +13,11 @@ from uuid import NAMESPACE_URL, uuid5
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import create_engine, event
+from sqlalchemy.dialects import postgresql
 
 from core.market_data import backtesting
 from core.market_data.artifact_store import TemporaryLocalArtifactStore
-from core.market_data.canonical import canonical_sha256
+from core.market_data.canonical import canonical_json_bytes, canonical_sha256
 from core.market_data.contracts import DatasetVersionRef, PinnedDatasetRef
 from core.market_data.factors import FACTOR_SET_V1, FactorId, FactorObservation, FactorSnapshot
 from core.market_data.krx_normalization import (
@@ -30,6 +31,16 @@ from core.market_data.ranking import (
     _derive_ranking_snapshot,
 )
 from core.market_data.universe import ResearchRunInputPin, UniverseRef
+from core.read_models import (
+    backtest_authority,
+)
+from core.read_models import (
+    backtest_queries as backtest_query_impl,
+)
+from core.read_models import (
+    backtests as backtest_reads,
+)
+from core.read_models.research_common import ResearchIntegrityError
 
 DATE_1 = date(2025, 3, 6)
 DATE_2 = date(2025, 3, 7)
@@ -563,3 +574,366 @@ def test_missing_selected_security_fails_closed(monkeypatch, tied_rankings) -> N
             execution_date=DATE_2,
             selected=(target,),
         )
+
+
+def _read_authority_row(result: backtesting.BacktestResult) -> dict[str, object]:
+    definition = canonical_json_bytes(result.definition)
+    sequence = canonical_json_bytes(result.ranking_sequence)
+    payload = canonical_json_bytes(result)
+    return {
+        "backtest_result_sha256": result.backtest_result_sha256,
+        "backtest_id": result.definition.backtest_id,
+        "backtest_version": result.definition.backtest_version,
+        "definition_sha256": result.definition_sha256,
+        "canonical_definition_size": len(definition),
+        "canonical_definition": definition,
+        "ranking_sequence_sha256": canonical_sha256(result.ranking_sequence),
+        "canonical_ranking_sequence_size": len(sequence),
+        "canonical_ranking_sequence": sequence,
+        "result_grade": result.result_grade,
+        "step_count": len(result.steps),
+        "canonical_result_size": len(payload),
+        "canonical_result": payload,
+        "overall_metrics_sha256": canonical_sha256(result.overall_metrics),
+        "is_metrics_sha256": canonical_sha256(result.is_metrics),
+        "oos_metrics_sha256": canonical_sha256(result.oos_metrics),
+        "publication_state": "PUBLISHED",
+        "published_at": datetime(2026, 1, 1, tzinfo=UTC),
+    }
+
+
+def test_phase11c_canonical_result_round_trip_and_authority_hashes(
+    monkeypatch: pytest.MonkeyPatch,
+    tied_rankings: tuple[backtesting._AuthoritativeRanking, ...],
+) -> None:
+    result = _simulate(_definition(tied_rankings), tied_rankings)
+    payload = canonical_json_bytes(result)
+    assert backtest_authority._canonical_result(payload) == result
+
+    authority_row = _read_authority_row(result)
+    monkeypatch.setattr(
+        backtest_authority,
+        "_select_published_row",
+        lambda _session, _sha: authority_row,
+    )
+    monkeypatch.setattr(backtest_authority, "_verify_persisted_children", lambda *_args: None)
+    monkeypatch.setattr(
+        backtest_authority, "_require_current_rights", lambda *_args, **_kwargs: None
+    )
+    assert (
+        backtest_authority._verify_published_backtest(
+            object(), result.backtest_result_sha256
+        ).result
+        == result
+    )
+
+    for field in (
+        "definition_sha256",
+        "ranking_sequence_sha256",
+        "overall_metrics_sha256",
+        "is_metrics_sha256",
+        "oos_metrics_sha256",
+    ):
+        corrupted = {**authority_row, field: "0" * 64}
+        monkeypatch.setattr(
+            backtest_authority,
+            "_select_published_row",
+            lambda _session, _sha, row=corrupted: row,
+        )
+        with pytest.raises(ResearchIntegrityError):
+            backtest_authority._verify_published_backtest(object(), result.backtest_result_sha256)
+
+    monkeypatch.setattr(
+        backtest_authority,
+        "_select_published_row",
+        lambda _session, _sha: authority_row,
+    )
+    with pytest.raises(ResearchIntegrityError):
+        backtest_authority._canonical_result(payload + b" ")
+
+
+def test_phase11c_signed_dtos_equity_and_keyset_cursor_binding(
+    monkeypatch: pytest.MonkeyPatch,
+    tied_rankings: tuple[backtesting._AuthoritativeRanking, ...],
+) -> None:
+    result = _simulate(_definition(tied_rankings), tied_rankings)
+    publication = backtest_authority._VerifiedPublication(_read_authority_row(result), result)
+    monkeypatch.setattr(
+        backtest_query_impl, "_verify_published_backtest", lambda *_args: publication
+    )
+
+    first_steps = backtest_reads.get_backtest_steps(
+        object(), result.backtest_result_sha256, limit=1
+    )
+    assert first_steps.items[0].split == "IN_SAMPLE"
+    assert first_steps.items[0].net_return.numerator == "99"
+    assert first_steps.next_cursor is not None
+    second_steps = backtest_reads.get_backtest_steps(
+        object(), result.backtest_result_sha256, limit=1, cursor=first_steps.next_cursor
+    )
+    assert second_steps.items[0].split == "OUT_OF_SAMPLE"
+    assert second_steps.items[0].net_return.numerator == "-101"
+    with pytest.raises(ValueError, match="cursor"):
+        backtest_reads.get_backtest_steps(
+            object(),
+            result.backtest_result_sha256,
+            limit=1,
+            cursor=first_steps.next_cursor,
+            split="OUT_OF_SAMPLE",
+        )
+
+    first_fills = backtest_reads.get_backtest_fills(
+        object(), result.backtest_result_sha256, 1, limit=1
+    )
+    assert first_fills.items[0].short_code == "000001"
+    assert first_fills.items[0].target_weight.numerator == "1"
+    assert first_fills.items[0].target_weight.denominator == "2"
+    assert first_fills.items[0].gross_contribution.numerator == "1"
+    assert first_fills.next_cursor is not None
+    second_fills = backtest_reads.get_backtest_fills(
+        object(),
+        result.backtest_result_sha256,
+        1,
+        limit=1,
+        cursor=first_fills.next_cursor,
+    )
+    assert second_fills.items[0].short_code == "000002"
+    with pytest.raises(ValueError, match="cursor"):
+        backtest_reads.get_backtest_fills(
+            object(),
+            result.backtest_result_sha256,
+            1,
+            limit=1,
+            cursor=first_fills.next_cursor,
+            market="KOSDAQ",
+        )
+
+    equity = backtest_reads.get_backtest_equity(object(), result.backtest_result_sha256)
+    assert [point.sequence_index for point in equity.items] == [0, 1, 2]
+    assert equity.items[0].label == "Start"
+    assert equity.items[0].execution_date is None
+    assert equity.items[0].equity.numerator == "1"
+    assert equity.items[0].equity.denominator == "1"
+    assert equity.items[2].drawdown == backtest_authority._signed(result.steps[1].drawdown)
+
+
+def test_phase11c_full_persisted_child_integrity_rejects_any_mismatch(
+    tied_rankings: tuple[backtesting._AuthoritativeRanking, ...],
+) -> None:
+    result = _simulate(_definition(tied_rankings), tied_rankings)
+    expected_steps = [
+        backtest_authority._step_persistence_values(result, step) for step in result.steps
+    ]
+    expected_fills = [
+        backtest_authority._fill_persistence_values(result, step, fill)
+        for step in result.steps
+        for fill in step.fills
+    ]
+
+    class ResultRows:
+        def __init__(self, row: dict[str, object] | None = None, rows=None) -> None:
+            self.row = row
+            self.rows = rows or []
+
+        def mappings(self) -> ResultRows:
+            return self
+
+        def one(self) -> dict[str, object]:
+            assert self.row is not None
+            return self.row
+
+        def all(self) -> list[dict[str, object]]:
+            return self.rows
+
+    class FakeSession:
+        def __init__(self, step_rows, fill_rows) -> None:
+            step_bytes = sum(len(row["canonical_step"]) for row in step_rows)
+            fill_bytes = sum(len(row["canonical_fill"]) for row in fill_rows)
+            self.results = iter(
+                (
+                    ResultRows({"step_count": len(step_rows), "step_bytes": step_bytes}),
+                    ResultRows({"fill_count": len(fill_rows), "fill_bytes": fill_bytes}),
+                    ResultRows(rows=step_rows),
+                    ResultRows(rows=fill_rows),
+                )
+            )
+
+        def execute(self, _statement):
+            return next(self.results)
+
+    backtest_authority._verify_persisted_children(
+        FakeSession(expected_steps, expected_fills),  # type: ignore[arg-type]
+        result,
+    )
+
+    for step_field in (
+        "step_index",
+        "signal_ranking_snapshot_sha256",
+        "execution_ranking_snapshot_sha256",
+        "split",
+        "drawdown_numerator",
+        "step_sha256",
+        "canonical_step",
+    ):
+        corrupted_steps = [dict(row) for row in expected_steps]
+        corrupted_steps[0][step_field] = "CORRUPTED"
+        with pytest.raises(ResearchIntegrityError):
+            backtest_authority._verify_persisted_children(
+                FakeSession(corrupted_steps, expected_fills),  # type: ignore[arg-type]
+                result,
+            )
+
+    for fill_field in (
+        "market",
+        "short_code",
+        "signal_rank",
+        "entry_open",
+        "price_evidence_sha256",
+        "gross_numerator",
+        "fill_sha256",
+        "canonical_fill",
+    ):
+        corrupted_fills = [dict(row) for row in expected_fills]
+        corrupted_fills[0][fill_field] = "CORRUPTED"
+        with pytest.raises(ResearchIntegrityError):
+            backtest_authority._verify_persisted_children(
+                FakeSession(expected_steps, corrupted_fills),  # type: ignore[arg-type]
+                result,
+            )
+
+
+class _ExecutionDatasetSession:
+    def __init__(self, dataset_count: int, step_count: int) -> None:
+        self.rows = [
+            {"execution_dataset_id": f"dataset.{index:05d}", "execution_dataset_version": "v1"}
+            for index in range(dataset_count)
+        ]
+        self.step_count = step_count
+        self.fetched_count = 0
+
+    def execute(self, statement):
+        compiled = statement.compile(dialect=postgresql.dialect())
+        assert "SELECT DISTINCT" in str(compiled)
+        assert "ORDER BY" in str(compiled)
+        assert "LIMIT %(param_1)s" in str(compiled)
+        assert compiled.params["backtest_result_sha256_1"] == "a" * 64
+        limit = compiled.params["param_1"]
+        assert limit == self.step_count + 1
+        assert limit <= backtest_reads.MAX_BACKTEST_STEPS + 1
+        fetched = self.rows[:limit]
+        self.fetched_count = len(fetched)
+        return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: fetched))
+
+
+@pytest.mark.parametrize(
+    ("dataset_count", "step_count"),
+    (
+        (101, 101),
+        (101, backtest_reads.MAX_BACKTEST_STEPS),
+        (backtest_reads.MAX_BACKTEST_STEPS, backtest_reads.MAX_BACKTEST_STEPS),
+    ),
+)
+def test_phase11c_execution_datasets_above_100_use_bounded_step_count(
+    dataset_count: int, step_count: int
+) -> None:
+    session = _ExecutionDatasetSession(dataset_count, step_count)
+    keys = backtest_authority._execution_dataset_keys(
+        session,
+        "a" * 64,
+        step_count,  # type: ignore[arg-type]
+    )
+    assert keys == [
+        (row["execution_dataset_id"], row["execution_dataset_version"]) for row in session.rows
+    ]
+    assert session.fetched_count == dataset_count
+
+
+@pytest.mark.parametrize("step_count", (2, 101, backtest_reads.MAX_BACKTEST_STEPS))
+def test_phase11c_execution_dataset_overflow_is_detected_without_unbounded_fetch(
+    step_count: int,
+) -> None:
+    session = _ExecutionDatasetSession(step_count + 2, step_count)
+    with pytest.raises(ResearchIntegrityError, match="dataset count exceeds step count"):
+        backtest_authority._execution_dataset_keys(
+            session,
+            "a" * 64,
+            step_count,  # type: ignore[arg-type]
+        )
+    assert session.fetched_count == step_count + 1
+
+
+def test_phase11c_execution_datasets_require_nonempty_identities() -> None:
+    session = _ExecutionDatasetSession(0, 2)
+    with pytest.raises(ResearchIntegrityError, match="identities are missing"):
+        backtest_authority._execution_dataset_keys(
+            session,
+            "a" * 64,
+            2,  # type: ignore[arg-type]
+        )
+
+
+@pytest.mark.parametrize("step_count", (0, -1, True))
+def test_phase11c_execution_dataset_invalid_step_count_rejected_before_query(step_count) -> None:
+    with pytest.raises(ResearchIntegrityError, match="step count is invalid"):
+        backtest_authority._execution_dataset_keys(object(), "a" * 64, step_count)
+
+
+def test_phase11c_execution_dataset_read_bound_rejected_before_query() -> None:
+    with pytest.raises(backtest_reads.BacktestReadLimitError, match="step count exceeds"):
+        backtest_authority._execution_dataset_keys(
+            object(), "a" * 64, backtest_reads.MAX_BACKTEST_STEPS + 1
+        )
+
+
+def test_phase11c_later_ranking_restriction_and_read_bounds_fail_closed(
+    monkeypatch: pytest.MonkeyPatch,
+    tied_rankings: tuple[backtesting._AuthoritativeRanking, ...],
+) -> None:
+    result = _simulate(_definition(tied_rankings), tied_rankings)
+    checked: list[str] = []
+
+    def ranking_detail(_session: object, ranking_sha: str) -> SimpleNamespace:
+        checked.append(ranking_sha)
+        if ranking_sha == result.ranking_sequence[2].ranking_snapshot_sha256:
+            raise backtest_authority._ResearchNotFound
+        return SimpleNamespace(
+            as_of_date=next(
+                reference.as_of_date
+                for reference in result.ranking_sequence
+                if reference.ranking_snapshot_sha256 == ranking_sha
+            ),
+            dataset_id="dataset.synthetic",
+            dataset_version="v1",
+            factor_dataset_id="factor.synthetic",
+            factor_dataset_version="v1",
+            universe_dataset_id="universe.synthetic",
+            universe_dataset_version="v1",
+        )
+
+    monkeypatch.setattr(backtest_authority, "get_ranking_detail", ranking_detail)
+    with pytest.raises(backtest_authority._ResearchNotFound):
+        backtest_authority._dataset_keys_from_rankings(object(), result.ranking_sequence)
+    assert checked == [
+        result.ranking_sequence[0].ranking_snapshot_sha256,
+        result.ranking_sequence[1].ranking_snapshot_sha256,
+        result.ranking_sequence[2].ranking_snapshot_sha256,
+    ]
+
+    with pytest.raises(backtest_reads.BacktestReadLimitError):
+        backtest_authority._checked_blob(
+            {"canonical_result_size": backtest_reads.MAX_CANONICAL_RESULT_BYTES + 1},
+            "canonical_result",
+        )
+    over_steps = canonical_json_bytes(
+        {"steps": [{"fills": []}] * (backtest_reads.MAX_BACKTEST_STEPS + 1), "ranking_sequence": []}
+    )
+    with pytest.raises(backtest_reads.BacktestReadLimitError, match="step or Ranking count"):
+        backtest_authority._canonical_result(over_steps)
+    over_fills = canonical_json_bytes(
+        {
+            "steps": [{"fills": [{}] * (backtest_reads.MAX_BACKTEST_TOTAL_FILLS + 1)}],
+            "ranking_sequence": [],
+        }
+    )
+    with pytest.raises(backtest_reads.BacktestReadLimitError, match="fill count"):
+        backtest_authority._canonical_result(over_fills)

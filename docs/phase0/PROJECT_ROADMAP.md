@@ -1,14 +1,25 @@
 # Project Roadmap
 
-As of 2026-09-28 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–9 accepted / Phase 10 fake adapter, Stage A read-only transport code, and read-only connectivity harness accepted / Phase 11A Dashboard and Phase 11B1 Research Universe / Ranking accepted; Phase 11B2 is locally implemented for CI acceptance; Phase 11B completion requires CI and merge; Phase 11 remains in progress. Actual KIS connectivity/account setup, remote dashboard access, and PAPER/LIVE gates remain closed.
+As of 2026-09-30 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–9 accepted / Phase 10 fake adapter, Stage A read-only transport code, and read-only connectivity harness accepted / Phase 11A Dashboard and Phase 11B Research accepted. Phase 11B2 is merged through PR #52 and post-merge Foundation CI Run #172 passed. Phase 11C Backtest exact-head Foundation CI Run #175 passed; final acceptance, PR #53 merge, and post-merge CI remain pending. Phase 11 remains in progress. Actual KIS connectivity/account setup, remote dashboard access, and PAPER/LIVE gates remain closed.
+
+| Phase 11 package | Current status |
+| --- | --- |
+| 11A Dashboard / System | COMPLETE (accepted) |
+| 11B Research: Universe → Factors → Ranking → Sector / Regime | COMPLETE (11B1 and 11B2 accepted) |
+| 11C Backtest | IMPLEMENTED_AND_ACCEPTANCE_PENDING_MERGE (PR #53 open) |
+
+`PHASE_11B2_ACCEPTANCE=PASS`, `PHASE_11B_COMPLETE=YES`, and `PHASE_11_COMPLETE=NO`.
 
 Phase 11B1 added the Research landing, exact Universe history and membership decisions, and exact Ranking history, lineage, entries, and factor contributions. Its read APIs reuse Phase 11A's local-only gate, shared current-rights authority, and read-only PostgreSQL transaction. Company names remain unavailable; exact rational and large integer values stay strings; stored competition ties are preserved. Phase 11B1 was accepted in PR #51 after Foundation CI Run #165 passed on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 tests passed with 0 skipped. PostgreSQL integration, read-only transaction and rights checks, and browser visual/accessibility acceptance passed. Screenshots are retained as the phase11b1-browser-acceptance artifact.
 
+```text
 PHASE_11B1_ACCEPTANCE=PASS
-PHASE_11B_COMPLETE=NO
+PHASE_11B2_ACCEPTANCE=PASS
+PHASE_11B_COMPLETE=YES
 PHASE_11_COMPLETE=NO
+```
 
-Phase 11B2 adds Factor and Sector / Regime detail and completes the local Research lineage. Its implementation readiness is tracked separately from CI acceptance and merge. Phase 11B completes only after CI acceptance and merge; Phase 11 remains incomplete, and Phase 11C waits for that acceptance.
+Phase 11B2 adds Factor and Sector / Regime detail and completes the Research lineage. PR #52 is merged as `fccfb102f43d615839ef8b2135d24af12cb9aed6`; post-merge Foundation CI Run #172 passed. Phase 11B is complete. Phase 11 remains incomplete, and Phase 11C final acceptance, merge, and post-merge CI remain separate gates.
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -89,4 +100,16 @@ The three accepted v1 Factor IDs remain raw research inputs with exact non-negat
 
 Factor and Sector / Regime APIs reuse the Phase 11A loopback-only gate, `get_read_session()`, PostgreSQL read-only transactions, and the shared current-rights evaluator. Both pinned lineage and current display rights must pass; exact detail routes have no latest fallback and fail closed. No migration, write path, provider request, broker credential, company-name lookup, publication-builder execution, or fake runtime finance data is introduced.
 
-`PHASE_11B2_IMPLEMENTATION_READY_FOR_CI=YES` records local implementation validation only. `PHASE_11B_COMPLETE=YES` requires CI acceptance and merge. `PHASE_11_COMPLETE=NO`; do not begin Phase 11C until the 11B acceptance completes.
+Phase 11B2 is accepted and merged through PR #52, with post-merge Foundation CI Run #172 PASS. `PHASE_11B_COMPLETE=YES`. Phase 11C is the current read-only Backtest final acceptance package; exact-head CI passed, while final acceptance, merge, and post-merge CI remain pending. `PHASE_11_COMPLETE=NO`.
+
+## Phase 11C Backtest read-only implementation
+
+Phase 11C adds published Backtest history and exact immutable detail at `/backtests` and `/backtests/[sha]`. The read APIs expose history, verified detail, ordered steps, simulated fills, and equity points. Exact detail and all child endpoints verify canonical result bytes, definition and Ranking lineage hashes, allowed metric hashes, every persisted step and fill, and current display rights across the complete pinned Ranking sequence. No Backtest computation or migration is introduced.
+
+The UI exposes only Phase 6 stored metrics: step, selection, and fill counts; gross return; cost total; net return; and max drawdown. IN_SAMPLE and OUT_OF_SAMPLE use the persisted signal-date boundary and are described as a bounded synthetic split, not independent external validation. Next pinned Ranking date and fixed entry/exit basis points retain their research-only limitations. Native SVG charts have exact rational table alternatives. Read-side limits are 10,000 steps, 50,000 total fills, and 64 MiB per canonical artifact.
+
+Phase 11C implementation is present in open PR #53. `PHASE_11C_IMPLEMENTATION_READY_FOR_CI=YES`; final acceptance remains gated on exact-head CI, merge, and post-merge CI.
+
+Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. After this docs commit, Run #175 is not final merge authorization: Foundation CI must pass on the actual new PR head and subsequently on the main merge SHA.
+
+`BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, and `PHASE_11_COMPLETE=NO` remain in force. Current work is `PHASE_11C_BACKTEST_FINAL_ACCEPTANCE_AND_MERGE`. Only after final acceptance, merge, and post-merge CI PASS may next work advance to `PHASE_11D_PORTFOLIO_READ_ONLY_IMPLEMENTATION_AUDIT`.

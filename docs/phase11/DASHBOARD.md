@@ -1,16 +1,30 @@
 # Phase 11A Dashboard shell and read API foundation
 
-Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. Phase 11B1 adds the Research landing, exact Universe membership, and exact Ranking entries with factor contributions. Phase 11B2 adds exact Factor and Sector / Regime detail. Local implementation readiness is distinct from Phase 11B acceptance, which requires CI acceptance and merge. Phase 11 and later Backtest, Portfolio, and Orders detail remain incomplete.
+Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. Phase 11B1 adds the Research landing, exact Universe membership, and exact Ranking entries with factor contributions. Phase 11B2 adds exact Factor and Sector / Regime detail. Phase 11B2 is accepted and merged through PR #52, with post-merge Foundation CI Run #172 PASS; Phase 11B is complete. Phase 11 is incomplete. Backtest exact-head Foundation CI Run #175 passed; final acceptance, PR #53 merge, and post-merge CI remain pending. Portfolio and Orders detail are not implemented.
+
+## Current Phase 11 lifecycle
+
+| Phase 11 package | Current status |
+| --- | --- |
+| 11A Dashboard / System | COMPLETE (accepted) |
+| 11B Research: Universe → Factors → Ranking → Sector / Regime | COMPLETE (11B1 and 11B2 accepted) |
+| 11C Backtest | IMPLEMENTED_AND_ACCEPTANCE_PENDING_MERGE (PR #53 open) |
+
+`PHASE_11B2_ACCEPTANCE=PASS`, `PHASE_11B_COMPLETE=YES`, and `PHASE_11_COMPLETE=NO`.
 
 ## Phase 11B1 acceptance closeout
 
-PHASE_11B1_ACCEPTANCE=PASS  
-PHASE_11B_COMPLETE=NO  
+The statuses below record the historical PR #51 closeout. Phase 11B2 subsequently completed Phase 11B through merged PR #52 and successful post-merge Foundation CI Run #172.
+
+```text
+PHASE_11B1_ACCEPTANCE=PASS
+PHASE_11B_COMPLETE_AT_PR_51=NO
 PHASE_11_COMPLETE=NO
+```
 
 PR #51 passed Foundation CI Run #165 on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 backend tests passed with 0 skipped and 3 warnings. PostgreSQL integration exercised published Universe and Ranking history/detail plus filtered child paging, rights revocation, exact SHA handling, persisted competition ranks 1, 1, 3, large exact integers, and the actual FastAPI read-only session boundary. Browser visual/accessibility acceptance passed for Dashboard/System regression, Research landing, Universe detail, and Ranking detail at 1440x1000, 768x1024, 390x844, and 375x812.
 
-The accepted 11B1 scope is local read-only Research. Factor detail and Sector / Regime detail are added in 11B2; Phase 11B and Phase 11 remain incomplete until the 11B2 CI acceptance and merge.
+The accepted 11B1 scope is local read-only Research. Factor detail and Sector / Regime detail were added in 11B2. At the PR #51 closeout, Phase 11B and Phase 11 remained incomplete. Phase 11B2 later completed Phase 11B; Phase 11 remains incomplete.
 
 ## Scope and security boundary
 
@@ -47,7 +61,7 @@ All timestamps remain distinct from `as_of_date`. Labels say “Recent publicati
 
 ## Web shell and responsive behavior
 
-The `/` Dashboard, `/system` System page, and `/research` surfaces share an AppShell. Desktop uses a left sidebar, compact context header, and bounded main content. At tablet and mobile widths, the sidebar gives way to a compact header and native accessible dialog drawer. The drawer has a visible focus style, a close control, native Escape handling, and Dashboard/Research/System links. Cards stack on narrow screens; SHA values wrap without hiding the full text.
+The `/` Dashboard, `/system` System page, and `/research` surfaces share an AppShell. Desktop uses a left sidebar, compact context header, and bounded main content. At tablet and mobile widths, the sidebar gives way to a compact header and native accessible dialog drawer. The drawer has a visible focus style, a close control, native Escape handling, and Dashboard/Research/Backtests/System links. Cards stack on narrow screens; SHA values wrap without hiding the full text.
 
 The light-first layout uses local CSS tokens and no component library, charts, or table package. Empty, restricted, ambiguous, API-unavailable, invalid-response, and database-unavailable states keep the shell available and never fabricate production data.
 
@@ -55,7 +69,6 @@ Result grades remain visible beside available metadata, including `BOUNDED_SYNTH
 
 ## Deferred work
 
-- 11C: Backtest detail and charts
 - 11D: Portfolio detail
 - 11E: Orders / OMS detail
 - Application authentication, remote private-data access, PAPER/LIVE controls, order actions, WebSocket, PWA, native mobile, and AI UI
@@ -123,4 +136,38 @@ Breadth values are persisted and verified against exact Ranking membership and `
 
 Desktop uses semantic tables; mobile uses stacked Factor observation, breadth, composition, and assignment cards. Filters and cursors are query parameters, and changed filters reset their own cursor. Tables, charts, and state libraries are not added. Exact lineage and complete child integrity are checked before responses; invalid filters/cursors return sanitized 422, missing/unpublished/restricted publications return generic 404, database unavailability returns 503, and integrity failures return sanitized 500 with request ID.
 
-The APIs keep the existing loopback-only security gate, `get_read_session()`, PostgreSQL read-only transaction, and shared current display-rights evaluator. `MIGRATION_CHANGED=NO`. No publication builder, KIS/provider request, broker credential, external company-name lookup, order action, PAPER/LIVE control, or synthetic runtime finance data is used. `PHASE_11B2_IMPLEMENTATION_READY_FOR_CI=YES` means local package readiness only. `PHASE_11B_COMPLETE=YES` requires CI acceptance and merge. `PHASE_11_COMPLETE=NO`; wait for 11B acceptance before 11C.
+The APIs keep the existing loopback-only security gate, `get_read_session()`, PostgreSQL read-only transaction, and shared current display-rights evaluator. `MIGRATION_CHANGED=NO`. No publication builder, KIS/provider request, broker credential, external company-name lookup, order action, PAPER/LIVE control, or synthetic runtime finance data is used. Phase 11B2 is accepted and merged through PR #52, with post-merge Foundation CI Run #172 PASS. `PHASE_11B_COMPLETE=YES`. `PHASE_11_COMPLETE=NO`.
+
+## Phase 11C Backtest implementation
+
+Phase 11C adds `/backtests` for published history and `/backtests/[sha]` for one exact immutable result. Backtests is an active desktop and mobile destination. The Dashboard Backtest publication card links directly to its exact result SHA only when that publication is available. Research detail routes and the Dashboard, System, and Research destinations remain available.
+
+### Read APIs and authority
+
+- `GET /api/v1/backtests`: history defaults to 25 and caps at 50. It supports Backtest ID/version, accepted result grade, and publication date filters. Keyset order is `published_at DESC, backtest_result_sha256 ASC`; history is not ranked by return.
+- `GET /api/v1/backtests/{sha}`: exact lowercase SHA only, with no latest fallback. It returns the verified Definition, ordered exact Ranking references, overall/IS/OOS metrics, grade, and publication identity.
+- `GET /api/v1/backtests/{sha}/steps`: verified ordered steps, default 25/max 100, with split and signal-date filters.
+- `GET /api/v1/backtests/{sha}/steps/{step_index}/fills`: verified simulated fills, default 25/max 100, with market and short-code filters.
+- `GET /api/v1/backtests/{sha}/equity`: bounded start point plus verified execution-date step points; no interpolated dates.
+
+History is lightweight and does not decode the canonical result merely to show performance. Exact detail and every step, fill, and equity request load the exact PUBLISHED record, enforce the 64 MiB canonical-result bound, decode and byte-round-trip the stored `BacktestResult`, verify its SHA, verify Definition and Ranking sequence hashes, verify overall/IS/OOS metric hashes, then compare every persisted ordered step and fill with canonical authority. The read model never reconstructs an alternate result from database child rows and never calls `build_backtest()`. It returns no canonical bytes.
+
+The shared current-rights authority resolves every exact Ranking SHA/date in the pinned sequence. Each required Ranking, FactorSnapshot, Universe, and their source dataset keys must remain currently eligible. Execution dataset sources are also checked. Missing rights coverage, unknown, expired, revoked, unsupported, or over-bound rights fail closed. A missing, unpublished, or restricted exact result returns a generic 404. Integrity failures return sanitized 500 responses with request IDs. Invalid SHA/filter/cursor values return safe 422 responses; unavailable databases return 503.
+
+Read-side bounds are 10,000 Backtest steps, 50,000 total fills, and 64 MiB per canonical artifact. Exceeding a limit produces no partial or empty-success response and does not return canonical data. These limits do not change Phase 6 publication semantics. History and child cursors bind their parent, normalized filters, and stable key. Filter forms are GET-based; changing filters omits the old cursor. Selected step state is URL-backed.
+
+### Display contract
+
+The only displayed metrics are stored `step_count`, `selected_count`, `fill_count`, `gross_return`, `cost_total`, `net_return`, and `max_drawdown` for OVERALL, IN_SAMPLE, and OUT_OF_SAMPLE. No Sharpe, CAGR, annualized volatility, alpha, beta, information ratio, statistical significance, expected return, or production performance estimate is calculated or shown. Signed return fractions use the signed exact rational DTO with reduced numerator and positive denominator. Prices are positive canonical integer strings; basis points are non-negative canonical integer strings. Optional percent text uses BigInt presentation arithmetic and always keeps its exact fraction visible.
+
+The required grade warning is `BOUNDED_SYNTHETIC_BACKTEST`; `BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, and `LIVE_READY=NO` remain prominent. The stored split rule is `signal_date < oos_start_signal_date` for IN_SAMPLE and `signal_date >= oos_start_signal_date` for OUT_OF_SAMPLE. It is a bounded synthetic split, not independent external or walk-forward validation.
+
+The fill policy is described as execution on the next Ranking date in the pinned sequence; it is not asserted to be the next KRX trading session. `FIXED_ENTRY_EXIT_BPS_V1` is a reproducible research assumption, not a verified exchange fee, Korean tax, or broker commission schedule. Fills are simulated research fills under `NEXT_PINNED_DATE_OPEN_CLOSE_V1`; they are not broker execution, PAPER fills, LIVE fills, or actual trades. Securities use market plus short code because company-name authority is unavailable.
+
+Equity and drawdown use responsive native SVG without a chart library. Coordinates are deterministically scaled from exact rational values with BigInt before bounded SVG coordinate conversion. Each chart has a caption, screen-reader description, non-color split markers, and an exact-data table alternative. Desktop history/step/fill tables switch to cards at tablet/mobile sizes. No chart, table, or global-state dependency is added. Sensitive provenance remains collapsed and canonical/provider bytes are never exposed.
+
+Phase 11C preserves local-only unauthenticated access, loopback-only web/API binding, and the closed remote dashboard gate. `MIGRATION_CHANGED=NO`; repository migration head remains `0012_phase10_kis_paper_adapter`. Phase 11C implementation is present in open PR #53. `PHASE_11C_IMPLEMENTATION_READY_FOR_CI=YES`; final acceptance remains gated on exact-head CI, merge, and post-merge CI.
+
+Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. After this docs commit, Run #175 is not final merge authorization: Foundation CI must pass on the actual new PR head and subsequently on the main merge SHA.
+
+`PHASE_11_COMPLETE=NO`. Current work is `PHASE_11C_BACKTEST_FINAL_ACCEPTANCE_AND_MERGE`. Only after final acceptance, merge, and post-merge CI PASS may next work advance to `PHASE_11D_PORTFOLIO_READ_ONLY_IMPLEMENTATION_AUDIT`.

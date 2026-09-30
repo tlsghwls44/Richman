@@ -53,7 +53,9 @@ class ReadOnlyFakeSession:
         assert isinstance(statement, Select)
         self.statements.append(statement)
         sql = str(statement.compile(dialect=postgresql.dialect()))
-        if "data_source_policy_versions" in sql:
+        if "dataset_version_captures" in sql and "data_source_policy_versions" not in sql:
+            key = "rights_coverage"
+        elif "data_source_policy_versions" in sql:
             key = "rights"
         elif "backtest_steps" in sql:
             key = "backtest_datasets"
@@ -96,7 +98,30 @@ class ReadOnlyFakeSession:
                 key = "trading"
         if key == "portfolio_exists":
             return Result(scalar=bool(self.rows.get(key, [{}])[0].get("value", False)))
+        if key == "rights_coverage":
+            return Result(
+                rows=self.rows.get(
+                    key,
+                    [{"dataset_id": "dataset.synthetic", "dataset_version": "v1"}],
+                )
+            )
         return Result(rows=self.rows.get(key, []))
+
+
+def test_phase11c_backtest_routes_are_get_only() -> None:
+    app = create_app(Settings())
+    routes = {
+        route.path: route.methods
+        for route in app.routes
+        if route.path.startswith("/api/v1/backtests")
+    }
+    assert routes == {
+        "/api/v1/backtests": {"GET"},
+        "/api/v1/backtests/{result_sha256}": {"GET"},
+        "/api/v1/backtests/{result_sha256}/steps": {"GET"},
+        "/api/v1/backtests/{result_sha256}/steps/{step_index}/fills": {"GET"},
+        "/api/v1/backtests/{result_sha256}/equity": {"GET"},
+    }
 
 
 def _rights_row(

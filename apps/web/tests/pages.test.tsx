@@ -2,6 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
+  BacktestDetail,
+  BacktestEquity,
+  BacktestFillPage,
+  BacktestHistory,
+  BacktestStepPage,
   DashboardSummary,
   FactorDetail,
   FactorObservationPage,
@@ -16,6 +21,11 @@ import type {
 } from "../lib/backend";
 
 const backendMocks = vi.hoisted(() => ({
+  fetchBacktestHistory: vi.fn(),
+  fetchBacktestDetail: vi.fn(),
+  fetchBacktestSteps: vi.fn(),
+  fetchBacktestFills: vi.fn(),
+  fetchBacktestEquity: vi.fn(),
   fetchDashboardSummary: vi.fn(),
   fetchFactorHistory: vi.fn(),
   fetchFactorDetail: vi.fn(),
@@ -39,6 +49,8 @@ vi.mock("../lib/backend", async (importOriginal) => {
 });
 
 import Home from "../app/page";
+import BacktestsPage from "../app/backtests/page";
+import BacktestPage from "../app/backtests/[sha]/page";
 import ResearchPage from "../app/research/page";
 import FactorPage from "../app/research/factors/[sha]/page";
 import UniversePage from "../app/research/universes/[sha]/page";
@@ -88,7 +100,157 @@ const universeSha = "a".repeat(64);
 const rankingSha = "b".repeat(64);
 const factorSha = "c".repeat(64);
 const sectorSha = "e".repeat(64);
+const backtestSha = "6".repeat(64);
+const rankingSecondSha = "8".repeat(64);
+const rankingThirdSha = "7".repeat(64);
 const exactLarge = "900719925474099312345";
+
+function backtestMetrics(
+  overrides: Partial<BacktestDetail["overall"]> = {},
+): BacktestDetail["overall"] {
+  return {
+    step_count: 2,
+    selected_count: 2,
+    fill_count: 2,
+    gross_return: { numerator: "-1", denominator: "100" },
+    cost_total: { numerator: "1", denominator: "500" },
+    net_return: { numerator: "-11999", denominator: "1000000" },
+    max_drawdown: { numerator: "101", denominator: "1000" },
+    ...overrides,
+  };
+}
+
+function backtestDetail(): BacktestDetail {
+  return {
+    result_sha256: backtestSha,
+    backtest_id: "synthetic.backtest",
+    backtest_version: "v1",
+    definition_sha256: "5".repeat(64),
+    published_at: "2026-09-25T08:00:00Z",
+    result_grade: "BOUNDED_SYNTHETIC_BACKTEST",
+    step_count: 2,
+    definition: {
+      selection_policy: "TOP_K_INCLUDE_ALL_TIES_V1",
+      top_k: 1,
+      fill_policy: "NEXT_PINNED_DATE_OPEN_CLOSE_V1",
+      cost_policy: "FIXED_ENTRY_EXIT_BPS_V1",
+      entry_cost_bps: "5",
+      exit_cost_bps: "5",
+      oos_start_signal_date: "2026-09-23",
+      ranking_sequence: [
+        { ranking_sha256: rankingSha, as_of_date: "2026-09-22" },
+        { ranking_sha256: rankingSecondSha, as_of_date: "2026-09-23" },
+        { ranking_sha256: rankingThirdSha, as_of_date: "2026-09-24" },
+      ],
+    },
+    overall: backtestMetrics(),
+    in_sample: backtestMetrics({
+      step_count: 1,
+      selected_count: 1,
+      fill_count: 1,
+      gross_return: { numerator: "1", denominator: "10" },
+      cost_total: { numerator: "1", denominator: "1000" },
+      net_return: { numerator: "99", denominator: "1000" },
+      max_drawdown: { numerator: "0", denominator: "1" },
+    }),
+    out_of_sample: backtestMetrics({
+      step_count: 1,
+      selected_count: 1,
+      fill_count: 1,
+      gross_return: { numerator: "-1", denominator: "10" },
+      cost_total: { numerator: "1", denominator: "1000" },
+      net_return: { numerator: "-101", denominator: "1000" },
+      max_drawdown: { numerator: "101", denominator: "1000" },
+    }),
+  };
+}
+
+function backtestSteps(): BacktestStepPage {
+  return {
+    items: [
+      {
+        step_index: 1,
+        signal_ranking_snapshot_sha256: rankingSha,
+        signal_date: "2026-09-22",
+        execution_ranking_snapshot_sha256: rankingSecondSha,
+        execution_date: "2026-09-23",
+        split: "IN_SAMPLE",
+        selected_count: 1,
+        fill_count: 1,
+        gross_return: { numerator: "1", denominator: "10" },
+        cost: { numerator: "1", denominator: "1000" },
+        net_return: { numerator: "99", denominator: "1000" },
+        equity_before: { numerator: "1", denominator: "1" },
+        equity_after: { numerator: "1099", denominator: "1000" },
+        cumulative_return: { numerator: "99", denominator: "1000" },
+        peak_equity: { numerator: "1099", denominator: "1000" },
+        drawdown: { numerator: "0", denominator: "1" },
+      },
+      {
+        step_index: 2,
+        signal_ranking_snapshot_sha256: rankingSecondSha,
+        signal_date: "2026-09-23",
+        execution_ranking_snapshot_sha256: rankingThirdSha,
+        execution_date: "2026-09-24",
+        split: "OUT_OF_SAMPLE",
+        selected_count: 1,
+        fill_count: 1,
+        gross_return: { numerator: "-1", denominator: "10" },
+        cost: { numerator: "1", denominator: "1000" },
+        net_return: { numerator: "-101", denominator: "1000" },
+        equity_before: { numerator: "1099", denominator: "1000" },
+        equity_after: { numerator: "988001", denominator: "1000000" },
+        cumulative_return: { numerator: "-11999", denominator: "1000000" },
+        peak_equity: { numerator: "1099", denominator: "1000" },
+        drawdown: { numerator: "101", denominator: "1000" },
+      },
+    ],
+    next_cursor: null,
+  };
+}
+
+function backtestFills(): BacktestFillPage {
+  return {
+    items: [{
+      market: "KOSPI",
+      short_code: "000001",
+      signal_rank: "1",
+      target_weight: { numerator: "1", denominator: "1" },
+      entry_open: "100",
+      exit_close: "110",
+      entry_cost_bps: "5",
+      exit_cost_bps: "5",
+      gross_contribution: { numerator: "1", denominator: "10" },
+      cost_contribution: { numerator: "1", denominator: "1000" },
+      net_contribution: { numerator: "99", denominator: "1000" },
+    }],
+    next_cursor: null,
+  };
+}
+
+function backtestEquity(): BacktestEquity {
+  return {
+    items: [
+      {
+        sequence_index: 0, label: "Start", execution_date: null, split: null,
+        equity: { numerator: "1", denominator: "1" }, cumulative_return: null,
+        drawdown: { numerator: "0", denominator: "1" },
+      },
+      {
+        sequence_index: 1, label: null, execution_date: "2026-09-23", split: "IN_SAMPLE",
+        equity: { numerator: "1099", denominator: "1000" },
+        cumulative_return: { numerator: "99", denominator: "1000" },
+        drawdown: { numerator: "0", denominator: "1" },
+      },
+      {
+        sequence_index: 2, label: null, execution_date: "2026-09-24", split: "OUT_OF_SAMPLE",
+        equity: { numerator: "988001", denominator: "1000000" },
+        cumulative_return: { numerator: "-11999", denominator: "1000000" },
+        drawdown: { numerator: "101", denominator: "1000" },
+      },
+    ],
+  };
+}
 
 function universeDetail(): UniverseDetail {
   return {
@@ -271,6 +433,33 @@ beforeEach(() => {
   vi.stubEnv("AUTHORIZATION", "Bearer TEST_ONLY_AUTHORIZATION");
   backendMocks.fetchSystemStatus.mockReset().mockResolvedValue({
     state: "loaded", data: systemStatus(),
+  });
+  backendMocks.fetchBacktestHistory.mockReset().mockResolvedValue({
+    state: "loaded",
+    data: {
+      items: [{
+        result_sha256: backtestSha,
+        backtest_id: "synthetic.backtest",
+        backtest_version: "v1",
+        published_at: "2026-09-25T08:00:00Z",
+        result_grade: "BOUNDED_SYNTHETIC_BACKTEST",
+        step_count: 2,
+        definition_sha256: "5".repeat(64),
+      }],
+      next_cursor: null,
+    } satisfies BacktestHistory,
+  });
+  backendMocks.fetchBacktestDetail.mockReset().mockResolvedValue({
+    state: "loaded", data: backtestDetail(),
+  });
+  backendMocks.fetchBacktestSteps.mockReset().mockResolvedValue({
+    state: "loaded", data: backtestSteps(),
+  });
+  backendMocks.fetchBacktestFills.mockReset().mockResolvedValue({
+    state: "loaded", data: backtestFills(),
+  });
+  backendMocks.fetchBacktestEquity.mockReset().mockResolvedValue({
+    state: "loaded", data: backtestEquity(),
   });
   backendMocks.fetchDashboardSummary.mockReset().mockResolvedValue({
     state: "loaded", data: emptySummary(),
@@ -516,6 +705,89 @@ describe("Research pages", () => {
     backendMocks.fetchUniverseHistory.mockResolvedValue({ state: "unavailable" });
     html = renderToStaticMarkup(await ResearchPage());
     expect(html).toContain("Universe history unavailable");
+  });
+});
+
+describe("Backtest pages", () => {
+  it("shows bounded published history, lightweight fields, exact destinations, and URL filters", async () => {
+    const html = renderToStaticMarkup(await BacktestsPage({
+      searchParams: Promise.resolve({
+        backtest_id: "synthetic.backtest",
+        published_from: "2026-09-01",
+        cursor: "history-cursor",
+      }),
+    }));
+
+    expect(html).toContain("Published Backtests");
+    expect(html).toContain("Recent published Backtests");
+    expect(html).toContain("BOUNDED_SYNTHETIC_BACKTEST");
+    expect(html).toContain("synthetic.backtest / v1");
+    expect(html).toContain(`href="/backtests/${backtestSha}"`);
+    expect(html).toContain("Result SHA");
+    expect(html).not.toMatch(/Best strategy|Top strategy|Winning strategy|Current strategy/i);
+    expect(html).toContain('aria-current="page" href="/backtests"');
+    expect(backendMocks.fetchBacktestHistory).toHaveBeenCalledWith(
+      "",
+      expect.objectContaining({
+        backtest_id: "synthetic.backtest",
+        published_from: "2026-09-01",
+        cursor: "history-cursor",
+      }),
+    );
+  });
+
+  it("renders exact signed metrics, warnings, charts, fill wording, and Ranking links", async () => {
+    const html = renderToStaticMarkup(await BacktestPage({
+      params: Promise.resolve({ sha: backtestSha }),
+      searchParams: Promise.resolve({ selected_step: "2", split: "OUT_OF_SAMPLE" }),
+    }));
+
+    expect(html).toContain("BACKTEST_GRADE_READY=NO");
+    expect(html).toContain("P2_PIT_DATASET_READY=NO");
+    expect(html).toContain("P2_BOUNDED_INGEST_READY=NO");
+    expect(html).toContain("MARKET_DATA_GATE=NO_GO");
+    expect(html).toContain("Overall / In sample / Out of sample");
+    expect(html).toContain("−1.20%");
+    expect(html).toContain("−10.10%");
+    expect(html).toContain("-11999/1000000");
+    expect(html).toContain("FIXED_ENTRY_EXIT_BPS_V1");
+    expect(html).toContain("not asserted to be the next KRX trading session");
+    expect(html).toContain("not independent external validation");
+    expect(html).toContain("Simulated research fill under NEXT_PINNED_DATE_OPEN_CLOSE_V1");
+    expect(html).toContain("not broker execution, a PAPER fill, a LIVE fill, or an actual trade");
+    expect(html).toContain("Company-name authority is not available");
+    expect(html).toContain(`href="/research/rankings/${rankingSha}"`);
+    expect(html).toContain(`href="/research/rankings/${rankingSecondSha}"`);
+    expect(html).toContain(`href="/research/rankings/${rankingThirdSha}"`);
+    expect(html).toContain("Exact chart data table");
+    expect(html).toContain("aria-describedby=");
+    expect(html).toContain("A diamond marks the Start point, circles indicate in sample steps, and squares indicate");
+    expect(html).toContain("drawdown");
+    expect(backendMocks.fetchBacktestSteps).toHaveBeenCalledWith(
+      "",
+      backtestSha,
+      expect.objectContaining({ split: "OUT_OF_SAMPLE" }),
+    );
+    expect(backendMocks.fetchBacktestFills).toHaveBeenCalledWith(
+      "",
+      backtestSha,
+      2,
+      expect.any(Object),
+    );
+  });
+
+  it("shows safe unavailable and empty history states", async () => {
+    backendMocks.fetchBacktestHistory.mockResolvedValue({ state: "loaded", data: { items: [], next_cursor: null } });
+    const history = renderToStaticMarkup(await BacktestsPage({ searchParams: Promise.resolve({}) }));
+    expect(history).toContain("No published Backtests match this request.");
+
+    backendMocks.fetchBacktestDetail.mockResolvedValue({ state: "not_found" });
+    const detail = renderToStaticMarkup(await BacktestPage({
+      params: Promise.resolve({ sha: backtestSha }),
+      searchParams: Promise.resolve({}),
+    }));
+    expect(detail).toContain("The exact published result is missing or restricted.");
+    expect(detail).not.toContain(backtestSha);
   });
 });
 

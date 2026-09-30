@@ -142,16 +142,21 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser visual and accessibility acceptance
         run: npm run test:browser
-      - name: Verify Phase 11B2 screenshots exist
+      - name: Verify Phase 11C and regression screenshots exist
         if: always()
         run: |
           for screenshot in \
-            output/playwright/phase11b2/research-desktop-1440x1000.png \
-            output/playwright/phase11b2/factors-desktop-1440x1000.png \
-            output/playwright/phase11b2/sector-regime-desktop-1440x1000.png \
-            output/playwright/phase11b2/factor-sector-mobile-390x844.png; do
+            output/playwright/phase11c/backtests-desktop-1440x1000.png \
+            output/playwright/phase11c/backtest-detail-desktop-1440x1000.png \
+            output/playwright/phase11c/backtest-mobile-390x844.png \
+            output/playwright/phase11c/backtest-narrow-mobile-375x812.png \
+            output/playwright/phase11c/backtest-tablet-768x1024.png \
+            output/playwright/phase11c/research-desktop-1440x1000.png \
+            output/playwright/phase11c/factors-desktop-1440x1000.png \
+            output/playwright/phase11c/sector-regime-desktop-1440x1000.png \
+            output/playwright/phase11c/factor-sector-mobile-390x844.png; do
             if [ ! -s "$screenshot" ]; then
-              echo "::error file=$screenshot::required Phase 11B2 screenshot is missing"
+              echo "::error file=$screenshot::required Phase 11C/regression screenshot is missing"
               exit 1
             fi
           done
@@ -159,8 +164,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: phase11b2-browser-acceptance
-          path: apps/web/output/playwright/phase11b2/
+          name: phase11c-browser-acceptance
+          path: apps/web/output/playwright/phase11c/
           if-no-files-found: error
       - name: Dependency security audit
         run: npm audit --audit-level=high

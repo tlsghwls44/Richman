@@ -91,6 +91,16 @@ class UniverseReadSession:
         assert isinstance(statement, Select)
         self.statements.append(statement)
         sql = str(statement.compile(dialect=postgresql.dialect()))
+        if "dataset_version_captures" in sql and "data_source_policy_versions" not in sql:
+            assert self.header is not None
+            return MappingResult(
+                [
+                    {
+                        "dataset_id": self.header["source_dataset_id"],
+                        "dataset_version": self.header["source_dataset_version"],
+                    }
+                ]
+            )
         if "data_source_policy_versions" in sql:
             return MappingResult(self.rights_rows)
         if "universe_membership_decisions" in sql:

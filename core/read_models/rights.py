@@ -35,6 +35,7 @@ from core.market_data.validation import (
 )
 
 _MAX_DISTINCT_SOURCE_POLICIES = 100
+_MAX_DISTINCT_DATASET_KEYS = 10_001
 _RIGHTS_REQUIREMENTS: dict[str, tuple[tuple[str, str], ...]] = {
     KRX_SOURCE_KEY: (
         (SYNTHETIC_VALIDATION_PURPOSE, SYNTHETIC_VALIDATION_STORAGE),
@@ -52,7 +53,7 @@ def _dataset_policy_rows(
     dataset_keys: Sequence[tuple[str, str]],
 ) -> tuple[RowMapping, ...]:
     normalized_keys = tuple(sorted(set(dataset_keys)))
-    if not normalized_keys:
+    if not normalized_keys or len(normalized_keys) > _MAX_DISTINCT_DATASET_KEYS:
         return ()
 
     predicates = tuple(
@@ -109,6 +110,34 @@ def datasets_displayable(
 
     rows = _dataset_policy_rows(session, dataset_keys)
     if not rows or len(rows) > _MAX_DISTINCT_SOURCE_POLICIES:
+        return False
+
+    normalized_keys = tuple(sorted(set(dataset_keys)))
+    if len(normalized_keys) > _MAX_DISTINCT_DATASET_KEYS:
+        return False
+    predicates = tuple(
+        and_(
+            dataset_version_captures.c.dataset_id == dataset_id,
+            dataset_version_captures.c.dataset_version == dataset_version,
+        )
+        for dataset_id, dataset_version in normalized_keys
+    )
+    covered = (
+        session.execute(
+            select(
+                dataset_version_captures.c.dataset_id,
+                dataset_version_captures.c.dataset_version,
+            )
+            .where(or_(*predicates))
+            .distinct()
+            .limit(_MAX_DISTINCT_DATASET_KEYS + 1)
+        )
+        .mappings()
+        .all()
+    )
+    if len(covered) > _MAX_DISTINCT_DATASET_KEYS or {
+        (str(row["dataset_id"]), str(row["dataset_version"])) for row in covered
+    } != set(normalized_keys):
         return False
 
     checked: set[tuple[str, str]] = set()
