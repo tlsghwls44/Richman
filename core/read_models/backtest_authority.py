@@ -227,6 +227,10 @@ def _execution_dataset_keys(
     result_sha256: str,
     step_count: int,
 ) -> list[tuple[str, str]]:
+    if type(step_count) is not int or step_count < 1:
+        raise _ResearchIntegrityError("Backtest execution step count is invalid")
+    if step_count > MAX_BACKTEST_STEPS:
+        raise BacktestReadLimitError("Backtest step count exceeds the read bound")
     statement = (
         select(
             backtest_steps.c.execution_dataset_id,
@@ -238,18 +242,18 @@ def _execution_dataset_keys(
             backtest_steps.c.execution_dataset_id,
             backtest_steps.c.execution_dataset_version,
         )
-        .limit(102)
+        .limit(step_count + 1)
     )
     rows = _rows(session, statement)
-    if not rows or len(rows) > 100:
-        raise _ResearchNotFound
+    if not rows:
+        raise _ResearchIntegrityError("Backtest execution dataset identities are missing")
+    if len(rows) > step_count:
+        raise _ResearchIntegrityError("Backtest execution dataset count exceeds step count")
     keys = [
         (str(row["execution_dataset_id"]), str(row["execution_dataset_version"])) for row in rows
     ]
     if any(not dataset_id or not version for dataset_id, version in keys):
         raise _ResearchIntegrityError("Backtest execution dataset identity is malformed")
-    if len(keys) > step_count:
-        raise _ResearchIntegrityError("Backtest execution dataset count exceeds step count")
     return keys
 
 

@@ -13,6 +13,7 @@ from uuid import NAMESPACE_URL, uuid5
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import create_engine, event
+from sqlalchemy.dialects import postgresql
 
 from core.market_data import backtesting
 from core.market_data.artifact_store import TemporaryLocalArtifactStore
@@ -799,6 +800,89 @@ def test_phase11c_full_persisted_child_integrity_rejects_any_mismatch(
                 FakeSession(expected_steps, corrupted_fills),  # type: ignore[arg-type]
                 result,
             )
+
+
+class _ExecutionDatasetSession:
+    def __init__(self, dataset_count: int, step_count: int) -> None:
+        self.rows = [
+            {"execution_dataset_id": f"dataset.{index:05d}", "execution_dataset_version": "v1"}
+            for index in range(dataset_count)
+        ]
+        self.step_count = step_count
+        self.fetched_count = 0
+
+    def execute(self, statement):
+        compiled = statement.compile(dialect=postgresql.dialect())
+        assert "SELECT DISTINCT" in str(compiled)
+        assert "ORDER BY" in str(compiled)
+        assert "LIMIT %(param_1)s" in str(compiled)
+        assert compiled.params["backtest_result_sha256_1"] == "a" * 64
+        limit = compiled.params["param_1"]
+        assert limit == self.step_count + 1
+        assert limit <= backtest_reads.MAX_BACKTEST_STEPS + 1
+        fetched = self.rows[:limit]
+        self.fetched_count = len(fetched)
+        return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: fetched))
+
+
+@pytest.mark.parametrize(
+    ("dataset_count", "step_count"),
+    (
+        (101, 101),
+        (101, backtest_reads.MAX_BACKTEST_STEPS),
+        (backtest_reads.MAX_BACKTEST_STEPS, backtest_reads.MAX_BACKTEST_STEPS),
+    ),
+)
+def test_phase11c_execution_datasets_above_100_use_bounded_step_count(
+    dataset_count: int, step_count: int
+) -> None:
+    session = _ExecutionDatasetSession(dataset_count, step_count)
+    keys = backtest_authority._execution_dataset_keys(
+        session,
+        "a" * 64,
+        step_count,  # type: ignore[arg-type]
+    )
+    assert keys == [
+        (row["execution_dataset_id"], row["execution_dataset_version"]) for row in session.rows
+    ]
+    assert session.fetched_count == dataset_count
+
+
+@pytest.mark.parametrize("step_count", (2, 101, backtest_reads.MAX_BACKTEST_STEPS))
+def test_phase11c_execution_dataset_overflow_is_detected_without_unbounded_fetch(
+    step_count: int,
+) -> None:
+    session = _ExecutionDatasetSession(step_count + 2, step_count)
+    with pytest.raises(ResearchIntegrityError, match="dataset count exceeds step count"):
+        backtest_authority._execution_dataset_keys(
+            session,
+            "a" * 64,
+            step_count,  # type: ignore[arg-type]
+        )
+    assert session.fetched_count == step_count + 1
+
+
+def test_phase11c_execution_datasets_require_nonempty_identities() -> None:
+    session = _ExecutionDatasetSession(0, 2)
+    with pytest.raises(ResearchIntegrityError, match="identities are missing"):
+        backtest_authority._execution_dataset_keys(
+            session,
+            "a" * 64,
+            2,  # type: ignore[arg-type]
+        )
+
+
+@pytest.mark.parametrize("step_count", (0, -1, True))
+def test_phase11c_execution_dataset_invalid_step_count_rejected_before_query(step_count) -> None:
+    with pytest.raises(ResearchIntegrityError, match="step count is invalid"):
+        backtest_authority._execution_dataset_keys(object(), "a" * 64, step_count)
+
+
+def test_phase11c_execution_dataset_read_bound_rejected_before_query() -> None:
+    with pytest.raises(backtest_reads.BacktestReadLimitError, match="step count exceeds"):
+        backtest_authority._execution_dataset_keys(
+            object(), "a" * 64, backtest_reads.MAX_BACKTEST_STEPS + 1
+        )
 
 
 def test_phase11c_later_ranking_restriction_and_read_bounds_fail_closed(

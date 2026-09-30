@@ -154,6 +154,7 @@ from core.market_data.validation import (
     SYNTHETIC_VALIDATION_PURPOSE,
     SYNTHETIC_VALIDATION_STORAGE,
 )
+from core.read_models.research_common import ResearchIntegrityError
 from core.trading.contracts import (
     NormalizedExecutionObservation,
     NormalizedExternalOrderSnapshot,
@@ -2314,7 +2315,7 @@ def test_backtest_migration_authority_publication_retry_immutability_rollback_an
             assert "private limit details" not in size_limited.text
 
             def corrupt_authority(_session: Session, _sha: str) -> Any:
-                raise backtest_read_model._ResearchIntegrityError("private canonical payload")
+                raise ResearchIntegrityError("private canonical payload")
 
             monkeypatch.setattr(api_main, "get_backtest_detail", corrupt_authority)
             corrupt = client.get(f"/api/v1/backtests/{published.result.backtest_result_sha256}")
