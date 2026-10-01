@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-type StatusTone = "neutral" | "info" | "notice" | "grade";
+type StatusTone = "neutral" | "info" | "notice" | "grade" | "success" | "error";
 
 export function StatusBadge({
   children,

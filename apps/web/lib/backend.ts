@@ -1,3 +1,6 @@
+import { isSyntheticDemo } from "./demo";
+import { syntheticResponse } from "./demo-fixtures";
+
 export type Environment = "LOCAL" | "DEVELOPMENT" | "PAPER" | "PRODUCTION";
 export type TradingMode = "PAPER" | "BACKTEST";
 export type DatabaseStatus = "connected" | "not_configured" | "unavailable";
@@ -1171,6 +1174,13 @@ async function requestResearch<T>(
   parser: (value: unknown) => T | null,
   fetcher: typeof fetch,
 ): Promise<ResearchFetchResult<T>> {
+  if (isSyntheticDemo()) {
+    const result = syntheticResponse(path);
+    if (result.status === 404) return { state: "not_found" };
+    if (result.status === 422) return { state: "request_rejected" };
+    const data = parser(result.body);
+    return data === null ? { state: "invalid_response" } : { state: "loaded", data };
+  }
   const root = safeApiRoot(baseUrl);
   if (root === undefined) return { state: "not_configured" };
   if (root === null) return { state: "invalid_response" };
@@ -1513,6 +1523,8 @@ export async function fetchSystemStatus(
   baseUrl: string | undefined,
   fetcher: typeof fetch = fetch,
 ): Promise<FetchResult<SystemStatus>> {
+  // Demo does not assert API/database connectivity. No request is made.
+  if (isSyntheticDemo()) return { state: "not_configured" };
   const root = safeApiRoot(baseUrl);
   if (root === undefined) return { state: "not_configured" };
   if (root === null) return { state: "invalid_response" };
@@ -1536,6 +1548,14 @@ export async function fetchDashboardSummary(
   baseUrl: string | undefined,
   fetcher: typeof fetch = fetch,
 ): Promise<FetchResult<DashboardSummary>> {
+  if (isSyntheticDemo()) {
+    const result = syntheticResponse("/api/v1/dashboard/summary");
+    const body = result.body as { publications: unknown[] };
+    const publications = body.publications.map(parsePublication);
+    return publications.some((item) => item === null)
+      ? { state: "invalid_response" }
+      : { state: "loaded", data: { publications: publications as PublicationMetadata[] } };
+  }
   const root = safeApiRoot(baseUrl);
   if (root === undefined) return { state: "not_configured" };
   if (root === null) return { state: "invalid_response" };

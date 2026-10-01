@@ -91,19 +91,10 @@ export function ReadinessGrid() {
     { label: "LIVE", value: "NO", note: "Execution readiness" },
     { label: "KIS connectivity", value: "NOT VERIFIED", note: "인증 연결 미검증" },
   ];
-  return (
-    <div className="readiness-grid">
-      {items.map((item) => (
-        <article className="readiness-tile" key={item.label}>
-          <span className="readiness-label">{item.label}</span>
-          <StatusBadge tone={item.value === "NOT VERIFIED" ? "notice" : "neutral"}>
-            {item.value}
-          </StatusBadge>
-          <span className="readiness-note">{item.note}</span>
-        </article>
-      ))}
-    </div>
-  );
+  return <>
+    <div className="research-table-wrap desktop-only"><table className="research-table readiness-table"><caption>Capability / State / Meaning</caption><thead><tr><th scope="col">Capability</th><th scope="col">State</th><th scope="col">Meaning</th></tr></thead><tbody>{items.map((item) => <tr key={item.label}><th scope="row">{item.label}</th><td>{item.value}</td><td>{item.note}</td></tr>)}</tbody></table></div>
+    <div className="readiness-grid mobile-only">{items.map((item) => <article className="readiness-tile" key={item.label}><h3>{item.label}</h3><StatusBadge tone="notice">{item.value}</StatusBadge><p>{item.note}</p></article>)}</div>
+  </>;
 }
 
 function displayTimestamp(value: string): string {
@@ -125,7 +116,7 @@ export function PublicationCard({ publication }: { publication: PublicationMetad
             ? <Link className="publication-exact-link" href={exactBacktestHref}>{label}</Link>
             : label}</h3>
         </div>
-        <StatusBadge tone={publication.status === "AVAILABLE" ? "info" : "notice"}>
+        <StatusBadge tone={publication.status === "AVAILABLE" ? "success" : "notice"}>
           {STATUS_LABELS[publication.status]}
         </StatusBadge>
       </div>

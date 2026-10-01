@@ -25,11 +25,17 @@ Market Data, Universe, Factor, Ranking, Portfolio, Strategy, Risk, OMS, Executio
 
 ## Project Progress
 
+Web v1 implements the frozen [Richman Figma source](https://www.figma.com/design/wgH4mlz54FfU6TqZ2zGAkn) on `origin/main@532a0b971a7a2fd58eea982178e4ec885e01b0d2` (PR #53 merge). `/` is Landing, `/dashboard` is Dashboard; `/research`, its four exact-SHA detail routes, `/backtests`, `/backtests/[sha]`, and `/system` retain the accepted read contracts. Portfolio and Orders screens remain future work. This package awaits its own CI acceptance and Vercel user review; it does not complete Phase 11.
+
+Vercel Preview defaults to a frontend-only synthetic provider. Explicit `RICHMAN_DEMO_MODE=synthetic` also enables it locally. Every demo screen shows `DEMO · SYNTHETIC DATA`, `No real market or broker data`, and `READ ONLY`. Fixtures contain invented identities and values; no FastAPI, PostgreSQL, KIS, broker, or market-provider call occurs. Production defaults to demo OFF and the production build guard rejects it unless synthetic mode is explicitly configured. Normal local/API mode retains the loopback-only private API gate. See the exact [Web v1 implementation and verification contract](docs/phase11/DASHBOARD.md#web-v1-figma-implementation).
+
+Local demo: in `apps/web`, set `RICHMAN_DEMO_MODE=synthetic` and run `npm run dev`. The server binds to `127.0.0.1`; open `http://127.0.0.1:3000`. No private API or database configuration is needed.
+
 | Phase 11 package | Current status |
 | --- | --- |
 | 11A Dashboard / System | COMPLETE (accepted) |
 | 11B Research: Universe → Factors → Ranking → Sector / Regime | COMPLETE (11B1 and 11B2 accepted) |
-| 11C Backtest | IMPLEMENTED_AND_ACCEPTANCE_PENDING_MERGE (PR #53 open) |
+| 11C Backtest | MERGED (PR #53; Web v1 acceptance is separate) |
 
 `PHASE_11B2_ACCEPTANCE=PASS`, `PHASE_11B_COMPLETE=YES`, and `PHASE_11_COMPLETE=NO`.
 
@@ -48,12 +54,12 @@ PHASE_11B1_ACCEPTANCE=PASS
 PHASE_11B2_ACCEPTANCE=PASS
 PHASE_11B_COMPLETE=YES
 PHASE_11_COMPLETE=NO
-NEXT_RECOMMENDED_WORK=PHASE_11C_BACKTEST_FINAL_ACCEPTANCE_AND_MERGE
+NEXT_RECOMMENDED_WORK=RICHMAN_WEB_V1_CI_ACCEPTANCE_AND_VERCEL_USER_REVIEW
 ```
 
 ### Current Position
 
-- Current Phase: Phase 11A and Phase 11B are accepted. Phase 11C Backtest is under final acceptance; PR #53 merge and post-merge CI are pending. Phase 11 remains incomplete.
+- Current Phase: Phase 11A and Phase 11B are accepted. Phase 11C Backtest is merged through PR #53. Web v1 CI acceptance and Preview user review are the current work. Phase 11 remains incomplete.
 - Accepted packages: P2-00 through P2-10; Phases 3-10; Phase 11A; Phase 11B1 and Phase 11B2. PR #52 is merged and its post-merge Foundation CI Run #172 passed.
 
 
@@ -67,7 +73,7 @@ Factor history, exact detail, and observations are served by `GET /api/v1/resear
 
 The APIs reuse loopback-only security, PostgreSQL read-only sessions, and shared current display rights. No migration, publication builder, provider request, broker credentials, company-name lookup, chart/table/state library, or trading action is added. Phase 11B2 is accepted and merged through PR #52; post-merge Foundation CI Run #172 passed. `PHASE_11B_COMPLETE=YES`; Phase 11 remains incomplete.
 
-### Phase 11C Backtest read surfaces (final acceptance pending)
+### Phase 11C Backtest read surfaces (merged)
 
 Phase 11C adds `/backtests` and `/backtests/[sha]`, plus GET-only history, exact detail, ordered step, simulated fill, and equity APIs. The detail read verifies canonical Definition and Ranking sequence authority, the exact canonical `BacktestResult`, metric hashes, all persisted steps and fills, and current rights for every exact Ranking and its pinned source datasets before returning DTOs. It does not run a Backtest builder or expose canonical bytes.
 
@@ -75,8 +81,8 @@ Only stored `step_count`, `selected_count`, `fill_count`, `gross_return`, `cost_
 
 Execution means the next Ranking date in the pinned sequence, not necessarily the next KRX trading session. `FIXED_ENTRY_EXIT_BPS_V1` is a reproducible research assumption, not a verified exchange fee, Korean tax, or broker commission schedule. Fill rows are simulated research fills and are not broker, PAPER, LIVE, or actual trades. Native accessible SVG charts use fixed-point BigInt coordinate scaling and retain exact rational table alternatives. Read limits are 10,000 steps, 50,000 total fills, and 64 MiB per canonical artifact.
 
-Phase 11C implementation is present in open PR #53. `PHASE_11C_IMPLEMENTATION_READY_FOR_CI=YES`; final acceptance remains gated on exact-head CI, merge, and post-merge CI.
+Phase 11C implementation is merged through PR #53 as `532a0b971a7a2fd58eea982178e4ec885e01b0d2`. Historical CI evidence below is scoped to its recorded head; this Web v1 package requires its own CI acceptance.
 
-Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. After this docs commit, Run #175 is not final merge authorization: Foundation CI must pass on the actual new PR head and subsequently on the main merge SHA.
+Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. Run #175 predates the merge and this Web v1 package; it is not acceptance evidence for the current feature head.
 
 `BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, and `PHASE_11_COMPLETE=NO` remain in force. See [Phase 11 Dashboard and Backtest implementation](docs/phase11/DASHBOARD.md).

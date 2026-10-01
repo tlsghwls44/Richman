@@ -1,3 +1,5 @@
+import { ScopeBanner } from "../../components/design-system";
+import { isSyntheticDemo } from "../../lib/demo";
 import { AppShell } from "../../components/app-shell";
 import {
   ErrorState,
@@ -15,6 +17,7 @@ export const dynamic = "force-dynamic";
 
 export default async function SystemPage() {
   const web = runtimeIdentity();
+  const demo = isSyntheticDemo();
   const system = await fetchSystemStatus(process.env.API_BASE_URL);
 
   return (
@@ -29,13 +32,14 @@ export default async function SystemPage() {
         <SectionHeading
           title="Runtime identity"
           titleId="identity-title"
-          aside={system.state === "loaded" && system.data.database_status === "connected"
+          aside={demo ? <StatusBadge tone="info">FRONTEND SYNTHETIC PROVIDER</StatusBadge> : system.state === "loaded" && system.data.database_status === "connected"
             ? <StatusBadge tone="info">DATABASE CONNECTED</StatusBadge>
             : <StatusBadge tone="notice">DATABASE NOT READY</StatusBadge>}
         />
         <div className="summary-card">
+          {demo ? <ScopeBanner title="Static synthetic fixtures">API and database are not connected. No private product or broker calls are made.</ScopeBanner> : null}
           <MetadataList items={systemIdentityItems(web, system)} />
-          {system.state !== "loaded" ? (
+          {!demo && system.state !== "loaded" ? (
             <ErrorState
               title={system.state === "not_configured" ? "API endpoint not configured" : "API status unavailable"}
               message={

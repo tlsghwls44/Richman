@@ -1,7 +1,8 @@
+import { SnapshotMetadata } from "../../../../components/design-system";
 import Link from "next/link";
 
 import { AppShell } from "../../../../components/app-shell";
-import { MetadataList, PageHeader, SectionHeading } from "../../../../components/dashboard-components";
+import { PageHeader, SectionHeading } from "../../../../components/dashboard-components";
 import {
   ExactSha,
   ResearchFailure,
@@ -136,12 +137,12 @@ export default async function FactorPage({ params, searchParams }: PageProps) {
             <SectionHeading eyebrow="Immutable snapshot" title={`${detail.data.factor_set_id} · ${detail.data.factor_set_version}`} titleId="factor-snapshot-title" />
             <div className="snapshot-header-card">
               <div className="snapshot-grade-row"><span className="status-badge" data-tone="grade">{detail.data.bounded_grade}</span><span>Bounded grade</span></div>
-              <MetadataList items={[
+              <SnapshotMetadata items={[
                 { label: "Exact FactorSnapshot SHA-256", value: <ExactSha value={detail.data.snapshot_sha256} /> },
                 { label: "FactorSet", value: `${detail.data.factor_set_id} · ${detail.data.factor_set_version}` },
                 { label: "As-of date", value: detail.data.as_of_date },
                 { label: "Published at", value: formatPublishedAt(detail.data.published_at) },
-                { label: "Universe parent", value: <Link className="lineage-sha-link" href={`/research/universes/${detail.data.universe_snapshot_sha256}`}><ExactSha value={detail.data.universe_snapshot_sha256} /></Link> },
+                { label: "Universe parent", value: <span><Link className="lineage-sha-link" href={`/research/universes/${detail.data.universe_snapshot_sha256}`}><code className="sha-value">{detail.data.universe_snapshot_sha256.slice(0, 8)}{String.fromCharCode(8230)}{detail.data.universe_snapshot_sha256.slice(-4)}</code></Link><ExactSha value={detail.data.universe_snapshot_sha256} /></span> },
                 { label: "Dataset pin", value: `${detail.data.dataset_id} · ${detail.data.dataset_version}` },
                 { label: "Manifest SHA-256", value: <ExactSha value={detail.data.manifest_sha256} /> },
               ]} />

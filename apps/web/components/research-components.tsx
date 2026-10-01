@@ -7,6 +7,7 @@ import type {
   ResearchFetchResult,
   SignedExactRationalValue,
 } from "../lib/backend";
+import { Button, ShaIdentifier } from "./design-system";
 import { StatusBadge } from "./status-badge";
 
 export function formatPublishedAt(value: string): string {
@@ -14,7 +15,7 @@ export function formatPublishedAt(value: string): string {
 }
 
 export function ExactSha({ value }: { value: string }) {
-  return <code className="sha-value research-sha">{value}</code>;
+  return <ShaIdentifier value={value} />;
 }
 
 export function ExactRational({ value }: { value: ExactRationalValue }) {
@@ -84,9 +85,9 @@ export function ResearchStage({
         <span className="research-stage-number" aria-hidden="true">
           {title === "Universe" ? "01" : title === "Factors" ? "02" : title === "Ranking" ? "03" : "04"}
         </span>
-        <div><h3>{title}</h3><p>{detail}</p></div>
+        <div><h3>{title === "Universe" ? "01" : title === "Factors" ? "02" : title === "Ranking" ? "03" : "04"} {title}</h3><p>{detail}</p></div>
       </div>
-      <StatusBadge tone={state === "AVAILABLE" ? "info" : "notice"}>{statusLabel}</StatusBadge>
+      <StatusBadge tone={state === "AVAILABLE" ? "success" : "notice"}>{statusLabel}</StatusBadge>
       {state === "AVAILABLE" && publication ? (
         <>
           {publication.result_grade ? (
@@ -96,23 +97,17 @@ export function ResearchStage({
           {publication.logical_id && publication.logical_version ? (
             <p className="research-stage-date">{publication.logical_id} · {publication.logical_version}</p>
           ) : null}
-          {publication.exact_sha256 ? <ExactSha value={publication.exact_sha256} /> : null}
+          {publication.exact_sha256 ? <code className="sha-value">{publication.exact_sha256.slice(0, 8)}{String.fromCharCode(8230)}{publication.exact_sha256.slice(-4)}</code> : null}
         </>
       ) : (
         <p className="research-stage-date">
           {state === "RESTRICTED" ? "Published metadata is not available." : "No exact published snapshot is available."}
         </p>
       )}
-      {href && state === "AVAILABLE" ? (
-        <span className="research-stage-action">Open exact published detail <span aria-hidden="true">{"\u2192"}</span></span>
-      ) : null}
+
     </>
   );
-  return href && state === "AVAILABLE" ? (
-    <Link className="research-stage research-stage-link" href={href} aria-label={`${title} exact published detail`}>
-      {content}
-    </Link>
-  ) : <article className="research-stage">{content}</article>;
+  return <article className="research-stage">{content}{href && state === "AVAILABLE" ? <Button href={href}>Inspect {title} publication {"\u2192"}</Button> : null}</article>;
 }
 
 export function ResearchHistoryList<T extends {
@@ -149,7 +144,7 @@ export function ResearchHistoryList<T extends {
             <li key={item.snapshot_sha256}>
               <Link href={`${basePath}/${item.snapshot_sha256}`} aria-label={`Open exact ${title} detail ${item.snapshot_sha256}`}>
                 <span className="research-history-date">{item.as_of_date}</span>
-                <ExactSha value={`${item.snapshot_sha256.slice(0, 12)}\u2026`} />
+                <code className="sha-value">{item.snapshot_sha256.slice(0, 8)}{String.fromCharCode(8230)}{item.snapshot_sha256.slice(-4)}</code>
                 <StatusBadge tone="grade">{item.bounded_grade ?? item.result_grade ?? "Published research"}</StatusBadge>
                 {children?.(item)}
                 <span className="research-history-action" aria-hidden="true">Open detail {"\u2192"}</span>

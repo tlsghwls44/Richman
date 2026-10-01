@@ -48,7 +48,7 @@ vi.mock("../lib/backend", async (importOriginal) => {
   return { ...actual, ...backendMocks };
 });
 
-import Home from "../app/page";
+import Home from "../app/dashboard/page";
 import BacktestsPage from "../app/backtests/page";
 import BacktestPage from "../app/backtests/[sha]/page";
 import ResearchPage from "../app/research/page";
@@ -841,7 +841,7 @@ describe("Dashboard server page", () => {
     expect(html).not.toContain("TEST_ONLY");
   });
 
-  it("shows seven empty publications when no accepted data exists", async () => {
+  it("shows database failure without inventing publications", async () => {
     backendMocks.fetchSystemStatus.mockResolvedValue({
       state: "loaded", data: systemStatus("unavailable"),
     });
@@ -850,7 +850,7 @@ describe("Dashboard server page", () => {
     const html = renderToStaticMarkup(await Home());
 
     expect(html).toContain("Database unavailable");
-    expect(html).toContain("발행 메타데이터를 불러옵니다");
+    expect(html).toContain("Published metadata could not be safely loaded.");
   });
 });
 
@@ -881,7 +881,7 @@ describe("System page and mobile navigation", () => {
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain('<dialog class="mobile-drawer"');
     expect(html).toContain('aria-label="Mobile primary navigation"');
-    expect(html).toContain('aria-current="page" href="/"');
+    expect(html).toContain('aria-current="page" href="/dashboard"');
     expect(html).toContain('href="/research"');
     expect(html).toContain('href="/system"');
     expect(html).toContain("Close");

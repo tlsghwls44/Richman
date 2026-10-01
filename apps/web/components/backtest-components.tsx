@@ -40,7 +40,8 @@ function makeCoordinates(points: BacktestEquityPoint[], kind: ChartKind): { x: n
   const range = maximum === minimum ? BigInt(1) : maximum - minimum;
   return values.map((value, index) => {
     const x = BigInt(48) + (BigInt(index) * BigInt(904)) / BigInt(Math.max(1, values.length - 1));
-    const y = BigInt(210) - ((value - minimum) * BigInt(176)) / range;
+    const displacement = ((value - minimum) * BigInt(176)) / range;
+    const y = kind === "drawdown" ? BigInt(34) + displacement : BigInt(210) - displacement;
     return { x: Number(x), y: Number(y) };
   });
 }
@@ -53,8 +54,8 @@ export function BacktestChart({
   kind: ChartKind;
 }) {
   const coordinates = makeCoordinates(points, kind);
-  const path = coordinates.map((point, index) => `${index === 0 ? "M" : "L"}${point.x} ${point.y}`).join(" ");
-  const caption = kind === "equity" ? "Verified equity curve" : "Verified drawdown";
+
+  const caption = kind === "equity" ? "Equity" : "Drawdown";
   const descriptionId = `chart-description-${kind}`;
   const firstDate = points.find((point) => point.execution_date)?.execution_date ?? "Start";
   const lastDate = [...points].reverse().find((point) => point.execution_date)?.execution_date ?? "Start";
@@ -80,7 +81,7 @@ export function BacktestChart({
         <title id={`${descriptionId}-title`}>{caption}</title>
         <line x1="48" y1="210" x2="952" y2="210" className="chart-axis" />
         <line x1="48" y1="30" x2="48" y2="210" className="chart-axis" />
-        <path d={path} className="chart-line" />
+        {coordinates.slice(1).map((point, index) => <path key={index} d={`M${coordinates[index].x} ${coordinates[index].y} L${point.x} ${point.y}`} className="chart-line" strokeDasharray={points[index + 1].split === "OUT_OF_SAMPLE" ? "6 5" : undefined} />)}
         {coordinates.map((point, index) => {
           const data = points[index];
           if (!data) return null;
@@ -110,17 +111,14 @@ export function BacktestChart({
             />
           );
         })}
-        <text x="48" y="235" className="chart-label">{firstDate}</text>
-        <text x="952" y="235" textAnchor="end" className="chart-label">{lastDate}</text>
-        <text x="48" y="18" className="chart-label">
-          {kind === "equity" ? "Equity" : "Drawdown"}
-        </text>
       </svg>
+      <div className="chart-axis-labels">{[firstDate,lastDate].map((date,index) => <time key={index} dateTime={date === "Start" ? undefined : date} aria-label={date}><span className="full-chart-date">{date}</span><span className="short-chart-date" aria-hidden="true">{date === "Start" ? date : date.slice(5)}</span></time>)}</div>
       <div className="chart-split-legend" aria-label="Split marker legend">
         <span><i className="chart-legend-diamond" aria-hidden="true" /> Start</span>
         <span><i className="chart-legend-circle" aria-hidden="true" /> IN_SAMPLE</span>
         <span><i className="chart-legend-square" aria-hidden="true" /> OUT_OF_SAMPLE</span>
       </div>
+      <p className="chart-caption">{kind === "equity" ? "Verified equity at persisted execution endpoints. Starting equity = 1/1." : "Persisted verified drawdown; no recomputed window."}</p>
     </figure>
   );
 }
@@ -135,15 +133,7 @@ export function BacktestGradeWarning() {
         persisted signal-date boundary; this is not independent external validation or
         walk-forward validation.
       </p>
-      <ul>
-        <li>BACKTEST_GRADE_READY=NO</li>
-        <li>PIT_DATASET_READY=NO</li>
-        <li>P2_PIT_DATASET_READY=NO</li>
-        <li>P2_BOUNDED_INGEST_READY=NO</li>
-        <li>MARKET_DATA_GATE=NO_GO</li>
-        <li>PAPER_READY=NO</li>
-        <li>LIVE_READY=NO</li>
-      </ul>
+
     </aside>
   );
 }
@@ -152,7 +142,7 @@ export function ExactChartDataTable({ points }: { points: BacktestEquityPoint[] 
   return (
     <details className="chart-data-details">
       <summary>Open exact chart data table</summary>
-      <div className="research-table-wrap">
+      <div className="research-table-wrap desktop-only">
         <table className="research-table backtest-chart-data-table">
           <caption>Every plotted point with the verified exact rational values</caption>
           <thead>
@@ -179,6 +169,7 @@ export function ExactChartDataTable({ points }: { points: BacktestEquityPoint[] 
           </tbody>
         </table>
       </div>
+      <div className="exact-chart-cards mobile-only">{points.map((point) => <article className="card" key={point.sequence_index}><h3>{point.label ?? `${point.sequence_index} · ${point.split}`}</h3><dl className="metadata-list"><div className="metadata-row"><dt>Execution date</dt><dd>{point.execution_date ?? "No execution date"}</dd></div><div className="metadata-row"><dt>Equity</dt><dd><ExactFraction value={point.equity} /></dd></div><div className="metadata-row"><dt>Cumulative return</dt><dd>{point.cumulative_return ? <ExactFraction value={point.cumulative_return} /> : "Not applicable"}</dd></div><div className="metadata-row"><dt>Drawdown</dt><dd><ExactFraction value={point.drawdown} /></dd></div></dl></article>)}</div>
     </details>
   );
 }

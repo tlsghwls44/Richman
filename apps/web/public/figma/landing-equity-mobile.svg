@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="278" height="180" viewBox="0 0 278 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Editable native SVG geometry">
+<path id="Vector" d="M36 20V144H262" stroke="#DCE3E8"/>
+<path id="Vector_2" d="M36 82H262" stroke="#DCE3E8" stroke-dasharray="3 4"/>
+<path id="Vector_3" d="M36 132L149 34" stroke="#24475E" stroke-width="2"/>
+<path id="Vector_4" d="M149 34L262 144" stroke="#24475E" stroke-width="2" stroke-dasharray="6 4"/>
+<path id="Vector_5" d="M149 38C151.209 38 153 36.2091 153 34C153 31.7909 151.209 30 149 30C146.791 30 145 31.7909 145 34C145 36.2091 146.791 38 149 38Z" fill="white" stroke="#24475E" stroke-width="2"/>
+<path id="Vector_6" d="M258 144L262 140L266 144L262 148L258 144Z" fill="white" stroke="#24475E" stroke-width="2"/>
+</g>
+</svg>

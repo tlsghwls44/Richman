@@ -1,18 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useRef, useState } from "react";
 
 type Destination = "dashboard" | "research" | "backtests" | "system";
 
 const links: { href: string; label: string; id: Destination }[] = [
-  { href: "/", label: "Dashboard", id: "dashboard" },
+  { href: "/dashboard", label: "Dashboard", id: "dashboard" },
   { href: "/research", label: "Research", id: "research" },
   { href: "/backtests", label: "Backtests", id: "backtests" },
   { href: "/system", label: "System", id: "system" },
 ];
 
-export function MobileNav({ active }: { active: Destination }) {
+export function MobileNav({ active, demo = false }: { active: Destination; demo?: boolean }) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
 
@@ -29,6 +31,7 @@ export function MobileNav({ active }: { active: Destination }) {
   return (
     <>
       <button
+        ref={triggerRef}
         className="menu-trigger"
         type="button"
         aria-label="Open navigation menu"
@@ -37,14 +40,14 @@ export function MobileNav({ active }: { active: Destination }) {
         aria-expanded={open}
         onClick={openMenu}
       >
-        <span aria-hidden="true" className="menu-icon"><i /><i /><i /></span>
+        <Image src="/figma/menu.svg" alt="" width={20} height={20} />
       </button>
       <dialog
         className="mobile-drawer"
         id="mobile-navigation"
         ref={dialogRef}
         aria-labelledby="mobile-navigation-title"
-        onClose={() => setOpen(false)}
+        onClose={() => { setOpen(false); triggerRef.current?.focus(); }}
       >
         <div className="drawer-panel">
           <div className="drawer-heading">
@@ -73,7 +76,7 @@ export function MobileNav({ active }: { active: Destination }) {
               ))}
             </ul>
           </nav>
-          <p className="drawer-note">Read only · Local development</p>
+          <p className="drawer-note">{demo ? "DEMO \u00b7 SYNTHETIC DATA" : "Local development"}{"\u00b7"} READ ONLY</p>
         </div>
       </dialog>
     </>
