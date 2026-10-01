@@ -1,7 +1,8 @@
+import { SnapshotMetadata } from "../../../../components/design-system";
 import Link from "next/link";
 
 import { AppShell } from "../../../../components/app-shell";
-import { MetadataList, PageHeader, SectionHeading } from "../../../../components/dashboard-components";
+import { PageHeader, SectionHeading } from "../../../../components/dashboard-components";
 import { StatusBadge } from "../../../../components/status-badge";
 import {
   ExactSha,
@@ -124,7 +125,7 @@ export default async function UniversePage({ params, searchParams }: PageProps) 
             <SectionHeading eyebrow="Immutable snapshot" title={`${detail.data.universe_id} · ${detail.data.universe_version}`} titleId="universe-snapshot-title" />
             <div className="snapshot-header-card">
               <div className="snapshot-grade-row"><StatusBadge tone="grade">{detail.data.bounded_grade}</StatusBadge><span>Bounded grade</span></div>
-              <MetadataList items={[
+              <SnapshotMetadata items={[
                 { label: "Exact snapshot SHA-256", value: <ExactSha value={detail.data.snapshot_sha256} /> },
                 { label: "As-of date", value: detail.data.as_of_date },
                 { label: "Published at", value: formatPublishedAt(detail.data.published_at) },

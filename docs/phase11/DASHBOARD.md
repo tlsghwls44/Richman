@@ -1,6 +1,39 @@
-# Phase 11A Dashboard shell and read API foundation
+# Phase 11 Dashboard and Web v1
 
-Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. Phase 11B1 adds the Research landing, exact Universe membership, and exact Ranking entries with factor contributions. Phase 11B2 adds exact Factor and Sector / Regime detail. Phase 11B2 is accepted and merged through PR #52, with post-merge Foundation CI Run #172 PASS; Phase 11B is complete. Phase 11 is incomplete. Backtest exact-head Foundation CI Run #175 passed; final acceptance, PR #53 merge, and post-merge CI remain pending. Portfolio and Orders detail are not implemented.
+## Web v1 Figma implementation
+
+The frozen implementation authority is [Figma file `wgH4mlz54FfU6TqZ2zGAkn`](https://www.figma.com/design/wgH4mlz54FfU6TqZ2zGAkn); the file is not edited. Foundations `23:2`, handoff `23:131`, and 28 canonical Landing, shell, Dashboard, Research, Universe, Factors, Ranking, Sector / Regime, Backtest history/detail, and System frames define the implementation. The base is PR #53's merge at `origin/main@532a0b971a7a2fd58eea982178e4ec885e01b0d2`. This Web v1 package still requires exact-head CI acceptance and user review of its Preview.
+
+| Route | Web v1 surface |
+| --- | --- |
+| `/` | Landing; Open Demo Workspace links to `/dashboard` |
+| `/dashboard` | Research workspace summary and readiness |
+| `/research` | Published four-stage research, with secondary recent history |
+| `/research/universes/[sha]`, `/research/factors/[sha]`, `/research/rankings/[sha]`, `/research/sector-regime/[sha]` | Exact immutable detail using existing DTOs and URL filters/cursors |
+| `/backtests`, `/backtests/[sha]` | Published history and bounded synthetic result detail |
+| `/system` | Secondary runtime identity, API/database status and readiness |
+
+There is no active `/portfolio` or `/orders` route. Their concepts remain future Phase 11D / 11E work, with no write or trading controls.
+
+### Synthetic Preview and private API boundary
+
+Server-side activation is exactly: `RICHMAN_DEMO_MODE=synthetic` OR `VERCEL_ENV=preview`. Preview therefore defaults ON, even when the explicit variable is blank. Normal local/API mode defaults OFF. Production defaults OFF; the production configuration guard rejects builds unless frontend-only synthetic mode is explicitly selected. No production deployment or promotion is part of this package.
+
+`lib/demo-fixtures.ts` supplies static invented DTO-shaped records before any API URL or transport is used; the existing DTO validators still validate every response. Deterministic fixtures cover all screens, ties `1 / 1 / 3`, an integer larger than `2^53`, exact fractions including signed negative Backtest returns, opaque source-sector labels, and positive/mixed/negative bounded source breadth. Fixtures are presentation examples, not backend publication artifacts or evidence of financial readiness. Demo mode calls no FastAPI, PostgreSQL, KIS, market provider, or broker and reads no private records. System reports API/database as not connected rather than fabricating a connection.
+
+Landing and every demo workspace screen show `DEMO · SYNTHETIC DATA`, `No real market or broker data`, and `READ ONLY`. Server environment and private connection configuration never enter browser bundles. In normal API mode the accepted URL allowlist, request/rights checks, protected 404s, safe unavailable/restricted states and read-only transactions remain authoritative. `NO_AUTH_LOCAL_ONLY=YES`, `WEB_SERVER_BINDING=LOOPBACK_ONLY`, `REMOTE_DASHBOARD_SECURITY_GATE=CLOSED`; public synthetic Preview does not open remote private-data access. No backend source, API contract, schema, or migration changes; migration head remains `0012_phase10_kis_paper_adapter`.
+
+### Design system and acceptance evidence
+
+The shell uses a 232px sidebar and 32px main padding at widths >=1024px; 640–1023px uses a compact header and native dialog drawer; below 640px main padding is 16px and data cards replace wide tables. Cards use white surfaces, 8px radii, subtle borders and no shadows. Tokens retain canvas `#F4F6F8`, subtle `#EAF1F5`, ink `#172B3A`, muted `#526776`, navy `#24475E`, and border `#DCE3E8`. IBM Plex Sans KR handles body/UI text, with IBM Plex Mono reserved for identifiers, exact values and technical provenance. Runtime Google Fonts CSS uses `display=swap` and system fallbacks, without build-time font downloading or committed font binaries. Frozen Landing SVG assets are served locally; Backtest charts remain native SVG driven by the accepted exact points.
+
+Primary identities use short SHA text; disclosures expose full exact strings with clipboard copy. Long values wrap safely. Factor observations stay raw inputs; Ranking ties and separate raw/normalized/weight/contribution columns retain their meanings. Every desktop Ranking row can select its contribution table while preserving filters and cursor. Mobile cards retain each contribution disclosure. Backtest shows only the seven accepted metrics in Overall / IN_SAMPLE / OUT_OF_SAMPLE, with bounded synthetic split, next pinned Ranking date execution, and reproducible fixed-bps research assumptions. Charts retain the undated `1/1` start, exact persisted points, non-color split markers and accessible exact-data tables/mobile cards.
+
+`npm run test:browser` runs both the retained local/API regression suite and Web v1 Preview acceptance. The new suite checks 10 routes at 1440x1000, 768x1024, 390x844 and 375x812, the primary CTA and exact-SHA navigation, drawer keyboard/focus behavior, secondary history tabs, exact copying, filters, selected fills/contributions, overflow, protected missing results, inactive future routes and zero API calls. CI checks all 13 required screenshots and uploads `richman-web-v1-browser-acceptance` from `apps/web/output/playwright/web-v1/`, alongside the existing Phase 11C artifact. Local output stays ignored. Backend pytest without `TEST_DATABASE_URL` skips PostgreSQL integration; remote CI with disposable PostgreSQL remains authoritative.
+
+All readiness gates stay closed: `BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, `REAL_KIS_CONNECTIVITY_VERIFIED=NO` (`NOT VERIFIED` / `연결 미검증`). Next work is `RICHMAN_WEB_V1_CI_ACCEPTANCE_AND_VERCEL_USER_REVIEW`.
+
+Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. Phase 11B1 adds the Research landing, exact Universe membership, and exact Ranking entries with factor contributions. Phase 11B2 adds exact Factor and Sector / Regime detail. Phase 11B2 is accepted and merged through PR #52, with post-merge Foundation CI Run #172 PASS; Phase 11B is complete. Phase 11 is incomplete. Backtest exact-head Foundation CI Run #175 passed historically; PR #53 is merged. Web v1 CI acceptance and Preview user review remain pending. Portfolio and Orders detail are not implemented.
 
 ## Current Phase 11 lifecycle
 
@@ -8,7 +41,7 @@ Phase 11A introduced the Dashboard home and System page backed by a bounded SQLA
 | --- | --- |
 | 11A Dashboard / System | COMPLETE (accepted) |
 | 11B Research: Universe → Factors → Ranking → Sector / Regime | COMPLETE (11B1 and 11B2 accepted) |
-| 11C Backtest | IMPLEMENTED_AND_ACCEPTANCE_PENDING_MERGE (PR #53 open) |
+| 11C Backtest | MERGED (PR #53; Web v1 acceptance is separate) |
 
 `PHASE_11B2_ACCEPTANCE=PASS`, `PHASE_11B_COMPLETE=YES`, and `PHASE_11_COMPLETE=NO`.
 
@@ -29,7 +62,7 @@ The accepted 11B1 scope is local read-only Research. Factor detail and Sector / 
 ## Scope and security boundary
 
 - Product APIs are `NO_AUTH_LOCAL_ONLY`. They accept requests only when `APP_ENV` is `LOCAL` or `DEVELOPMENT` and the direct peer address is loopback. Other environments and remote peers receive a sanitized 404.
-- Next.js development and production-start commands bind explicitly to `127.0.0.1`. This surface is for local use only; public hosting or remote private-data access is not safe until application authentication and authorization exist.
+- Next.js development and production-start commands bind explicitly to `127.0.0.1`. Private API mode is for local use only; remote private-data access remains closed until application authentication and authorization exist. The frontend-only synthetic Preview above is a separate public presentation mode.
 - `API_BASE_URL` is read only by Next.js server components and the web read client accepts loopback URLs only. Browser code never calls FastAPI or PostgreSQL.
 - PostgreSQL dashboard sessions begin with `SET TRANSACTION READ ONLY`. Queries are SQLAlchemy `SELECT` statements; no migration is added.
 - The dashboard and 11B1 research pages expose no write controls or order actions. They make no KIS requests and do not read broker credentials.
@@ -61,7 +94,7 @@ All timestamps remain distinct from `as_of_date`. Labels say “Recent publicati
 
 ## Web shell and responsive behavior
 
-The `/` Dashboard, `/system` System page, and `/research` surfaces share an AppShell. Desktop uses a left sidebar, compact context header, and bounded main content. At tablet and mobile widths, the sidebar gives way to a compact header and native accessible dialog drawer. The drawer has a visible focus style, a close control, native Escape handling, and Dashboard/Research/Backtests/System links. Cards stack on narrow screens; SHA values wrap without hiding the full text.
+The `/dashboard` Dashboard, `/system` System page, and `/research` surfaces share an AppShell. `/` is the separate Web v1 Landing page. Desktop uses a left sidebar, compact context header, and bounded main content. At tablet and mobile widths, the sidebar gives way to a compact header and native accessible dialog drawer. The drawer has a visible focus style, a close control, native Escape handling, and Dashboard/Research/Backtests/System links. Cards stack on narrow screens; SHA values wrap without hiding the full text.
 
 The light-first layout uses local CSS tokens and no component library, charts, or table package. Empty, restricted, ambiguous, API-unavailable, invalid-response, and database-unavailable states keep the shell available and never fabricate production data.
 
@@ -164,10 +197,10 @@ The required grade warning is `BOUNDED_SYNTHETIC_BACKTEST`; `BACKTEST_GRADE_READ
 
 The fill policy is described as execution on the next Ranking date in the pinned sequence; it is not asserted to be the next KRX trading session. `FIXED_ENTRY_EXIT_BPS_V1` is a reproducible research assumption, not a verified exchange fee, Korean tax, or broker commission schedule. Fills are simulated research fills under `NEXT_PINNED_DATE_OPEN_CLOSE_V1`; they are not broker execution, PAPER fills, LIVE fills, or actual trades. Securities use market plus short code because company-name authority is unavailable.
 
-Equity and drawdown use responsive native SVG without a chart library. Coordinates are deterministically scaled from exact rational values with BigInt before bounded SVG coordinate conversion. Each chart has a caption, screen-reader description, non-color split markers, and an exact-data table alternative. Desktop history/step/fill tables switch to cards at tablet/mobile sizes. No chart, table, or global-state dependency is added. Sensitive provenance remains collapsed and canonical/provider bytes are never exposed.
+Equity and drawdown use responsive native SVG without a chart library. Coordinates are deterministically scaled from exact rational values with BigInt before bounded SVG coordinate conversion. Each chart has a caption, screen-reader description, non-color split markers, and an exact-data table alternative. Desktop and tablet history/step/fill tables switch to cards below 640px; charts and metrics stack on tablet. No chart, table, or global-state dependency is added. Sensitive provenance remains collapsed and canonical/provider bytes are never exposed.
 
-Phase 11C preserves local-only unauthenticated access, loopback-only web/API binding, and the closed remote dashboard gate. `MIGRATION_CHANGED=NO`; repository migration head remains `0012_phase10_kis_paper_adapter`. Phase 11C implementation is present in open PR #53. `PHASE_11C_IMPLEMENTATION_READY_FOR_CI=YES`; final acceptance remains gated on exact-head CI, merge, and post-merge CI.
+Phase 11C preserves local-only unauthenticated access, loopback-only web/API binding, and the closed remote dashboard gate. `MIGRATION_CHANGED=NO`; repository migration head remains `0012_phase10_kis_paper_adapter`. Phase 11C implementation is merged through PR #53 as `532a0b971a7a2fd58eea982178e4ec885e01b0d2`. Historical CI evidence below is scoped to its recorded head; this Web v1 package requires its own CI acceptance.
 
-Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. After this docs commit, Run #175 is not final merge authorization: Foundation CI must pass on the actual new PR head and subsequently on the main merge SHA.
+Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. Run #175 predates the merge and this Web v1 package; it is not acceptance evidence for the current feature head.
 
-`PHASE_11_COMPLETE=NO`. Current work is `PHASE_11C_BACKTEST_FINAL_ACCEPTANCE_AND_MERGE`. Only after final acceptance, merge, and post-merge CI PASS may next work advance to `PHASE_11D_PORTFOLIO_READ_ONLY_IMPLEMENTATION_AUDIT`.
+`PHASE_11_COMPLETE=NO`. Current work is `RICHMAN_WEB_V1_CI_ACCEPTANCE_AND_VERCEL_USER_REVIEW`. Portfolio read-only UI remains deferred to a separate Phase 11D package.

@@ -1,3 +1,5 @@
+import { Button, PublicationLineage } from "../../components/design-system";
+import { Tabs } from "../../components/tabs";
 import { AppShell } from "../../components/app-shell";
 import { ErrorState, PageHeader, SectionHeading } from "../../components/dashboard-components";
 import {
@@ -41,14 +43,15 @@ export default async function ResearchPage() {
     <AppShell active="research" environment={web.environment}>
       <PageHeader
         eyebrow="Published research lineage"
-        title="Research"
+        title="Published research"
         description="Review the exact persisted path from Universe membership through raw research factors and Ranking to Sector / Regime composition and source breadth."
       />
 
+      <PublicationLineage publications={publications} />
       <section className="content-section" aria-labelledby="research-lineage-title">
         <SectionHeading
           eyebrow="Exact persisted lineage"
-          title="Universe \u2192 Factors \u2192 Ranking \u2192 Sector / Regime"
+          title="Four stages, one evidence chain"
           titleId="research-lineage-title"
           aside={<span className="section-caption">Recent publication metadata · no live market state</span>}
         />
@@ -94,21 +97,25 @@ export default async function ResearchPage() {
         <p className="research-boundary-note">Raw factors are research inputs. Rankings, source breadth, and composition are descriptive persisted research records.</p>
       </section>
 
+      <Button href="/backtests">Explore bounded Backtests {"\u2192"}</Button>
+      <details className="provenance"><summary>Recent published history</summary>
       <section className="content-section" aria-labelledby="research-history-title">
         <SectionHeading eyebrow="Exact snapshots" title="Recent published history" titleId="research-history-title" />
-        {universes.state === "loaded" ? (
+        <Tabs label="Recent publication histories" items={[
+          { label: "Universe", content: universes.state === "loaded" ? (
           <ResearchHistoryList title="Universe history" basePath="/research/universes" items={universes.data.items} emptyMessage={EMPTY_PUBLICATION} />
-        ) : <ResearchFailure state={universes.state} title="Universe history unavailable" />}
-        {factors.state === "loaded" ? (
+        ) : <ResearchFailure state={universes.state} title="Universe history unavailable" /> },
+          { label: "Factors", content: factors.state === "loaded" ? (
           <ResearchHistoryList title="Factor history" basePath="/research/factors" items={factors.data.items} emptyMessage={EMPTY_PUBLICATION} />
-        ) : <ResearchFailure state={factors.state} title="Factor history unavailable" />}
-        {rankings.state === "loaded" ? (
+        ) : <ResearchFailure state={factors.state} title="Factor history unavailable" /> },
+          { label: "Ranking", content: rankings.state === "loaded" ? (
           <ResearchHistoryList title="Ranking history" basePath="/research/rankings" items={rankings.data.items} emptyMessage={EMPTY_PUBLICATION} />
-        ) : <ResearchFailure state={rankings.state} title="Ranking history unavailable" />}
-        {sectorRegimes.state === "loaded" ? (
+        ) : <ResearchFailure state={rankings.state} title="Ranking history unavailable" /> },
+          { label: "Sector / Regime", content: sectorRegimes.state === "loaded" ? (
           <ResearchHistoryList title="Sector / Regime history" basePath="/research/sector-regime" items={sectorRegimes.data.items} emptyMessage={EMPTY_PUBLICATION} />
-        ) : <ResearchFailure state={sectorRegimes.state} title="Sector / Regime history unavailable" />}
-      </section>
+        ) : <ResearchFailure state={sectorRegimes.state} title="Sector / Regime history unavailable" /> },
+        ]} />
+      </section></details>
     </AppShell>
   );
 }

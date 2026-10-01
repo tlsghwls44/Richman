@@ -1,7 +1,8 @@
+import { SnapshotMetadata } from "../../../../components/design-system";
 import Link from "next/link";
 
 import { AppShell } from "../../../../components/app-shell";
-import { MetadataList, PageHeader, SectionHeading } from "../../../../components/dashboard-components";
+import { PageHeader, SectionHeading } from "../../../../components/dashboard-components";
 import { StatusBadge } from "../../../../components/status-badge";
 import {
   ExactRational,
@@ -89,7 +90,7 @@ function RankingCard({ entry }: { entry: RankingEntryValue }) {
   );
 }
 
-function RankingTable({ items }: { items: RankingEntryValue[] }) {
+function RankingTable({ items, contributionHref }: { items: RankingEntryValue[]; contributionHref: (entry: RankingEntryValue) => string }) {
   return (
     <>
       <div className="research-table-wrap desktop-only">
@@ -104,7 +105,7 @@ function RankingTable({ items }: { items: RankingEntryValue[] }) {
                 <td><strong>{entry.short_code}</strong></td>
                 <td>{entry.standard_code ?? "—"}</td>
                 <td><ExactRational value={entry.composite_score} /></td>
-                <td><ContributionList entry={entry} /></td>
+                <td><Link href={contributionHref(entry)} aria-label={`Inspect factor contributions for ${entry.market} ${entry.short_code}`}>{entry.factor_contributions.length} raw factors <span aria-hidden="true">→</span></Link></td>
               </tr>
             ))}
           </tbody>
@@ -115,6 +116,10 @@ function RankingTable({ items }: { items: RankingEntryValue[] }) {
       </div>
     </>
   );
+}
+
+function ContributionTable({ entry }: { entry: RankingEntryValue }) {
+  return <section className="content-section" id="ranking-contributions" aria-label="Selected entry factor contributions"><SectionHeading title="Selected entry · factor contributions" /><p className="section-description">{entry.market} · {entry.short_code}. Raw observation, normalized score, weight and contribution remain separate values.</p><div className="research-table-wrap desktop-only"><table className="research-table contribution-table"><caption>Exact persisted factor contributions</caption><thead><tr><th scope="col">Factor ID</th><th scope="col">Raw value</th><th scope="col">Normalized score</th><th scope="col">Weight</th><th scope="col">Contribution</th></tr></thead><tbody>{entry.factor_contributions.map((item) => <tr key={item.factor_id}><th scope="row">{item.factor_id}</th><td><code>{item.raw_value_integer}</code></td><td><ExactRational value={item.normalized_score} /></td><td>{item.weight_integer}</td><td><ExactRational value={item.contribution} /></td></tr>)}</tbody></table></div><div className="mobile-only"><ContributionList entry={entry} /></div></section>;
 }
 
 export default async function RankingPage({ params, searchParams }: PageProps) {
@@ -157,12 +162,12 @@ export default async function RankingPage({ params, searchParams }: PageProps) {
             <SectionHeading eyebrow="Immutable snapshot" title={`${detail.data.ranking_id} · ${detail.data.ranking_version}`} titleId="ranking-snapshot-title" />
             <div className="snapshot-header-card">
               <div className="snapshot-grade-row"><StatusBadge tone="grade">{detail.data.bounded_grade}</StatusBadge><span>Bounded grade · informational research record</span></div>
-              <MetadataList items={[
+              <SnapshotMetadata items={[
                 { label: "Exact Ranking SHA-256", value: <ExactSha value={detail.data.snapshot_sha256} /> },
                 { label: "As-of date", value: detail.data.as_of_date },
                 { label: "Published at", value: formatPublishedAt(detail.data.published_at) },
-                { label: "Universe parent SHA-256", value: <Link className="lineage-sha-link" href={`/research/universes/${detail.data.universe_snapshot_sha256}`}><ExactSha value={detail.data.universe_snapshot_sha256} /></Link> },
-                { label: "FactorSnapshot SHA-256", value: <ExactSha value={detail.data.factor_snapshot_sha256} /> },
+                { label: "Universe parent SHA-256", value: <span><Link className="lineage-sha-link" href={`/research/universes/${detail.data.universe_snapshot_sha256}`}><code className="sha-value">{detail.data.universe_snapshot_sha256.slice(0, 8)}{String.fromCharCode(8230)}{detail.data.universe_snapshot_sha256.slice(-4)}</code></Link><ExactSha value={detail.data.universe_snapshot_sha256} /></span> },
+                { label: "FactorSnapshot SHA-256", value: <span><Link className="lineage-sha-link" href={`/research/factors/${detail.data.factor_snapshot_sha256}`}><code className="sha-value">{detail.data.factor_snapshot_sha256.slice(0,8)}{"\u2026"}{detail.data.factor_snapshot_sha256.slice(-4)}</code></Link><ExactSha value={detail.data.factor_snapshot_sha256} /></span> },
                 { label: "Ranking definition", value: `${detail.data.ranking_id} · ${detail.data.ranking_version}` },
                 { label: "Definition SHA-256", value: <ExactSha value={detail.data.ranking_definition_sha256} /> },
                 { label: "Factor set", value: `${detail.data.factor_set_id} · ${detail.data.factor_set_version}` },
@@ -203,7 +208,11 @@ export default async function RankingPage({ params, searchParams }: PageProps) {
               ) : (
                 <>
                   <p className="research-result-count" role="status">{entries.data.items.length} ranking entries on this page</p>
-                  <RankingTable items={entries.data.items} />
+                  <RankingTable items={entries.data.items} contributionHref={(entry) => `${queryHref(path, {
+                    market, short_code: shortCode, rank_min: rankMin, rank_max: rankMax,
+                    limit: String(limit), cursor, entry: `${entry.market}:${entry.short_code}`,
+                  })}#ranking-contributions`} />
+                  <ContributionTable entry={entries.data.items.find((entry) => `${entry.market}:${entry.short_code}` === first(query.entry)) ?? entries.data.items[0]} />
                   <nav className="research-pagination" aria-label="Ranking entry pages">
                     <span>{cursor ? "Filtered page" : "First page"}</span>
                     {entries.data.next_cursor ? (

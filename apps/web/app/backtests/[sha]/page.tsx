@@ -1,3 +1,4 @@
+import { Provenance, ShaIdentifier, ScopeBanner } from "../../../components/design-system";
 import Link from "next/link";
 
 import { AppShell } from "../../../components/app-shell";
@@ -65,7 +66,7 @@ function MetricCard({ title, metrics }: { title: string; metrics: BacktestMetric
         {rationalItems.map(([label, value]) => (
           <div className="backtest-rational-metric" key={label}>
             <dt>{label}</dt>
-            <dd><strong>{displayPercent(value)}</strong><ExactFraction value={value} /></dd>
+            <dd><ExactFraction value={value} /><span className="metric-approximation">{displayPercent(value)} (display only)</span></dd>
           </div>
         ))}
       </dl>
@@ -170,9 +171,10 @@ export default async function BacktestPage({ params, searchParams }: PageProps) 
         <>
           <PageHeader
             eyebrow="Immutable research result"
-            title="Backtest detail"
+            title={`Backtest \u00b7 ${detail.data.backtest_id} ${detail.data.backtest_version}`}
             description={`${detail.data.backtest_id} · ${detail.data.backtest_version} · exact published result`}
           />
+          <div className="snapshot-identity" aria-label="Exact Backtest result identity"><ShaIdentifier value={detail.data.result_sha256} /></div>
           <BacktestGradeWarning />
 
           <section className="content-section" aria-labelledby="backtest-definition-title">
@@ -180,8 +182,7 @@ export default async function BacktestPage({ params, searchParams }: PageProps) 
             <div className="summary-card backtest-definition-card">
               <dl className="metadata-list">
                 <div className="metadata-row"><dt>Backtest ID / version</dt><dd>{detail.data.backtest_id} / {detail.data.backtest_version}</dd></div>
-                <div className="metadata-row"><dt>Exact result SHA-256</dt><dd><code className="sha-value">{detail.data.result_sha256}</code></dd></div>
-                <div className="metadata-row"><dt>Definition SHA-256</dt><dd><code className="sha-value">{detail.data.definition_sha256}</code></dd></div>
+                <div className="metadata-row"><dt>Definition SHA-256</dt><dd><ShaIdentifier value={detail.data.definition_sha256} /></dd></div>
                 <div className="metadata-row"><dt>Published at</dt><dd>{detail.data.published_at.replace("T", " ").replace(/Z$/, " UTC")}</dd></div>
                 <div className="metadata-row"><dt>Selection</dt><dd>{detail.data.definition.selection_policy} · top_k {detail.data.definition.top_k}</dd></div>
                 <div className="metadata-row"><dt>Fill policy</dt><dd>{detail.data.definition.fill_policy}</dd></div>
@@ -216,6 +217,7 @@ export default async function BacktestPage({ params, searchParams }: PageProps) 
 
           {equity.state === "loaded" ? (
             <>
+              <div className="backtest-chart-grid">
               <section className="content-section" aria-labelledby="backtest-equity-title">
                 <SectionHeading eyebrow="Verified step endpoints" title="Equity curve" titleId="backtest-equity-title" />
                 <BacktestChart points={equity.data.items} kind="equity" />
@@ -224,6 +226,7 @@ export default async function BacktestPage({ params, searchParams }: PageProps) 
                 <SectionHeading eyebrow="Persisted exact step.drawdown" title="Drawdown" titleId="backtest-drawdown-title" />
                 <BacktestChart points={equity.data.items} kind="drawdown" />
               </section>
+              </div>
               <section className="content-section" aria-labelledby="backtest-chart-data-title">
                 <SectionHeading eyebrow="Accessible exact alternative" title="Exact chart data" titleId="backtest-chart-data-title" />
                 <ExactChartDataTable points={equity.data.items} />
@@ -264,7 +267,7 @@ export default async function BacktestPage({ params, searchParams }: PageProps) 
                     <thead><tr>
                       <th scope="col">Step</th><th scope="col">Signal date</th><th scope="col">Execution date</th>
                       <th scope="col">Split</th><th scope="col">Selected / fills</th><th scope="col">Gross</th>
-                      <th scope="col">Cost</th><th scope="col">Net</th><th scope="col">Equity after</th><th scope="col">Drawdown</th><th scope="col">Fills</th>
+                      <th scope="col">Cost</th><th scope="col">Net</th><th scope="col">Fills</th>
                     </tr></thead>
                     <tbody>
                       {steps.data.items.map((step) => (
@@ -276,8 +279,7 @@ export default async function BacktestPage({ params, searchParams }: PageProps) 
                           <td><ExactFraction value={step.gross_return} /></td>
                           <td><ExactFraction value={step.cost} /></td>
                           <td><ExactFraction value={step.net_return} /></td>
-                          <td><ExactFraction value={step.equity_after} /></td>
-                          <td><ExactFraction value={step.drawdown} /></td>
+
                           <td><Link className="lineage-sha-link" href={href(path, {
                             split: first(query.split), signal_date_from: first(query.signal_date_from),
                             signal_date_to: first(query.signal_date_to), step_limit: first(query.step_limit),
@@ -408,7 +410,7 @@ export default async function BacktestPage({ params, searchParams }: PageProps) 
           </section>
 
           <section className="content-section" aria-labelledby="backtest-lineage-title">
-            <details className="backtest-lineage-details">
+            <details className="backtest-lineage-details" open>
               <summary id="backtest-lineage-title">Exact Ranking sequence and provenance</summary>
               <p>Each Ranking link opens the exact immutable SHA shown in this definition.</p>
               <ol>
@@ -416,13 +418,16 @@ export default async function BacktestPage({ params, searchParams }: PageProps) 
                   <li key={ranking.ranking_sha256}>
                     <span>Sequence {index + 1} · {ranking.as_of_date}</span>
                     <Link href={`/research/rankings/${ranking.ranking_sha256}`}>
-                      <code className="sha-value">{ranking.ranking_sha256}</code>
+                      <code className="sha-value" title={ranking.ranking_sha256}>{ranking.ranking_sha256.slice(0, 8)}{"\u2026"}{ranking.ranking_sha256.slice(-4)}</code>
                     </Link>
                   </li>
                 ))}
               </ol>
             </details>
           </section>
+          <Provenance sha={detail.data.result_sha256} items={[{label:"Definition SHA",value:detail.data.definition_sha256}]} />
+          <ScopeBanner title="Readiness remains closed" tone="warning">BACKTEST_GRADE_READY=NO &#183; PIT_DATASET_READY=NO &#183; P2_PIT_DATASET_READY=NO &#183; P2_BOUNDED_INGEST_READY=NO &#183; MARKET_DATA_GATE=NO_GO &#183; PAPER_READY=NO &#183; LIVE_READY=NO</ScopeBanner>
+          <p className="research-back-link"><Link href="/backtests">Back to Backtests</Link></p>
         </>
       )}
     </AppShell>

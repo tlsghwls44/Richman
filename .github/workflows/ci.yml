@@ -2,7 +2,7 @@ name: Foundation CI
 
 on:
   push:
-    branches: [main, feature/phase1-foundation]
+    branches: [main, feature/phase1-foundation, feat/richman-web-v1-figma]
   pull_request:
     branches: [main]
 
@@ -166,6 +166,36 @@ jobs:
         with:
           name: phase11c-browser-acceptance
           path: apps/web/output/playwright/phase11c/
+          if-no-files-found: error
+      - name: Verify Web v1 required screenshots exist
+        if: always()
+        run: |
+          for screenshot in \
+            landing-desktop-1440x1000.png \
+            landing-mobile-390x844.png \
+            dashboard-desktop-1440x1000.png \
+            dashboard-tablet-768x1024.png \
+            dashboard-mobile-390x844.png \
+            research-desktop-1440x1000.png \
+            ranking-desktop-1440x1000.png \
+            sector-regime-desktop-1440x1000.png \
+            backtests-desktop-1440x1000.png \
+            backtest-detail-desktop-1440x1000.png \
+            backtest-detail-tablet-768x1024.png \
+            backtest-detail-mobile-390x844.png \
+            backtest-detail-narrow-mobile-375x812.png; do
+            path="output/playwright/web-v1/$screenshot"
+            if [ ! -s "$path" ]; then
+              echo "::error file=$path::required Web v1 screenshot is missing"
+              exit 1
+            fi
+          done
+      - name: Upload Web v1 browser acceptance
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: richman-web-v1-browser-acceptance
+          path: apps/web/output/playwright/web-v1/
           if-no-files-found: error
       - name: Dependency security audit
         run: npm audit --audit-level=high

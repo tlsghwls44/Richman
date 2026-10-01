@@ -11,7 +11,7 @@ try {
   for (let attempt = 0; attempt < 60; attempt++) {
     if (child.exitCode !== null) throw new Error("Frontend process exited");
     try {
-      const response = await fetch("http://127.0.0.1:3100", { signal: AbortSignal.timeout(2000) });
+      const response = await fetch("http://127.0.0.1:3100/dashboard", { signal: AbortSignal.timeout(2000) });
       if (response.ok) {
         html = await response.text();
         break;

@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Richman | Dashboard", template: "%s | Richman" },
-  description: "Richman quant platform dashboard and system readiness",
+  title: { default: "Richman | Research with traceable evidence", template: "%s | Richman" },
+  description: "Read-only quant research, exact lineage and bounded synthetic Backtests",
   robots: { index: false, follow: false },
 };
 

@@ -1,8 +1,9 @@
+import { SnapshotMetadata } from "../../../../components/design-system";
 import Link from "next/link";
 import type { ComponentProps } from "react";
 
 import { AppShell } from "../../../../components/app-shell";
-import { MetadataList, PageHeader, SectionHeading } from "../../../../components/dashboard-components";
+import { PageHeader, SectionHeading } from "../../../../components/dashboard-components";
 import { StatusBadge } from "../../../../components/status-badge";
 import {
   ExactRational,
@@ -236,9 +237,9 @@ export default async function SectorRegimePage({ params, searchParams }: PagePro
             <SectionHeading eyebrow="Immutable snapshot" title={`${detail.data.definition_id} · ${detail.data.definition_version}`} titleId="sector-snapshot-title" />
             <div className="snapshot-header-card">
               <div className="snapshot-grade-row"><StatusBadge tone="grade">{detail.data.result_grade}</StatusBadge><span>Bounded grade</span></div>
-              <MetadataList items={[
+              <SnapshotMetadata items={[
                 { label: "Exact Sector / Regime SHA-256", value: <ExactSha value={detail.data.sector_regime_snapshot_sha256} /> },
-                { label: "Exact Ranking parent", value: <Link className="lineage-sha-link" href={`/research/rankings/${detail.data.ranking_snapshot_sha256}`}><ExactSha value={detail.data.ranking_snapshot_sha256} /></Link> },
+                { label: "Exact Ranking parent", value: <span><Link className="lineage-sha-link" href={`/research/rankings/${detail.data.ranking_snapshot_sha256}`}><code className="sha-value">{detail.data.ranking_snapshot_sha256.slice(0, 8)}{String.fromCharCode(8230)}{detail.data.ranking_snapshot_sha256.slice(-4)}</code></Link><ExactSha value={detail.data.ranking_snapshot_sha256} /></span> },
                 { label: "Definition", value: `${detail.data.definition_id} · ${detail.data.definition_version}` },
                 { label: "Definition SHA-256", value: <ExactSha value={detail.data.definition_sha256} /> },
                 { label: "As-of date", value: detail.data.as_of_date },
