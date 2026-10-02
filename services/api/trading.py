@@ -4,6 +4,9 @@ from collections.abc import Callable
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
+from fastapi import Depends, FastAPI, HTTPException, Path, Query
+from sqlalchemy.orm import Session
+
 from core.read_models.trading import (
     get_order_detail,
     get_order_events,
@@ -14,9 +17,6 @@ from core.read_models.trading import (
     get_trading_batch_history,
     get_trading_batch_items,
 )
-from fastapi import Depends, FastAPI, HTTPException, Path, Query
-from sqlalchemy.orm import Session
-
 from core.read_models.trading_contracts import (
     OrderDetail,
     OrderEventPage,
