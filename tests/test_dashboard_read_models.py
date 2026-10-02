@@ -4,6 +4,7 @@ import os
 from datetime import UTC, date, datetime, timedelta
 from ipaddress import ip_address
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -19,8 +20,10 @@ from core.config import Settings
 from core.database import create_database_engine
 from core.read_models.dashboard import (
     _MAX_PUBLISHED_PORTFOLIO_NODES,
+    _trading_core,
     get_dashboard_summary,
 )
+from core.read_models.research_common import ResearchIntegrityError, ResearchNotFound
 from services.api.main import create_app
 
 
@@ -394,6 +397,71 @@ def test_portfolio_lineage_overflow_fails_closed() -> None:
     assert portfolio.status == "AMBIGUOUS"
     assert portfolio.exact_sha256 is None
     assert _MAX_PUBLISHED_PORTFOLIO_NODES + 1 in lineage_compiled.params.values()
+
+
+def test_dashboard_trading_link_verifies_exact_recent_candidate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sha = "c" * 64
+    session = ReadOnlyFakeSession({"trading": [{"batch_sha256": sha}]})
+    verified = SimpleNamespace(
+        batch=SimpleNamespace(batch_sha256=sha, result_grade="BOUNDED_TRADING_CORE_SIMULATION"),
+        portfolio=SimpleNamespace(snapshot=SimpleNamespace(as_of_date=date(2026, 9, 30))),
+        created_at=datetime(2026, 9, 30, 8, 0, tzinfo=UTC),
+    )
+    observed: list[str] = []
+
+    def verify(actual_session: Any, actual_sha: str) -> Any:
+        assert actual_session is session
+        observed.append(actual_sha)
+        return verified
+
+    monkeypatch.setattr("core.read_models.dashboard.verify_batch", verify)
+    card = _trading_core(session)  # type: ignore[arg-type]
+    assert card.status == "AVAILABLE"
+    assert card.exact_sha256 == sha and card.recorded_at == verified.created_at
+    assert card.as_of_date == date(2026, 9, 30)
+    assert observed == [sha]
+    statement = session.statements[0].compile(dialect=postgresql.dialect())
+    sql = str(statement)
+    assert "created_at DESC" in sql and "batch_sha256 ASC" in sql
+    assert "JOIN" not in sql
+    assert 1 in statement.params.values()
+
+
+def test_dashboard_trading_rights_denial_restricts_selected_record_without_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sha = "c" * 64
+    session = ReadOnlyFakeSession({"trading": [{"batch_sha256": sha}, {"batch_sha256": "b" * 64}]})
+    observed: list[str] = []
+
+    def verify(_session: Any, actual_sha: str) -> Any:
+        observed.append(actual_sha)
+        raise ResearchNotFound("private-rights-version")
+
+    monkeypatch.setattr("core.read_models.dashboard.verify_batch", verify)
+    card = _trading_core(session)  # type: ignore[arg-type]
+    assert card.status == "RESTRICTED"
+    assert card.exact_sha256 is None and card.result_grade is None
+    assert card.recorded_at is None and card.as_of_date is None
+    assert sha not in card.model_dump_json() and "private" not in card.model_dump_json()
+    assert observed == [sha]
+    assert len(session.statements) == 1
+
+
+def test_dashboard_trading_integrity_invalid_candidate_is_not_silently_hidden(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = ReadOnlyFakeSession({"trading": [{"batch_sha256": "c" * 64}]})
+
+    def verify(*_args: Any) -> Any:
+        raise ResearchIntegrityError("invalid OMS order binding")
+
+    monkeypatch.setattr("core.read_models.dashboard.verify_batch", verify)
+    with pytest.raises(ResearchIntegrityError):
+        _trading_core(session)  # type: ignore[arg-type]
+    assert len(session.statements) == 1
 
 
 @pytest.mark.integration

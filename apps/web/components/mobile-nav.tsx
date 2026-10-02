@@ -4,13 +4,14 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRef, useState } from "react";
 
-type Destination = "dashboard" | "research" | "backtests" | "portfolio" | "system";
+type Destination = "dashboard" | "research" | "backtests" | "portfolio" | "orders" | "system";
 
 const links: { href: string; label: string; id: Destination }[] = [
   { href: "/dashboard", label: "Dashboard", id: "dashboard" },
   { href: "/research", label: "Research", id: "research" },
   { href: "/backtests", label: "Backtests", id: "backtests" },
   { href: "/portfolio", label: "Portfolio", id: "portfolio" },
+  { href: "/orders", label: "Orders / OMS", id: "orders" },
   { href: "/system", label: "System", id: "system" },
 ];
 

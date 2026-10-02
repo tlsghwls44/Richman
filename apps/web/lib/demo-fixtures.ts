@@ -1,4 +1,5 @@
 import { portfolioDemo, portfolioSha, portfolioGenesisSha, portfolioSectorSha } from "./portfolio-demo";
+import { tradingSyntheticResponse, tradingBatchSha, noActionPortfolioDemo } from "./trading-demo";
 // Static invented UI examples. No market, database, provider or broker records.
 const universeSha = "a".repeat(64);
 const rankingSha = "b".repeat(64);
@@ -22,16 +23,14 @@ const domains = [
 const summary = {
   publications: domains.map((domain, index) => ({
     domain,
-    status: ["AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "RESTRICTED"][index],
-    as_of_date: index === 5 ? "2026-09-26" : [0, 1, 2, 3].includes(index) ? "2026-09-25" : null,
+    status: "AVAILABLE",
+    as_of_date: index === 6 ? "2026-09-26" : index === 5 ? "2026-09-26" : [0, 1, 2, 3].includes(index) ? "2026-09-25" : null,
     published_at: index === 5 ? "2026-09-26T09:00:00Z" : index === 4 ? "2026-09-28T08:00:00Z" : [0, 1, 2, 3].includes(index) ? "2026-09-25T08:00:00Z" : null,
-    recorded_at: null,
-    exact_sha256: [0, 1, 2, 3, 4, 5].includes(index)
-      ? [universeSha, factorSha, rankingSha, sectorSha, backtestSha, portfolioSha][index]
-      : null,
-    result_grade: index === 5 ? "BOUNDED_RESEARCH_PORTFOLIO" : index === 4 ? "BOUNDED_SYNTHETIC_BACKTEST" : index === 3 ? "BOUNDED_SECTOR_REGIME_RESEARCH" : [0, 1, 2].includes(index) ? "BOUNDED_RESEARCH" : null,
-    logical_id: ["universe.synthetic", "raw-market-observations", "ranking.synthetic", "source-sector-breadth", "backtest.synthetic", "portfolio.synthetic"][index] ?? null,
-    logical_version: [0, 1, 2, 3, 4, 5].includes(index) ? "v1" : null,
+    recorded_at: index === 6 ? "2026-09-28T10:00:00Z" : null,
+    exact_sha256: [universeSha, factorSha, rankingSha, sectorSha, backtestSha, portfolioSha, tradingBatchSha][index],
+    result_grade: index === 6 ? "BOUNDED_TRADING_CORE_SIMULATION" : index === 5 ? "BOUNDED_RESEARCH_PORTFOLIO" : index === 4 ? "BOUNDED_SYNTHETIC_BACKTEST" : index === 3 ? "BOUNDED_SECTOR_REGIME_RESEARCH" : "BOUNDED_RESEARCH",
+    logical_id: ["universe.synthetic", "raw-market-observations", "ranking.synthetic", "source-sector-breadth", "backtest.synthetic", "portfolio.synthetic", "trading.synthetic.a"][index],
+    logical_version: "v1",
   })),
 };
 
@@ -434,6 +433,8 @@ function page(rows: FixtureRow[], url: URL, history = false): FixtureResponse {
 /** In-memory frontend provider; never fetches or connects to an external service. */
 export function syntheticResponse(path: string): FixtureResponse {
   const url = new URL(path, "http://synthetic.invalid");
+  const trading = tradingSyntheticResponse(url);
+  if (trading) return trading;
   const parts = url.pathname.split("/");
   const sha = parts[5];
   const child = parts[6];
@@ -441,7 +442,7 @@ export function syntheticResponse(path: string): FixtureResponse {
   if (parts[3] === "portfolio-snapshots") {
     const identity = parts[4], collection = parts[5];
     if (!identity) return page(portfolioDemo.map(({detail}) => ({portfolio_snapshot_sha256:detail.portfolio_snapshot_sha256,portfolio_id:detail.portfolio_id,portfolio_version:detail.portfolio_version,as_of_date:detail.as_of_date,published_at:detail.published_at,result_grade:detail.result_grade})),url,true);
-    const fixture = portfolioDemo.find(({detail}) => detail.portfolio_snapshot_sha256 === identity);
+    const fixture = [...portfolioDemo,noActionPortfolioDemo].find(({detail}) => detail.portfolio_snapshot_sha256 === identity);
     if (!fixture) return {status:404,body:null};
     if (!collection) return ok(fixture.detail);
     if (collection === "holdings") return page(fixture.holdings.map((item) => ({...item})),url);

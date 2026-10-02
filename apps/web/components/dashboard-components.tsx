@@ -103,15 +103,15 @@ function displayTimestamp(value: string): string {
 
 export function PublicationCard({ publication }: { publication: PublicationMetadata }) {
   const label = PUBLICATION_LABELS[publication.domain];
-  const exactBacktestHref = ["BACKTEST", "PORTFOLIO"].includes(publication.domain) &&
+  const exactBacktestHref = ["BACKTEST", "PORTFOLIO", "TRADING_CORE"].includes(publication.domain) &&
     publication.status === "AVAILABLE" && publication.exact_sha256 && /^[0-9a-f]{64}$/.test(publication.exact_sha256)
-    ? `/${publication.domain === "PORTFOLIO" ? "portfolio" : "backtests"}/${publication.exact_sha256}`
+    ? `/${publication.domain === "TRADING_CORE" ? "orders/batches" : publication.domain === "PORTFOLIO" ? "portfolio" : "backtests"}/${publication.exact_sha256}`
     : undefined;
   return (
     <article className="publication-card">
       <div className="publication-heading">
         <div>
-          <p className="section-eyebrow">Recent publication</p>
+          <p className="section-eyebrow">{publication.domain === "TRADING_CORE" ? "Recent record" : "Recent publication"}</p>
           <h3>{exactBacktestHref
             ? <Link className="publication-exact-link" href={exactBacktestHref}>{label}</Link>
             : label}</h3>

@@ -23,7 +23,9 @@ from core.market_data.persistence import (
     trading_batches,
     universe_snapshots,
 )
+from core.read_models.research_common import ResearchNotFound
 from core.read_models.rights import datasets_displayable as _dataset_displayable
+from core.read_models.trading_authority import verify_batch
 
 PublicationState = Literal["AVAILABLE", "NO_DATA", "RESTRICTED", "AMBIGUOUS"]
 PublicationDomain = Literal[
@@ -529,35 +531,6 @@ def _trading_core(session: Session) -> PublicationMetadata:
         session.execute(
             select(
                 trading_batches.c.batch_sha256,
-                trading_batches.c.result_grade,
-                trading_batches.c.created_at,
-                portfolio_snapshots.c.dataset_id,
-                portfolio_snapshots.c.dataset_version,
-                portfolio_snapshots.c.as_of_date,
-                ranking_snapshots.c.dataset_id.label("ranking_dataset_id"),
-                ranking_snapshots.c.dataset_version.label("ranking_dataset_version"),
-                sector_regime_snapshots.c.dataset_id.label("sector_dataset_id"),
-                sector_regime_snapshots.c.dataset_version.label("sector_dataset_version"),
-            )
-            .select_from(
-                trading_batches.join(
-                    portfolio_snapshots,
-                    trading_batches.c.portfolio_snapshot_sha256
-                    == portfolio_snapshots.c.portfolio_snapshot_sha256,
-                )
-                .join(
-                    ranking_snapshots,
-                    portfolio_snapshots.c.ranking_snapshot_sha256
-                    == ranking_snapshots.c.ranking_snapshot_sha256,
-                )
-                .join(
-                    sector_regime_snapshots,
-                    and_(
-                        portfolio_snapshots.c.sector_regime_snapshot_sha256
-                        == sector_regime_snapshots.c.sector_regime_snapshot_sha256,
-                        portfolio_snapshots.c.as_of_date == sector_regime_snapshots.c.as_of_date,
-                    ),
-                )
             )
             .order_by(
                 trading_batches.c.created_at.desc(),
@@ -570,23 +543,19 @@ def _trading_core(session: Session) -> PublicationMetadata:
     )
     if row is None:
         return _empty("TRADING_CORE")
-    if not _dataset_displayable(
-        session,
-        (
-            (str(row["dataset_id"]), str(row["dataset_version"])),
-            (str(row["ranking_dataset_id"]), str(row["ranking_dataset_version"])),
-            (str(row["sector_dataset_id"]), str(row["sector_dataset_version"])),
-        ),
-        at=datetime.now(UTC),
-    ):
+    # Select once, then authorize that exact candidate. A failed or missing
+    # parent never causes an older Batch to be substituted for this pointer.
+    try:
+        verified = verify_batch(session, str(row["batch_sha256"]))
+    except ResearchNotFound:
         return _restricted("TRADING_CORE")
     return PublicationMetadata(
         domain="TRADING_CORE",
         status="AVAILABLE",
-        as_of_date=row["as_of_date"],
-        recorded_at=row["created_at"],
-        exact_sha256=str(row["batch_sha256"]),
-        result_grade=str(row["result_grade"]),
+        as_of_date=verified.portfolio.snapshot.as_of_date,
+        recorded_at=verified.created_at,
+        exact_sha256=verified.batch.batch_sha256,
+        result_grade=verified.batch.result_grade,
     )
 
 
