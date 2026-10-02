@@ -56,7 +56,7 @@ it("renders both active routes, exact lineage, precision and research-only wordi
   const detail = renderToStaticMarkup(await DetailPage({params:Promise.resolve({sha:demoIdentities.portfolioSha}),searchParams:Promise.resolve({})}));
   for (const text of ["BOUNDED_RESEARCH_PORTFOLIO","Increase target","Decrease target","Maintain target","10000000000000003","Previous exact Portfolio","SIGNAL_DATE_CLOSE_REFERENCE_V1"]) expect(detail).toContain(text);
   expect(detail).not.toMatch(/>BUY<|>SELL<|Submit order|Place order|Risk approval/);
-  expect(detail).not.toContain('href="/orders"');
+  expect(detail).toContain('href="/orders"');
 });
 it("Dashboard links only an AVAILABLE exact Portfolio SHA; ambiguity remains unlinked",() => {
   const base={domain:"PORTFOLIO" as const,as_of_date:null,published_at:null,recorded_at:null,exact_sha256:demoIdentities.portfolioSha,result_grade:null,logical_id:null,logical_version:null};

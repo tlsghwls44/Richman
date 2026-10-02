@@ -67,7 +67,9 @@ from core.read_models.research import (
     get_universe_memberships,
 )
 from core.read_models.system import DatabaseStatus, SystemStatus, build_system_status
+from core.read_models.trading_contracts import TradingCoreReadLimitError
 from services.api.portfolio import portfolio_router
+from services.api.trading import trading_router
 
 
 class LiveResponse(BaseModel):
@@ -167,6 +169,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.session_factory = None
     application.state.app_environment = config.app_env.value
     portfolio_router(application, require_local_product_scope, get_read_session)
+    trading_router(application, require_local_product_scope, get_read_session)
 
     @application.middleware("http")
     async def add_request_id(
@@ -182,7 +185,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.exception_handler(StarletteHTTPException)
     async def safe_http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = "NOT_FOUND" if exc.status_code == 404 else "REQUEST_REJECTED"
-        if exc.status_code == 422 and request.url.path.startswith("/api/v1/portfolio-snapshots"):
+        if exc.status_code == 422 and request.url.path.startswith(
+            (
+                "/api/v1/portfolio-snapshots",
+                "/api/v1/trading-batches",
+                "/api/v1/orders",
+                "/api/v1/reconciliation-runs",
+            )
+        ):
             code = "INVALID_REQUEST"
         if exc.status_code == 503 and exc.detail == "DATABASE_NOT_CONFIGURED":
             code = "DATABASE_NOT_CONFIGURED"
@@ -255,6 +265,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(
             status_code=500,
             content=_safe_error(request, "PORTFOLIO_READ_LIMIT_EXCEEDED"),
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @application.exception_handler(TradingCoreReadLimitError)
+    async def trading_read_limit_failure(
+        request: Request, _exc: TradingCoreReadLimitError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=500,
+            content=_safe_error(request, "TRADING_CORE_READ_LIMIT_EXCEEDED"),
             headers={"Cache-Control": "no-store"},
         )
 

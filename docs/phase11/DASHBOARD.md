@@ -14,7 +14,7 @@ Web v1 is COMPLETE: PR #54 is merged and post-merge Foundation CI Run #181 passe
 | `/portfolio`, `/portfolio/[sha]` | Phase 11D publication history and exact immutable research targets |
 | `/system` | Secondary runtime identity, API/database status and readiness |
 
-Portfolio is an active read-only destination. `/orders` remains 404; Phase 11E Orders / OMS presentation is NOT_STARTED. There are no write or trading controls.
+Portfolio and Orders / OMS are active read-only destinations. `/orders`, `/orders/batches/[sha]`, and `/orders/[sha]` expose bounded Trading Core simulation authority; reconciliation uses `/orders?view=reconciliation&run_sha256=...`. There are no write or trading controls.
 
 ### Synthetic Preview and private API boundary
 
@@ -30,11 +30,11 @@ The shell uses a 232px sidebar and 32px main padding at widths >=1024px; 640–1
 
 Primary identities use short SHA text; disclosures expose full exact strings with clipboard copy. Long values wrap safely. Factor observations stay raw inputs; Ranking ties and separate raw/normalized/weight/contribution columns retain their meanings. Every desktop Ranking row can select its contribution table while preserving filters and cursor. Mobile cards retain each contribution disclosure. Backtest shows only the seven accepted metrics in Overall / IN_SAMPLE / OUT_OF_SAMPLE, with bounded synthetic split, next pinned Ranking date execution, and reproducible fixed-bps research assumptions. Charts retain the undated `1/1` start, exact persisted points, non-color split markers and accessible exact-data tables/mobile cards.
 
-`npm run test:browser` runs both the retained local/API regression suite and Web v1 Preview acceptance. The Preview suite now checks 12 routes at 1440x1000, 768x1024, 390x844 and 375x812, the primary CTA and exact-SHA navigation, drawer keyboard/focus behavior, secondary history tabs, exact copying, filters, selected fills/contributions, overflow, protected missing results, `/orders` 404 and zero API calls. CI retains the 13 required Web v1 screenshots in `richman-web-v1-browser-acceptance`, alongside the existing Phase 11C artifact and the dedicated eight-image Phase 11D artifact below. Local output stays ignored. Backend pytest without `TEST_DATABASE_URL` skips PostgreSQL integration; remote CI with disposable PostgreSQL remains authoritative.
+`npm run test:browser` runs both the retained local/API regression suite and Web v1 Preview acceptance. The retained Phase 11D Preview suite originally checked 12 routes at 1440x1000, 768x1024, 390x844 and 375x812, the primary CTA and exact-SHA navigation, drawer keyboard/focus behavior, secondary history tabs, exact copying, filters, selected fills/contributions, overflow, protected missing results, historical `/orders` 404 and zero API calls. Phase 11E updates the Orders assertion to active routes and adds its dedicated acceptance below. CI retains the 13 required Web v1 screenshots in `richman-web-v1-browser-acceptance`, alongside the existing Phase 11C artifact and the dedicated eight-image Phase 11D artifact below. Local output stays ignored. Backend pytest without `TEST_DATABASE_URL` skips PostgreSQL integration; remote CI with disposable PostgreSQL remains authoritative.
 
-All readiness gates stay closed: `BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, `REAL_KIS_CONNECTIVITY_VERIFIED=NO` (`NOT VERIFIED` / `연결 미검증`). Next work is `PHASE_11D_PORTFOLIO_CI_ACCEPTANCE_AND_MERGE`.
+All readiness gates stay closed: `BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, `REAL_KIS_CONNECTIVITY_VERIFIED=NO` (`NOT VERIFIED` / `연결 미검증`). Next work is `PHASE_11E_ORDERS_OMS_CI_ACCEPTANCE_AND_MERGE`.
 
-Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. Phase 11B completes exact Universe, Factor, Ranking, and Sector / Regime Research. Phase 11A/B/C and Web v1 are COMPLETE. PR #53 merged Backtest; PR #54 merged Web v1 and post-merge Foundation CI #181 passed. Portfolio is implemented and ready for separate acceptance; Orders is not implemented. Phase 11 remains incomplete.
+Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. Phase 11B completes exact Universe, Factor, Ranking, and Sector / Regime Research. Phase 11A/B/C and Web v1 are COMPLETE. PR #53 merged Backtest; PR #54 merged Web v1 and post-merge Foundation CI #181 passed. Phase 11D is COMPLETE: PR #55 merged as `c3803b60af6de991a41477424235fb57bdc9c44a` and post-merge [Foundation CI #185](https://github.com/tlsghwls44/Richman/actions/runs/37016122327) passed on that exact SHA. Orders / OMS implementation is ready for separate acceptance. Phase 11 remains incomplete.
 
 ## Current Phase 11 lifecycle
 
@@ -44,8 +44,8 @@ Phase 11A introduced the Dashboard home and System page backed by a bounded SQLA
 | 11B Research: Universe → Factors → Ranking → Sector / Regime | COMPLETE (11B1 and 11B2 accepted) |
 | 11C Backtest | COMPLETE (accepted; PR #53 merged) |
 | Web v1 | COMPLETE (PR #54 merged; post-merge Foundation CI #181 PASS) |
-| 11D Portfolio | IMPLEMENTATION_READY_FOR_ACCEPTANCE (acceptance/merge pending) |
-| 11E Orders / OMS | NOT_STARTED |
+| 11D Portfolio | COMPLETE (PR #55 merged; post-merge Foundation CI #185 PASS) |
+| 11E Orders / OMS | PHASE_11E_IMPLEMENTATION_READY_FOR_ACCEPTANCE (CI/PR acceptance pending) |
 
 `PHASE_11B2_ACCEPTANCE=PASS`, `PHASE_11B_COMPLETE=YES`, and `PHASE_11_COMPLETE=NO`.
 
@@ -106,7 +106,6 @@ Result grades remain visible beside available metadata, including `BOUNDED_SYNTH
 
 ## Deferred work
 
-- 11E: Orders / OMS detail
 - Application authentication, remote private-data access, PAPER/LIVE controls, order actions, WebSocket, PWA, native mobile, and AI UI
 
 The Dashboard package does not run trading actions or enable remote access.
@@ -202,15 +201,15 @@ The fill policy is described as execution on the next Ranking date in the pinned
 
 Equity and drawdown use responsive native SVG without a chart library. Coordinates are deterministically scaled from exact rational values with BigInt before bounded SVG coordinate conversion. Each chart has a caption, screen-reader description, non-color split markers, and an exact-data table alternative. Desktop and tablet history/step/fill tables switch to cards below 640px; charts and metrics stack on tablet. No chart, table, or global-state dependency is added. Sensitive provenance remains collapsed and canonical/provider bytes are never exposed.
 
-Phase 11C preserves local-only unauthenticated access, loopback-only web/API binding, and the closed remote dashboard gate. `MIGRATION_CHANGED=NO`; repository migration head remains `0012_phase10_kis_paper_adapter`. Phase 11C implementation is merged through PR #53 as `532a0b971a7a2fd58eea982178e4ec885e01b0d2` and is COMPLETE. Web v1 subsequently completed through PR #54 and post-merge Foundation CI #181 PASS. Historical CI evidence below is scoped to its recorded head; Phase 11D requires its own CI acceptance.
+Phase 11C preserves local-only unauthenticated access, loopback-only web/API binding, and the closed remote dashboard gate. `MIGRATION_CHANGED=NO`; repository migration head remains `0012_phase10_kis_paper_adapter`. Phase 11C implementation is merged through PR #53 as `532a0b971a7a2fd58eea982178e4ec885e01b0d2` and is COMPLETE. Web v1 subsequently completed through PR #54 and post-merge Foundation CI #181 PASS. Historical CI evidence below is scoped to its recorded head; Phase 11D was subsequently accepted through PR #55 and exact-head post-merge Foundation CI #185.
 
 Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. Run #175 predates the Phase 11C merge and Web v1; it is not acceptance evidence for Phase 11D.
 
-`PHASE_11_COMPLETE=NO`. Current work is `PHASE_11D_PORTFOLIO_CI_ACCEPTANCE_AND_MERGE`.
+`PHASE_11_COMPLETE=NO`. Current work is `PHASE_11E_ORDERS_OMS_CI_ACCEPTANCE_AND_MERGE`.
 
 ## Phase 11D Portfolio read-only implementation
 
-Status: `PHASE_11D_IMPLEMENTATION_READY_FOR_ACCEPTANCE`. This feature package is implemented and locally validated; it does not claim CI acceptance, a merged Phase 11D PR, or Phase 11 completion. Phase 11E remains NOT_STARTED.
+Status: `PHASE_11D=COMPLETE`. Phase 11D is COMPLETE: PR #55 merged as `c3803b60af6de991a41477424235fb57bdc9c44a` and post-merge [Foundation CI #185](https://github.com/tlsghwls44/Richman/actions/runs/37016122327) passed on that exact SHA. The implementation-checkpoint evidence below is retained as historical evidence; the accepted current Orders / OMS scope is documented in Phase 11E below.
 
 ### Published authority and bounded verification
 
@@ -256,13 +255,13 @@ All amounts, quantities, ranks, top_k and counts use canonical decimal strings; 
 
 `SIGNAL_DATE_CLOSE_REFERENCE_V1` means signal date T CLOSE for deterministic research valuation/construction. It provides no fill, same-day execution, T+1 OPEN, or guaranteed next-session authority. Initial/previous cash, pretrade equity, reserve, investable budget, ideal target notional and ending cash are research construction values. `target_quantity` is an integer research allocation, and `current_quantity` is the previous Portfolio target. Genesis has no previous SHA/cash and zero current quantities; successors reprice previous targets at current T CLOSE and preserve previous ending cash. Multiple successors are permitted.
 
-Delta rows say **Increase target**, **Decrease target**, or **Maintain target**. They represent research target transitions, not BUY/SELL, orders, TradingIntent, risk approval, broker/account positions, PAPER/LIVE execution, or execution controls. Portfolio is active in both shell navigation surfaces; Orders stays inactive and 404. Dashboard links `/portfolio/{sha}` only for AVAILABLE with an exact SHA. Existing bounded terminal-graph selection is unchanged: multiple terminals/invalid graphs are never guessed, and NO_DATA/RESTRICTED/AMBIGUOUS have no exact link. Historical/branch exact reads remain available when their own authority passes.
+Delta rows say **Increase target**, **Decrease target**, or **Maintain target**. They represent research target transitions, not BUY/SELL, orders, TradingIntent, risk approval, broker/account positions, PAPER/LIVE execution, or execution controls. At the historical Phase 11D checkpoint, Portfolio was active in both shell navigation surfaces and Orders remained inactive/404. Phase 11E now activates Orders / OMS. Dashboard links `/portfolio/{sha}` only for AVAILABLE with an exact SHA. Existing bounded terminal-graph selection is unchanged: multiple terminals/invalid graphs are never guessed, and NO_DATA/RESTRICTED/AMBIGUOUS have no exact link. Historical/branch exact reads remain available when their own authority passes.
 
 ### Synthetic Demo and acceptance evidence
 
 The normal frontend-only Demo contains an invented genesis/successor chain with valid exact Ranking/Sector/previous links, floor-allocated holdings, conserved capital/cash, reduced rational weights, an integer above Number.MAX_SAFE_INTEGER, and positive/negative/zero deltas including an added and removed security. Fixtures use deterministic BigInt arithmetic and are presentation fixtures, not canonical backend artifacts. Separate regression coverage retains AMBIGUOUS with no Portfolio link. Unit tests inject a throwing normal network fetcher into every synthetic Portfolio path and require zero calls; browser acceptance also configures a loopback API trap and requires zero server/API and private browser calls.
 
-Local verification passed: pytest 746 passed / 124 skipped / 3 warnings; Ruff, formatting, mypy, strict pip-audit, npm ci, 54 frontend tests, ESLint, TypeScript, Next build, full browser acceptance, npm audit and git diff whitespace checks. PostgreSQL integration is **SKIPPED locally**, because TEST_DATABASE_URL is unavailable; disposable PostgreSQL CI remains authoritative. Dependency audits report no high/critical npm vulnerabilities and no pip vulnerabilities. Four-viewport history/detail acceptance checks exact Dashboard/history navigation, filters/pagination, exact copy, mobile navigation, no horizontal overflow, no trading controls, synthetic zero-network behavior and `/orders` 404.
+Historical Phase 11D local verification passed: pytest 746 passed / 124 skipped / 3 warnings; Ruff, formatting, mypy, strict pip-audit, npm ci, 54 frontend tests, ESLint, TypeScript, Next build, full browser acceptance, npm audit and git diff whitespace checks. PostgreSQL integration is **SKIPPED locally**, because TEST_DATABASE_URL is unavailable; disposable PostgreSQL CI remains authoritative. Dependency audits report no high/critical npm vulnerabilities and no pip vulnerabilities. Four-viewport history/detail acceptance checks exact Dashboard/history navigation, filters/pagination, exact copy, mobile navigation, no horizontal overflow, no trading controls, synthetic zero-network behavior and `/orders` 404.
 
 CI requires non-empty images and uploads `phase11d-portfolio-browser-acceptance` from `apps/web/output/playwright/phase11d/`:
 
@@ -275,4 +274,83 @@ CI requires non-empty images and uploads `phase11d-portfolio-browser-acceptance`
 - `portfolio-detail-mobile-390x844.png`
 - `portfolio-detail-narrow-mobile-375x812.png`
 
-Screenshots are ignored local outputs and CI artifacts. Local results predate the single feature commit; CI reruns on the pushed feature SHA. This package creates no PR or merge. `MIGRATION_CHANGED=NO`, migration head `0012_phase10_kis_paper_adapter`, all existing local-only security/readiness gates, `PHASE_11E_STARTED=NO` and `PHASE_11_COMPLETE=NO` remain in force.
+Screenshots are ignored local outputs and CI artifacts. Local results predate the single feature commit; CI reruns on the pushed feature SHA. The historical implementation checkpoint created no PR or merge and recorded `PHASE_11E_STARTED=NO`; PR #55 subsequently accepted and merged Phase 11D. `MIGRATION_CHANGED=NO`, migration head `0012_phase10_kis_paper_adapter`, all existing local-only security/readiness gates and `PHASE_11_COMPLETE=NO` remain in force.
+
+## Phase 11E Orders / OMS read-only implementation
+
+Status: `PHASE_11E_IMPLEMENTATION_READY_FOR_ACCEPTANCE`, `PHASE_11E=IN_PROGRESS`, `PHASE_11_COMPLETE=NO`. Baseline is exact `origin/main@c3803b60af6de991a41477424235fb57bdc9c44a`, the Phase 11D merge through PR #55 with post-merge Foundation CI #185 PASS. UI redesign debt remains OPEN and does not block Phase 11E. Figma and Web v1 remain frozen.
+
+### Accepted authority and security
+
+Phase 11E reads the accepted Phase 9 `BOUNDED_TRADING_CORE_SIMULATION` contract: TradingCoreDefinition, TradingIntent, RiskDecision, TradingBatch, OMSOrder, normalized observations/external snapshots, OMSEvent, ReconciliationRun and ReconciliationFinding. The seven immutable/append-only tables from `0011_phase9_trading_core` remain storage authority. No new aggregate domain, migration, projection table, mutable current state, provider call, authenticated KIS call, account query or execution operation is introduced. Migration head remains `0012_phase10_kis_paper_adapter`.
+
+Protected reads reuse the direct-peer/local product guard, PostgreSQL `SET TRANSACTION READ ONLY` and existing REPEATABLE READ isolation. The verifier preflights counts/canonical bytes, decodes with the existing canonical codec, requires byte-exact roundtrip and semantic hashes, compares every materialized column and complete child membership, and verifies exact Portfolio ancestry with accepted Phase 11D `verify_portfolio`. Source display rights use the shared current-rights evaluator. Intent and Decision identity relationships/caches remain scoped by Batch. Batch SHA excludes `oms_orders`; every Order must separately bind its exact Batch, approved Intent, Portfolio, security, side, quantity and reference values.
+
+Intents bind exact nonzero Portfolio deltas under `NONZERO_PORTFOLIO_DELTA_V1`. Risk retains `BOUNDED_REFERENCE_NOTIONAL_RISK_V1` and `ALL_OR_NOTHING_BATCH_RISK_V1`, exact predicates and PASS/BLOCKED disposition. A RISK_BLOCKED Batch retains individual mixed PASS/BLOCKED decisions and has zero Orders. NO_ACTION has no Intents, Decisions or Orders. READY has one internal Order per approved Intent and does not mean submitted, broker accepted, PAPER active or LIVE active.
+
+### OMS and reconciliation
+
+Only `replay_oms_events(order, complete_verified_event_chain)` projects current state. Zero events means READY: an internal identity exists and no submission event is recorded. Event indexes are contiguous 1..N; duplicate identity is `(order_sha256, source_event_id)` independent of source system. Canonical semantics, normalized fields, hashes, monotonic fills/notionals, unchanged-quantity/unchanged-notional and no-overfill rules are checked. Pagination occurs after complete admitted-chain replay. State names remain READY, SUBMITTING, ACKNOWLEDGED, PARTIALLY_FILLED, FILLED, CANCEL_PENDING, CANCELLED, REJECTED and UNKNOWN. A partial fill while CANCEL_PENDING becomes PARTIALLY_FILLED under actual v1 behavior. Valid `KIS_PAPER_FAKE` events are included and labeled fake/synthetic evidence; no actual KIS activity is implied.
+
+UNKNOWN means the submission outcome is ambiguous, never NOT_SUBMITTED or safe-to-retry evidence. `AUTO_RESUBMIT=FORBIDDEN`; no resend control exists. Resolution requires accepted explicit reconciliation evidence, matching correlation/requested quantity and normalized snapshot, with an immutable `RECONCILIATION_RESOLVED` event. The event is at historical prefix length + 1, source RECONCILIATION, source ID `resolve:<run SHA>`, and binds resolved membership/external snapshot. Ordinary ACK cannot resolve UNKNOWN.
+
+Reconciliation verifies canonical_input/input SHA, canonical_run/run SHA/policy, complete findings, external snapshots and every exact historical event SHA prefix. Findings are recomputed against historical projections, not today's later state. Resolution cross-links and dependency cycles fail closed. Every local Order has authorized Batch/Portfolio/source ancestry; zero-local runs are protected 404. Orphans may be displayed only within an otherwise authorized run, and do not create/adopt local Orders. EXTERNAL_MISSING means no correlated snapshot occurred in that input, not account-wide absence. Exact finding enums are MATCHED, EXTERNAL_MISSING, EXTERNAL_ORPHAN, STATE_MISMATCH, QUANTITY_MISMATCH, FILL_MISMATCH, UNKNOWN_UNRESOLVED and UNKNOWN_RESOLVED.
+
+### Eight GET APIs and pagination
+
+| API | Contract |
+| --- | --- |
+| `/api/v1/trading-batches` | History; Portfolio/definition SHA, status, as_of_date, accepted grade, created_from/to filters; created_at DESC then batch SHA ASC |
+| `/api/v1/trading-batches/{sha}` | Exact Batch metadata, Definition caps/policies, safe counts/notionals/provenance |
+| `/api/v1/trading-batches/{sha}/items` | Complete verified Intent/Decision/optional Order join; market, exact short_code, side, risk disposition; market/short_code/Intent SHA ASC |
+| `/api/v1/orders/{sha}` | Exact internal Order, parent lineage, complete replayed state, exact requested/filled/remaining values and authorized reconciliation references |
+| `/api/v1/orders/{sha}/events` | Complete replay before event_type/resulting_state filtering and event_index ASC pagination |
+| `/api/v1/reconciliation-runs` | Verified canonical local membership; optional Batch/Order SHA and finding type, created_from/to; created_at DESC then run SHA ASC |
+| `/api/v1/reconciliation-runs/{sha}` | Exact historical input/run identity, policy, scope/counts and authorized resolved references |
+| `/api/v1/reconciliation-runs/{sha}/findings` | Complete run before finding_type/optional local Order filter and finding_index ASC pagination |
+
+There is no Intent/Risk/Order collection endpoint, OMS-state Batch filter or write endpoint. Exact SHA routes require lowercase 64-hex with no latest fallback. Canonical keyset cursors bind version, collection, exact parent, normalized filters, limit and stable order key. Anchor and current source rights are reauthorized. Restricted candidates may be skipped; integrity-invalid candidates cannot. A bounded scan unable to prove safe continuation fails read-limit rather than truncating authority or emitting protected SHA.
+
+| Read policy | Limit |
+| --- | --- |
+| History | default 25, max 50, candidate scan 101 |
+| Child pages | default 25, max 100 |
+| Batch Intents / Decisions / Orders | 2000 each |
+| Events per Order / distinct per request | 1024 / 4096 |
+| Replayed Orders / run-local Orders | 256 / 256 |
+| Run external snapshots / findings | 512 / 1024; finding count <= L + X + C |
+| Distinct Batch / Run closures | 64 / 64 |
+| Portfolio ancestry | existing 512 nodes |
+| Batch / Run / input canonical | 8 MiB each |
+| Intent / Decision / Order / Event / Finding canonical | 256 KiB each |
+| Batch child / Order event / Run bundle canonical total | 16 MiB / 4 MiB / 16 MiB |
+| Shared Portfolio + Trading authority per request | 128 MiB; budgets preserved across helper boundaries |
+| Decode per blob | 100000 nodes; depth 64 |
+| Allowlisted serialized DTO response | 8 MiB |
+
+All authoritative integer quantities, money, indexes and exposed counts use canonical decimal strings; frontend validation and BigInt preserve precision. Enum names are unchanged. Reference CLOSE is construction authority, not average fill price; no fee/tax/slippage/PnL or invented event timestamp exists. Invalid input returns 422 INVALID_REQUEST; missing/restricted/unanchored authority returns protected 404 NOT_FOUND; database gates return safe 503 DATABASE_NOT_CONFIGURED/UNAVAILABLE; invalid authority returns 500 INTEGRITY_FAILURE; budget overflow returns 500 TRADING_CORE_READ_LIMIT_EXCEEDED. Responses include request ID and Cache-Control: no-store and omit SQL, DSN, rights internals, raw canonical payloads and stacks.
+
+### Product and synthetic Demo
+
+`/orders` defaults to Batch history. `/orders/batches/[sha]` presents status, exact Portfolio parent, Definition/risk policies, per-Intent decisions and optional internal Orders. `/orders/[sha]` shows complete replayed state, UNKNOWN warning, exact fills/remaining, event-index timeline, reconciliation references and parent provenance. `/orders?view=reconciliation&run_sha256=...` presents historical runs/findings without an action workflow. Orders / OMS is active in desktop sidebar/mobile drawer; Portfolio remains active. Dashboard retains created_at DESC/stable-SHA candidate selection, verifies that exact Batch before an AVAILABLE link, and shows RESTRICTED without older fallback when rights fail.
+
+The deterministic frontend-only Demo dispatches before normal transport. Fixtures show all three Batch statuses, exact mixed Risk dispositions, all nine OMS states, unresolved and explicitly reconciliation-resolved UNKNOWN, partial cancellation and all eight findings. External identities start `DEMO-EXT-` and are labeled adapter/simulation references, not KIS order numbers. All Orders surfaces retain DEMO · SYNTHETIC DATA, No real market or broker data and READ ONLY. Throwing-transport tests and browser private-API counters prove zero FastAPI, PostgreSQL, KIS, broker and provider calls. There are no submit/cancel/replace/retry/resubmit/approve/reject/resolve/reconcile/sync/trade controls.
+
+### Browser artifacts and acceptance boundary
+
+Browser acceptance retains Research, Backtest and Portfolio regressions, updates historical Orders-404/absent-nav assertions and verifies exact links, event state, UNKNOWN warning, reconciliation selection, filters/pagination, copy/provenance, desktop/mobile navigation, long identities, no horizontal overflow, no trading controls and synthetic zero-network behavior.
+
+CI requires all 16 nonempty screenshots in `phase11e-orders-oms-browser-acceptance` at `apps/web/output/playwright/phase11e/`:
+
+- `orders-{desktop-1440x1000,tablet-768x1024,mobile-390x844,narrow-mobile-375x812}.png`
+- `batch-detail-{desktop-1440x1000,tablet-768x1024,mobile-390x844,narrow-mobile-375x812}.png`
+- `order-detail-{desktop-1440x1000,tablet-768x1024,mobile-390x844,narrow-mobile-375x812}.png`
+- `reconciliation-{desktop-1440x1000,tablet-768x1024,mobile-390x844,narrow-mobile-375x812}.png`
+
+Local screenshots remain ignored. Required checks are ruff, formatting, mypy, pytest, strict pip-audit, git diff checks, npm ci/test/lint/typecheck/build/browser, npm high/critical audit, client-secret isolation and production smoke. Without TEST_DATABASE_URL, local PostgreSQL integration is SKIPPED; pushed exact-head CI is authoritative for PostgreSQL. This package has one final feature commit and one push, with no PR or merge. Later CI/PR acceptance is not claimed here.
+
+`NO_AUTH_LOCAL_ONLY=YES`, `WEB_SERVER_BINDING=LOOPBACK_ONLY`, `REMOTE_DASHBOARD_SECURITY_GATE=CLOSED`, `BOUNDED_TRADING_CORE_READY=YES`, `TRADING_CORE_READY=NO`, `BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, `REAL_KIS_CONNECTIVITY_VERIFIED=NO`, and `PHASE_11_COMPLETE=NO` remain in force.
+
+### Phase 11E local closeout evidence
+
+Local validation of the complete uncommitted feature package passed: pytest **1011 passed / 125 PostgreSQL skips / 3 warnings**, Ruff, formatting, mypy, strict pip-audit, Python wheel/sdist build, npm ci, **64 frontend tests**, ESLint, TypeScript, production Next build, client-secret isolation, production smoke and npm audit (**0 vulnerabilities; high=0, critical=0**). Complete browser acceptance passed the retained Research/Backtest/Portfolio regression and four-viewports Orders/Batch/Order/reconciliation flows with 16 nonempty screenshots, no horizontal overflow or trading controls, and zero synthetic private-API/provider calls. PostgreSQL integration is **SKIPPED locally**, because TEST_DATABASE_URL is unavailable. These local results precede the one final feature commit; later exact-head GitHub CI remains authoritative for PostgreSQL and acceptance.
