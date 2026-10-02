@@ -1,3 +1,4 @@
+import { portfolioDemo, portfolioSha, portfolioGenesisSha, portfolioSectorSha } from "./portfolio-demo";
 // Static invented UI examples. No market, database, provider or broker records.
 const universeSha = "a".repeat(64);
 const rankingSha = "b".repeat(64);
@@ -21,16 +22,16 @@ const domains = [
 const summary = {
   publications: domains.map((domain, index) => ({
     domain,
-    status: ["AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AMBIGUOUS", "RESTRICTED"][index],
-    as_of_date: [0, 1, 2, 3].includes(index) ? "2026-09-25" : null,
-    published_at: index === 4 ? "2026-09-28T08:00:00Z" : [0, 1, 2, 3].includes(index) ? "2026-09-25T08:00:00Z" : null,
+    status: ["AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "AVAILABLE", "RESTRICTED"][index],
+    as_of_date: index === 5 ? "2026-09-26" : [0, 1, 2, 3].includes(index) ? "2026-09-25" : null,
+    published_at: index === 5 ? "2026-09-26T09:00:00Z" : index === 4 ? "2026-09-28T08:00:00Z" : [0, 1, 2, 3].includes(index) ? "2026-09-25T08:00:00Z" : null,
     recorded_at: null,
-    exact_sha256: [0, 1, 2, 3, 4].includes(index)
-      ? [universeSha, factorSha, rankingSha, sectorSha, backtestSha][index]
+    exact_sha256: [0, 1, 2, 3, 4, 5].includes(index)
+      ? [universeSha, factorSha, rankingSha, sectorSha, backtestSha, portfolioSha][index]
       : null,
-    result_grade: index === 4 ? "BOUNDED_SYNTHETIC_BACKTEST" : index === 3 ? "BOUNDED_SECTOR_REGIME_RESEARCH" : [0, 1, 2].includes(index) ? "BOUNDED_RESEARCH" : null,
-    logical_id: ["universe.synthetic", "raw-market-observations", "ranking.synthetic", "source-sector-breadth", "backtest.synthetic"][index] ?? null,
-    logical_version: [0, 1, 2, 3, 4].includes(index) ? "v1" : null,
+    result_grade: index === 5 ? "BOUNDED_RESEARCH_PORTFOLIO" : index === 4 ? "BOUNDED_SYNTHETIC_BACKTEST" : index === 3 ? "BOUNDED_SECTOR_REGIME_RESEARCH" : [0, 1, 2].includes(index) ? "BOUNDED_RESEARCH" : null,
+    logical_id: ["universe.synthetic", "raw-market-observations", "ranking.synthetic", "source-sector-breadth", "backtest.synthetic", "portfolio.synthetic"][index] ?? null,
+    logical_version: [0, 1, 2, 3, 4, 5].includes(index) ? "v1" : null,
   })),
 };
 
@@ -374,7 +375,7 @@ const backtestEquity = {
   ],
 };
 
-export const demoIdentities = { universeSha, factorSha, rankingSha, sectorSha, backtestSha };
+export const demoIdentities = { universeSha, factorSha, rankingSha, sectorSha, backtestSha, portfolioSha, portfolioGenesisSha, portfolioSectorSha };
 
 type FixtureRow = Record<string, unknown>;
 type FixtureResponse = { status: number; body: unknown };
@@ -383,7 +384,7 @@ type FixtureResponse = { status: number; body: unknown };
 function page(rows: FixtureRow[], url: URL, history = false): FixtureResponse {
   const query = url.searchParams;
   const allowed = history
-    ? ["limit", "cursor", "universe_id", "universe_version", "ranking_id", "ranking_version", "factor_set_id", "factor_set_version", "universe_sha256", "definition_id", "definition_version", "ranking_snapshot_sha256", "market", "as_of_date", "backtest_id", "backtest_version", "result_grade", "published_from", "published_to"]
+    ? ["limit", "cursor", "universe_id", "universe_version", "ranking_id", "ranking_version", "factor_set_id", "factor_set_version", "universe_sha256", "definition_id", "definition_version", "ranking_snapshot_sha256", "market", "as_of_date", "backtest_id", "backtest_version", "portfolio_id", "portfolio_version", "result_grade", "published_from", "published_to"]
     : ["limit", "cursor", "market", "short_code", "status", "rank_min", "rank_max", "factor_id", "source_sector_label", "split", "signal_date_from", "signal_date_to"];
   if ([...query.keys()].some((key) => !allowed.includes(key))) return { status: 422, body: null };
   const limit = Number(query.get("limit") ?? 25);
@@ -417,7 +418,7 @@ function page(rows: FixtureRow[], url: URL, history = false): FixtureResponse {
       if (key === "signal_date_from" && String(row.signal_date) < value) return false;
       if (key === "signal_date_to" && String(row.signal_date) > value) return false;
       if (key === "published_from" && String(row.published_at) < value) return false;
-      if (key === "published_to" && String(row.published_at) > value) return false;
+      if (key === "published_to" && String(row.published_at).slice(0,10) > value) return false;
       if (key === "universe_sha256" && row.universe_snapshot_sha256 !== value) return false;
       if (key === "market" && Array.isArray(row.market_scope) && !row.market_scope.includes(value)) return false;
       if (key in row && !Array.isArray(row[key]) && String(row[key]) !== value) return false;
@@ -437,6 +438,16 @@ export function syntheticResponse(path: string): FixtureResponse {
   const sha = parts[5];
   const child = parts[6];
   const ok = (body: unknown): FixtureResponse => ({ status: 200, body });
+  if (parts[3] === "portfolio-snapshots") {
+    const identity = parts[4], collection = parts[5];
+    if (!identity) return page(portfolioDemo.map(({detail}) => ({portfolio_snapshot_sha256:detail.portfolio_snapshot_sha256,portfolio_id:detail.portfolio_id,portfolio_version:detail.portfolio_version,as_of_date:detail.as_of_date,published_at:detail.published_at,result_grade:detail.result_grade})),url,true);
+    const fixture = portfolioDemo.find(({detail}) => detail.portfolio_snapshot_sha256 === identity);
+    if (!fixture) return {status:404,body:null};
+    if (!collection) return ok(fixture.detail);
+    if (collection === "holdings") return page(fixture.holdings.map((item) => ({...item})),url);
+    if (collection === "sector-weights") return page(fixture.sectors.map((item) => ({...item})),url);
+    if (collection === "rebalance-deltas") return page(fixture.deltas.map((item) => ({...item})),url);
+  }
   if (url.pathname === "/api/v1/dashboard/summary") return ok(summary);
   const research = parts[3] === "research";
   if (research && parts[4] === "universes") {
@@ -456,10 +467,15 @@ export function syntheticResponse(path: string): FixtureResponse {
     const index = [rankingSha, rankingSecondSha, rankingThirdSha].indexOf(sha);
     if (index < 0) return { status: 404, body: null };
     if (!child) return ok({ ...ranking, snapshot_sha256: sha, as_of_date: backtestDetail.definition.ranking_sequence[index].as_of_date });
-    if (child === "entries") return page(rankingEntries.items, url);
+    if (child === "entries") return page(sha === rankingSecondSha ? rankingEntries.items.map((item) => item.short_code === "000003" ? {...item,short_code:"000004",standard_code:"KR7000000004"} : item) : rankingEntries.items, url);
   }
   if (research && parts[4] === "sector-regime-snapshots") {
     if (!sha) return page(sectorHistory.items, url, true);
+    if (sha === portfolioSectorSha) {
+      if (!child) return ok({...sectorDetails.get(sectorSha),sector_regime_snapshot_sha256:sha,ranking_snapshot_sha256:rankingSecondSha,as_of_date:"2026-09-26",published_at:"2026-09-26T08:00:00Z"});
+      if (child === "assignments") return page(sectorAssignments.items.map((item) => item.short_code === "000003" ? {...item,short_code:"000004",standard_code:"KR7000000004",ranking_entry_sha256:"4".repeat(64)} : item),url);
+      if (child === "exposures") return page(sectorExposures.items,url);
+    }
     if (!sectorDetails.has(sha)) return { status: 404, body: null };
     if (!child) return ok(sectorDetails.get(sha));
     if (child === "assignments") return page(sectorAssignments.items, url);

@@ -76,12 +76,12 @@ def _dataset_policy_rows(
             data_source_policy_versions.c.purge_dependency,
         )
         .select_from(
-            dataset_version_captures.join(
+            dataset_version_captures.outerjoin(
                 artifact_captures,
                 dataset_version_captures.c.capture_id == artifact_captures.c.capture_id,
             )
-            .join(ingestion_runs, artifact_captures.c.run_id == ingestion_runs.c.run_id)
-            .join(
+            .outerjoin(ingestion_runs, artifact_captures.c.run_id == ingestion_runs.c.run_id)
+            .outerjoin(
                 data_source_policy_versions,
                 and_(
                     ingestion_runs.c.source_key == data_source_policy_versions.c.source_key,
@@ -151,16 +151,19 @@ def datasets_displayable(
         requirements = _RIGHTS_REQUIREMENTS.get(source_key)
         if requirements is None:
             return False
-        policy = RightsPolicy(
-            policy=SourcePolicyRef(source_key=source_key, policy_version=policy_version),
-            license_status=LicenseStatus(str(row["license_status"])),
-            valid_from=row["valid_from"],
-            valid_until=row["valid_until"],
-            permitted_purposes=tuple(row["permitted_purposes"]),
-            permitted_storage=tuple(row["permitted_storage"]),
-            retention_class=str(row["retention_class"]),
-            purge_dependency=str(row["purge_dependency"]),
-        )
+        try:
+            policy = RightsPolicy(
+                policy=SourcePolicyRef(source_key=source_key, policy_version=policy_version),
+                license_status=LicenseStatus(str(row["license_status"])),
+                valid_from=row["valid_from"],
+                valid_until=row["valid_until"],
+                permitted_purposes=tuple(row["permitted_purposes"]),
+                permitted_storage=tuple(row["permitted_storage"]),
+                retention_class=str(row["retention_class"]),
+                purge_dependency=str(row["purge_dependency"]),
+            )
+        except (TypeError, ValueError):
+            return False
         if any(
             evaluate_rights(policy, as_of=at, purpose=purpose, storage=storage).value != "ELIGIBLE"
             for purpose, storage in requirements

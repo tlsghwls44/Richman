@@ -2,7 +2,7 @@ name: Foundation CI
 
 on:
   push:
-    branches: [main, feature/phase1-foundation, feat/richman-web-v1-figma]
+    branches: [main, feature/phase1-foundation, feat/richman-web-v1-figma, feat/phase11d-portfolio-readonly]
   pull_request:
     branches: [main]
 
@@ -196,6 +196,25 @@ jobs:
         with:
           name: richman-web-v1-browser-acceptance
           path: apps/web/output/playwright/web-v1/
+          if-no-files-found: error
+      - name: Verify Phase 11D Portfolio screenshots exist
+        if: always()
+        run: |
+          for page in portfolio portfolio-detail; do
+            for viewport in desktop-1440x1000 tablet-768x1024 mobile-390x844 narrow-mobile-375x812; do
+              path="output/playwright/phase11d/$page-$viewport.png"
+              if [ ! -s "$path" ]; then
+                echo "::error file=$path::required Portfolio screenshot is missing or empty"
+                exit 1
+              fi
+            done
+          done
+      - name: Upload Phase 11D Portfolio browser acceptance
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase11d-portfolio-browser-acceptance
+          path: apps/web/output/playwright/phase11d/
           if-no-files-found: error
       - name: Dependency security audit
         run: npm audit --audit-level=high
