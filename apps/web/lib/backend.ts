@@ -1168,7 +1168,7 @@ function buildQuery(values: HistoryOptions | ResearchFetchOptions): string {
   return serialized ? `?${serialized}` : "";
 }
 
-async function requestResearch<T>(
+export async function requestResearch<T>(
   baseUrl: string | undefined,
   path: string,
   parser: (value: unknown) => T | null,

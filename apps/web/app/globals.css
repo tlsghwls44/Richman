@@ -509,3 +509,24 @@ p { color: var(--muted); font-size: var(--type-secondary); line-height: var(--li
 .tab-list { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 16px; }
 .tab-list button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--muted); font: inherit; cursor: pointer; }
 .tab-list button[aria-selected="true"] { background: var(--navy-soft); color: var(--ink); border-color: var(--navy); }
+
+/* Portfolio reuses the Web v1 table/card, token and disclosure vocabulary. */
+.portfolio-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin:24px 0; }
+.portfolio-metric, .portfolio-card, .portfolio-table th, .portfolio-table td { min-width:0; overflow-wrap:anywhere; }
+.portfolio-metric h3 { font-size:14px; margin-bottom:16px; }
+.portfolio-metric code { display:block; font-size:20px; }
+.portfolio-table { table-layout:fixed; width:100%; }
+.portfolio-table th, .portfolio-table td { white-space:pre-wrap; }
+.portfolio-filter { flex-wrap:wrap; }
+.portfolio-filter label { min-width:0; }
+.portfolio-cards { gap:16px; }
+.portfolio-card dl { margin:0; }
+.portfolio-card dl > div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:12px; padding:12px 0; border-top:1px solid var(--line); }
+.portfolio-card dd { margin:0; min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.portfolio-card dt { color:var(--muted); font-size:13px; }
+.portfolio-lineage { display:flex; flex-wrap:wrap; gap:20px; }
+.exact-integer { overflow-wrap:anywhere; }
+@media (max-width:1023px) { .portfolio-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:639px) { .portfolio-metrics { grid-template-columns:minmax(0,1fr); } .portfolio-cards { display:grid; } .portfolio-filter { display:grid; grid-template-columns:minmax(0,1fr); } }
+
+.portfolio-table .status-badge, .portfolio-card .status-badge { min-width:0; white-space:normal; overflow-wrap:anywhere; word-break:break-word; }

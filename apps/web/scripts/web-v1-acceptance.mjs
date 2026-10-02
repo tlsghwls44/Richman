@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright";
 
 const output = path.join(process.cwd(), "output/playwright/web-v1");
 await mkdir(output, { recursive: true });
+const portfolioOutput = path.join(process.cwd(), "output/playwright/phase11d");
+await mkdir(portfolioOutput, { recursive: true });
 const gitSha = process.env.GIT_SHA;
 assert.match(gitSha ?? "", /^[0-9a-f]{40}$/);
 const base = "http://127.0.0.1:3101";
@@ -38,6 +40,7 @@ try {
     ["factors", `/research/factors/${"f".repeat(64)}`, "Factors"], ["ranking", `/research/rankings/${"b".repeat(64)}`, "Ranking"],
     ["sector-regime", `/research/sector-regime/${"d".repeat(64)}`, "Sector / Regime"],
     ["backtests", "/backtests", "Published Backtests"], ["backtest-detail", `/backtests/${"6".repeat(64)}`, "Backtest"], ["system", "/system", "System"],
+    ["portfolio", "/portfolio", "Published Portfolios"], ["portfolio-detail", `/portfolio/${"4".repeat(64)}`, "portfolio.synthetic"],
   ];
   const sizes = [
     ["desktop",1440,1000], ["tablet",768,1024], ["mobile",390,844], ["narrow-mobile",375,812],
@@ -56,7 +59,7 @@ try {
       assert.ok((await page.locator("body").innerText()).includes("READ ONLY"));
       const geometry = await page.evaluate(() => ({ width: innerWidth, document: document.documentElement.scrollWidth, body: document.body.scrollWidth }));
       assert.ok(geometry.document <= width && geometry.body <= width, `${name} ${size}: page overflow ${JSON.stringify(geometry)}`);
-      assert.equal(await page.locator('a[href="/portfolio"], a[href="/orders"]').count(), 0);
+      assert.equal(await page.locator('a[href="/orders"]').count(), 0);
       assert.equal(await page.locator("[data-nextjs-dialog]").count(), 0);
       const html = await page.content();
       for (const secret of ["WEB_V1_PRIVATE_DATABASE_CANARY","WEB_V1_PRIVATE_BROKER_CANARY","http://127.0.0.1:8001"]) assert.ok(!html.includes(secret), `${name}: server boundary`);
@@ -85,6 +88,17 @@ try {
       }
       const filename = `${name}-${size}-${width}x${height}.png`;
       await page.screenshot({ path:path.join(output,filename),fullPage:true });
+      if (name.startsWith("portfolio")) {
+        await copyFile(path.join(output,filename),path.join(portfolioOutput,filename));
+        const text = await page.locator("main").innerText();
+        assert.ok(text.includes("BOUNDED_RESEARCH_PORTFOLIO"));
+        assert.equal(await page.getByRole("button",{name:/order|submit|execute|approve|cancel|replace|buy|sell/i}).count(),0);
+        if (name === "portfolio-detail") {
+          assert.ok(text.includes("10000000000000003"));
+          for (const label of ["Increase target","Decrease target","Maintain target"]) assert.ok(text.includes(label));
+          assert.ok(text.includes("not an order"));
+        }
+      }
       screenshots.push(filename); findings.push({route,size,width,height,overflow:false,synthetic:true});
     }
   }
@@ -126,12 +140,44 @@ try {
   assert.match(await page.locator("#backtest-fills-title").innerText(), /Step 2/);
   await page.goto(base+`/backtests/${"0".repeat(64)}`);
   assert.ok((await page.locator("main").innerText()).includes("missing or restricted"));
-  for (const future of ["/portfolio","/orders"]) assert.equal((await page.goto(base+future)).status(),404);
+  await page.setViewportSize({width:1440,height:1000});
+  await page.goto(base+"/dashboard");
+  await page.locator(`.publication-exact-link[href="/portfolio/${"4".repeat(64)}"]:visible`).click();
+  await page.waitForURL(base+`/portfolio/${"4".repeat(64)}`);
+  const provenance = page.locator("main > .provenance");
+  await provenance.locator(":scope > summary").click();
+  await provenance.locator(".provenance-identity").getByRole("button",{name:"Copy full SHA"}).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()),"4".repeat(64));
+  await page.goto(base+"/portfolio?limit=1");
+  await page.getByRole("link",{name:"Next Portfolio history page",exact:true}).click();
+  await page.locator(`a[href="/portfolio/${"5".repeat(64)}"]:visible`).first().waitFor();
+  assert.equal(await page.getByRole("link",{name:"Open exact Portfolio",exact:true}).first().getAttribute("href"),`/portfolio/${"5".repeat(64)}`);
+  await page.getByRole("link",{name:"Open exact Portfolio",exact:true}).first().click();
+  await page.waitForURL(base+`/portfolio/${"5".repeat(64)}`);
+  assert.match(await page.locator("main").innerText(),/Genesis/);
+  await page.goto(base+"/portfolio?portfolio_id=missing");
+  assert.match(await page.locator("main").innerText(),/No records match/);
+  await page.goto(base+`/portfolio/${"4".repeat(64)}?child_limit=1`);
+  await page.getByRole("link",{name:"Next holdings page",exact:true}).click();
+  await page.waitForURL((url) => url.searchParams.has("holding_cursor"));
+  await page.locator(".portfolio-table").filter({has:page.locator("caption",{hasText:"Research targets at signal-date CLOSE"})}).locator("tbody th").filter({hasText:"000002"}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.has("holding_cursor"),true);
+  assert.match(await page.locator("#portfolio-holdings-title").locator("xpath=ancestor::section").innerText(),/000002/);
+  await page.goto(base+`/portfolio/${"4".repeat(64)}?source_sector_label=${encodeURIComponent("  Cloud / Infra  ")}`);
+  assert.equal(await page.locator('table').filter({has:page.locator('caption', {hasText:"Portfolio target value composition"})}).locator("tbody tr").count(),1);
+  await page.setViewportSize({width:375,height:812});
+  await page.goto(base+"/dashboard");
+  await page.getByRole("button",{name:"Open navigation menu"}).click();
+  await page.getByRole("dialog",{name:"Navigation"}).getByRole("link",{name:"Portfolio",exact:true}).click();
+  await page.waitForURL(base+"/portfolio");
+  assert.equal(await page.locator(".mobile-drawer .nav-link[aria-current]").getAttribute("href"),"/portfolio");
+  for (const future of ["/orders"]) assert.equal((await page.goto(base+future)).status(),404);
   assert.equal(providerCalls,0,"Demo server must not call even a configured loopback API");
   assert.deepEqual(privateRequests,[]); assert.deepEqual(errors,[]);
   for (const filename of screenshots) assert.ok((await stat(path.join(output,filename))).size > 0);
   await writeFile(path.join(output,"acceptance.json"),JSON.stringify({ gitSha,mode:"VERCEL_ENV=preview",providerCalls,findings,screenshots },null,2));
-  console.log("WEB_V1_BROWSER_ACCEPTANCE=PASS SYNTHETIC_PROVIDER_CALLS=0 RESPONSIVE_OVERFLOW=PASS DRAWER=PASS EXACT_COPY=PASS");
+  await writeFile(path.join(portfolioOutput,"acceptance.json"),JSON.stringify({gitSha,providerCalls,findings:findings.filter((f) => f.route.startsWith("/portfolio")),screenshots:screenshots.filter((f) => f.startsWith("portfolio"))},null,2));
+  console.log("PHASE11D_PORTFOLIO_BROWSER_ACCEPTANCE=PASS WEB_V1_BROWSER_ACCEPTANCE=PASS SYNTHETIC_PROVIDER_CALLS=0 RESPONSIVE_OVERFLOW=PASS DRAWER=PASS EXACT_COPY=PASS");
 } finally {
   if (browser) await browser.close();
   next.kill("SIGTERM");

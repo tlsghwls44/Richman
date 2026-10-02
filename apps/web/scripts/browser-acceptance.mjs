@@ -581,6 +581,7 @@ try {
   const sectorUrl = `${researchUrl}/sector-regime/${sectorSha}`;
 
   await page.goto(dashboardUrl, { waitUntil: "networkidle" });
+  assert.equal(await page.locator('.publication-exact-link[href^="/portfolio/"]').count(),0,"Ambiguous Portfolio must not link");
   await page.getByText("Product & system", {exact:true}).click();
   assert.equal(await page.getByRole("heading", { name: "Your research workspace", level: 1 }).count(), 1);
   assert.equal(await page.locator(".publication-card").count(), 7);

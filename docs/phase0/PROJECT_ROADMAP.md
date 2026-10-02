@@ -1,14 +1,17 @@
 # Project Roadmap
 
-Current Web v1 package (2026-10-01): frozen Figma implementation on the PR #53 merge baseline `532a0b971a7a2fd58eea982178e4ec885e01b0d2`. `/` becomes Landing and `/dashboard` becomes Dashboard. Existing Research, Backtests, and System read surfaces remain. Vercel Preview uses a frontend-only synthetic provider by default, while normal local/API mode keeps the private loopback gate closed to remote access. Portfolio / Orders UI remains deferred to Phase 11D / 11E. Next work is `RICHMAN_WEB_V1_CI_ACCEPTANCE_AND_VERCEL_USER_REVIEW`; Phase 11, PAPER/LIVE, PIT, and real KIS connectivity remain incomplete. The [Dashboard implementation contract](../phase11/DASHBOARD.md#web-v1-figma-implementation) defines activation, security, typography, and browser evidence.
+Current package (2026-10-02): Web v1 is COMPLETE, PR #54 is merged, and post-merge Foundation CI Run #181 passed. Phase 11D starts from exact `origin/main@abf731f1d8dd520a6b2bf1ab0aff8e278046c306` and implements Portfolio history/detail, five GET-only APIs, active shell navigation, safe exact Dashboard links, and deterministic frontend-only synthetic Portfolio fixtures. `PHASE_11D_IMPLEMENTATION_READY_FOR_ACCEPTANCE` records implementation readiness, not acceptance or merge. The frozen Web v1 design is reused; `UI_REDESIGN_DEBT=OPEN` and `UI_REDESIGN_BLOCKS_PHASE_11D=NO`. `/orders` remains 404 and Phase 11E is NOT_STARTED. Next work is `PHASE_11D_PORTFOLIO_CI_ACCEPTANCE_AND_MERGE`; Phase 11, PAPER/LIVE, PIT, and real KIS connectivity remain incomplete. The [Portfolio implementation contract](../phase11/DASHBOARD.md#phase-11d-portfolio-read-only-implementation) defines authority, bounds, security, and browser evidence.
 
-As of 2026-10-01 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–9 accepted / Phase 10 fake adapter, Stage A read-only transport code, and read-only connectivity harness accepted / Phase 11A Dashboard and Phase 11B Research accepted. Phase 11B2 is merged through PR #52 and post-merge Foundation CI Run #172 passed. Phase 11C Backtest exact-head Foundation CI Run #175 passed historically; PR #53 is merged. Web v1 CI acceptance and Preview user review remain pending. Phase 11 remains in progress. Actual KIS connectivity/account setup, remote dashboard access, and PAPER/LIVE gates remain closed.
+As of 2026-10-02 | Status: Phase 1 accepted / Phase 2 bounded implementation complete / Phases 3–9 accepted / Phase 10 fake adapter, Stage A read-only transport code, and read-only connectivity harness accepted / Phase 11A/B/C COMPLETE / Web v1 COMPLETE (PR #54 merged; post-merge Foundation CI #181 PASS). Phase 11D implementation is ready for acceptance; Phase 11E is not started. Phase 11 remains in progress. Actual KIS connectivity/account setup, remote dashboard access, and PAPER/LIVE gates remain closed.
 
 | Phase 11 package | Current status |
 | --- | --- |
 | 11A Dashboard / System | COMPLETE (accepted) |
 | 11B Research: Universe → Factors → Ranking → Sector / Regime | COMPLETE (11B1 and 11B2 accepted) |
-| 11C Backtest | MERGED (PR #53; Web v1 acceptance is separate) |
+| 11C Backtest | COMPLETE (accepted; PR #53 merged) |
+| Web v1 | COMPLETE (PR #54 merged; post-merge Foundation CI #181 PASS) |
+| 11D Portfolio | IMPLEMENTATION_READY_FOR_ACCEPTANCE (acceptance/merge pending) |
+| 11E Orders / OMS | NOT_STARTED |
 
 `PHASE_11B2_ACCEPTANCE=PASS`, `PHASE_11B_COMPLETE=YES`, and `PHASE_11_COMPLETE=NO`.
 
@@ -21,7 +24,7 @@ PHASE_11B_COMPLETE=YES
 PHASE_11_COMPLETE=NO
 ```
 
-Phase 11B2 adds Factor and Sector / Regime detail and completes the Research lineage. PR #52 is merged as `fccfb102f43d615839ef8b2135d24af12cb9aed6`; post-merge Foundation CI Run #172 passed. Phase 11B is complete. Phase 11 remains incomplete, and Phase 11C is merged through PR #53; Web v1 acceptance remains a separate gate.
+Phase 11B2 adds Factor and Sector / Regime detail and completes the Research lineage. PR #52 is merged as `fccfb102f43d615839ef8b2135d24af12cb9aed6`; post-merge Foundation CI Run #172 passed. Phase 11B/C and Web v1 are complete. Phase 11 remains incomplete; Phase 11D acceptance remains a separate gate.
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -102,7 +105,7 @@ The three accepted v1 Factor IDs remain raw research inputs with exact non-negat
 
 Factor and Sector / Regime APIs reuse the Phase 11A loopback-only gate, `get_read_session()`, PostgreSQL read-only transactions, and the shared current-rights evaluator. Both pinned lineage and current display rights must pass; exact detail routes have no latest fallback and fail closed. No migration, write path, provider request, broker credential, company-name lookup, publication-builder execution, or fake runtime finance data is introduced.
 
-Phase 11B2 is accepted and merged through PR #52, with post-merge Foundation CI Run #172 PASS. `PHASE_11B_COMPLETE=YES`. Phase 11C is merged through PR #53; historical exact-head CI passed. Web v1 acceptance remains separate. `PHASE_11_COMPLETE=NO`.
+Phase 11B2 is accepted and merged through PR #52, with post-merge Foundation CI Run #172 PASS. `PHASE_11B_COMPLETE=YES`. Phase 11C is COMPLETE through PR #53, and Web v1 is COMPLETE through PR #54 with post-merge Foundation CI #181 PASS. `PHASE_11_COMPLETE=NO`.
 
 ## Phase 11C Backtest read-only implementation
 
@@ -110,8 +113,14 @@ Phase 11C adds published Backtest history and exact immutable detail at `/backte
 
 The UI exposes only Phase 6 stored metrics: step, selection, and fill counts; gross return; cost total; net return; and max drawdown. IN_SAMPLE and OUT_OF_SAMPLE use the persisted signal-date boundary and are described as a bounded synthetic split, not independent external validation. Next pinned Ranking date and fixed entry/exit basis points retain their research-only limitations. Native SVG charts have exact rational table alternatives. Read-side limits are 10,000 steps, 50,000 total fills, and 64 MiB per canonical artifact.
 
-Phase 11C implementation is merged through PR #53 as `532a0b971a7a2fd58eea982178e4ec885e01b0d2`. Historical CI evidence below is scoped to its recorded head; this Web v1 package requires its own CI acceptance.
+Phase 11C implementation is merged through PR #53 as `532a0b971a7a2fd58eea982178e4ec885e01b0d2` and is COMPLETE. Web v1 subsequently completed through PR #54 and post-merge Foundation CI #181 PASS. Historical CI evidence below is scoped to its recorded head; Phase 11D requires its own CI acceptance.
 
-Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. Run #175 predates the merge and this Web v1 package; it is not acceptance evidence for the current feature head.
+Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. Run #175 predates the Phase 11C merge and Web v1; it is not acceptance evidence for Phase 11D.
 
-`BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, and `PHASE_11_COMPLETE=NO` remain in force. Current work is `RICHMAN_WEB_V1_CI_ACCEPTANCE_AND_VERCEL_USER_REVIEW`. Portfolio read-only UI remains deferred to a separate Phase 11D package.
+`BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, `REAL_KIS_CONNECTIVITY_VERIFIED=NO`, and `PHASE_11_COMPLETE=NO` remain in force. Current work is `PHASE_11D_PORTFOLIO_CI_ACCEPTANCE_AND_MERGE`.
+
+## Phase 11D Portfolio read-only implementation
+
+`/portfolio` and `/portfolio/[sha]` present verified immutable `BOUNDED_RESEARCH_PORTFOLIO` publications, capital/cash construction values, holdings, target value sector composition, and target transitions. Canonical PUBLISHED Phase 8 snapshots remain authority; persisted holdings/deltas are verified copies. Reads verify exact Ranking/Sector and previous Portfolio lineage, arithmetic, source captures including removed securities, and current pinned shared display rights. History is bounded, publication-ordered, and emits only safe continuation cursors; child APIs use exact-parent pagination. Decimal strings and reduced exact fractions preserve precision.
+
+This package adds no migration, builder/replay read, broker/provider call, order action, new chart/table/state dependency, or Phase 11E work. The normal synthetic Demo has one genesis/successor chain with positive/negative/zero transitions and exact large integers, and invokes no API. Portfolio browser acceptance covers four viewports, navigation, filtering/paging, exact copy, no overflow/trading controls, and `/orders` 404. CI retains eight non-empty screenshots in `phase11d-portfolio-browser-acceptance`. Local backend tests passed with PostgreSQL integration SKIPPED because `TEST_DATABASE_URL` is unavailable; disposable PostgreSQL CI remains authoritative. Implementation readiness does not claim CI acceptance, merge, or any trading/readiness gate.

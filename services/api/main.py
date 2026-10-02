@@ -35,6 +35,7 @@ from core.read_models.backtests import (
     get_backtest_steps,
 )
 from core.read_models.dashboard import DashboardSummary, get_dashboard_summary
+from core.read_models.portfolio_contracts import PortfolioReadLimitError
 from core.read_models.research import (
     FactorDetail,
     FactorHistory,
@@ -66,6 +67,7 @@ from core.read_models.research import (
     get_universe_memberships,
 )
 from core.read_models.system import DatabaseStatus, SystemStatus, build_system_status
+from services.api.portfolio import portfolio_router
 
 
 class LiveResponse(BaseModel):
@@ -117,6 +119,7 @@ def get_read_session(request: Request) -> Iterator[Session]:
         with session.begin():
             if session.get_bind().dialect.name == "postgresql":
                 session.execute(text("SET TRANSACTION READ ONLY"))
+                session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
             yield session
 
 
@@ -163,6 +166,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.database_engine = None
     application.state.session_factory = None
     application.state.app_environment = config.app_env.value
+    portfolio_router(application, require_local_product_scope, get_read_session)
 
     @application.middleware("http")
     async def add_request_id(
@@ -178,6 +182,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.exception_handler(StarletteHTTPException)
     async def safe_http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = "NOT_FOUND" if exc.status_code == 404 else "REQUEST_REJECTED"
+        if exc.status_code == 422 and request.url.path.startswith("/api/v1/portfolio-snapshots"):
+            code = "INVALID_REQUEST"
         if exc.status_code == 503 and exc.detail == "DATABASE_NOT_CONFIGURED":
             code = "DATABASE_NOT_CONFIGURED"
         return JSONResponse(
@@ -239,6 +245,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(
             status_code=500,
             content=_safe_error(request, "BACKTEST_READ_LIMIT_EXCEEDED"),
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @application.exception_handler(PortfolioReadLimitError)
+    async def portfolio_read_limit_failure(
+        request: Request, _exc: PortfolioReadLimitError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=500,
+            content=_safe_error(request, "PORTFOLIO_READ_LIMIT_EXCEEDED"),
             headers={"Cache-Control": "no-store"},
         )
 

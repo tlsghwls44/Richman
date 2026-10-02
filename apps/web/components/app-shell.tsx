@@ -5,11 +5,12 @@ import { MobileNav } from "./mobile-nav";
 import { StatusBadge } from "./status-badge";
 import { ScopeBanner } from "./design-system";
 
-type Destination = "dashboard" | "research" | "backtests" | "system";
+type Destination = "dashboard" | "research" | "backtests" | "portfolio" | "system";
 const links: { href: string; label: string; id: Destination }[] = [
   { href: "/dashboard", label: "Dashboard", id: "dashboard" },
   { href: "/research", label: "Research", id: "research" },
   { href: "/backtests", label: "Backtests", id: "backtests" },
+  { href: "/portfolio", label: "Portfolio", id: "portfolio" },
   { href: "/system", label: "System", id: "system" },
 ];
 export function AppShell({ children, active, environment }: { children: ReactNode; active: Destination; environment: string }) {
