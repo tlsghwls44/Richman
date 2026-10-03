@@ -273,7 +273,7 @@ def _publish_synthetic_batch(
         monkeypatch.setattr(f"core.market_data.{module}._utc_now", lambda: TRUSTED_NOW)
     artifacts = TemporaryLocalArtifactStore(tmp_path / "synthetic-artifacts")
     pin, _ = _persisted_dataset(
-        engine, artifacts, business_dates=(AS_OF,), include_portfolio_rebalance_members=True
+        engine, artifacts, business_dates=(AS_OF,), include_research_ranking_tie_members=True
     )
     definition = _definition(
         pin=pin, universe_id=f"worker-test-{uuid4().hex}", allowed_security_type_labels=("COMMON",)
