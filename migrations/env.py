@@ -6,8 +6,9 @@ from core.brokers.kis_paper import persistence as kis_paper_persistence  # noqa:
 from core.config import AppEnvironment, load_settings
 from core.database import create_database_engine
 from core.market_data.persistence import MARKET_DATA_SCHEMA, market_data_metadata
+from core.operations.schema import OPERATIONS_SCHEMA, operations_metadata
 
-target_metadata = market_data_metadata
+target_metadata = [market_data_metadata, operations_metadata]
 
 
 def include_name(
@@ -15,12 +16,12 @@ def include_name(
     type_: str,
     parent_names: dict[str, str | None],
 ) -> bool:
-    """Restrict schema reflection to Richman-owned Market Data objects."""
+    """Reflect only Richman-owned Market Data and private operations objects."""
 
     if type_ == "schema":
-        return name == MARKET_DATA_SCHEMA
+        return name in {MARKET_DATA_SCHEMA, OPERATIONS_SCHEMA}
     if type_ == "table":
-        return parent_names.get("schema_name") == MARKET_DATA_SCHEMA
+        return parent_names.get("schema_name") in {MARKET_DATA_SCHEMA, OPERATIONS_SCHEMA}
     return True
 
 
