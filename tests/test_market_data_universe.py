@@ -1602,7 +1602,7 @@ def test_ranking_migration_publish_retry_immutability_binding_and_rollback(
                 connection.execute(
                     text("SELECT version_num FROM public.alembic_version")
                 ).scalar_one()
-                == "0012_phase10_kis_paper_adapter"
+                == "0013_phase12a_worker_operations"
             )
 
         pin, policy_version = _persisted_dataset(engine, store)
@@ -1902,7 +1902,7 @@ def test_backtest_migration_authority_publication_retry_immutability_rollback_an
                 connection.execute(
                     text("SELECT version_num FROM public.alembic_version")
                 ).scalar_one()
-                == "0012_phase10_kis_paper_adapter"
+                == "0013_phase12a_worker_operations"
             )
         pinned_dataset, policy_version = _persisted_dataset(
             engine,

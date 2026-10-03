@@ -10,6 +10,10 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
+from core.brokers.kis_paper.persistence import (
+    kis_paper_broker_order_references,
+    kis_paper_submission_attempts,
+)
 from core.market_data.canonical import canonical_json_bytes
 from core.market_data.persistence import portfolio_snapshots
 from core.read_models import portfolio_authority
@@ -77,6 +81,8 @@ class TradingSession:
         self.events: dict[str, list[dict[str, Any]]] = {}
         self.runs: dict[str, dict[str, Any]] = {}
         self.findings: dict[str, list[dict[str, Any]]] = {}
+        self.attempt_rows: list[dict[str, Any]] = []
+        self.reference_rows: list[dict[str, Any]] = []
         self.statements: list[Select[Any]] = []
         self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
         self.connection = self.engine.connect()
@@ -90,6 +96,8 @@ class TradingSession:
             db.reconciliation_runs,
             db.reconciliation_findings,
             portfolio_snapshots,
+            kis_paper_submission_attempts,
+            kis_paper_broker_order_references,
         ]
         for table in self.tables:
             fields = []
@@ -202,6 +210,8 @@ class TradingSession:
             "reconciliation_runs": list(self.runs.values()),
             "reconciliation_findings": [row for values in self.findings.values() for row in values],
             "portfolio_snapshots": list(self.portfolio_session.parents.values()),
+            "kis_paper_submission_attempts": self.attempt_rows,
+            "kis_paper_broker_order_references": self.reference_rows,
         }
         for table in self.tables:
             self.connection.exec_driver_sql(f'DELETE FROM market_data."{table.name}"')

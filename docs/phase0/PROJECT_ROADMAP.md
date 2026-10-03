@@ -1,8 +1,8 @@
 # Project Roadmap
 
-Current package (2026-10-03): Phase 11D is COMPLETE: PR #55 merged as `c3803b60af6de991a41477424235fb57bdc9c44a` and post-merge [Foundation CI #185](https://github.com/tlsghwls44/Richman/actions/runs/37016122327) passed on that exact SHA. Phase 11E starts from this exact `origin/main` baseline and implements bounded Orders / OMS read-only views. `PHASE_11E_IMPLEMENTATION_READY_FOR_ACCEPTANCE` describes this feature package; CI/PR acceptance and merge remain separate. `PHASE_11E=IN_PROGRESS`, `PHASE_11_COMPLETE=NO`, `UI_REDESIGN_DEBT=OPEN`, and `UI_REDESIGN_BLOCKS_PHASE_11E=NO`. Next work is `PHASE_11E_ORDERS_OMS_CI_ACCEPTANCE_AND_MERGE`. The frozen Web v1 design is reused; PAPER/LIVE, PIT, market-data and remote private-data gates remain closed.
+Current package (2026-10-03): Phase 11E is COMPLETE: [PR #56](https://github.com/tlsghwls44/Richman/pull/56) merged as `dd1109563c0aa84a94d69b9a5a3f0de441e6a9b0`; post-merge [Foundation CI #189](https://github.com/tlsghwls44/Richman/actions/runs/37029705069) PASS on that exact SHA. `PHASE_11E=COMPLETE`, `PHASE_11_COMPLETE=YES`. Phase 12A disabled Worker runtime foundation starts from that exact `origin/main`. Status: `PHASE_12A_IMPLEMENTATION_READY_FOR_ACCEPTANCE`. CI/PR acceptance and merge remain separate. Next work: `PHASE_12A_DISABLED_WORKER_RUNTIME_CI_ACCEPTANCE_AND_MERGE`. No Web UI, broker execution or external runtime is added.
 
-As of 2026-10-03 | Status: Phases 11A/B/C/D and Web v1 COMPLETE. Phase 11D is COMPLETE: PR #55 merged as `c3803b60af6de991a41477424235fb57bdc9c44a` and post-merge [Foundation CI #185](https://github.com/tlsghwls44/Richman/actions/runs/37016122327) passed on that exact SHA. Phase 11E implementation is ready for acceptance; Phase 11 remains in progress. Actual KIS connectivity/account setup, remote dashboard access and PAPER/LIVE gates remain closed.
+As of 2026-10-03 | Status: Phases 11A/B/C/D/E and Web v1 COMPLETE. Phase 12A implementation is ready for acceptance; `PHASE_12_COMPLETE=NO`. Actual KIS connectivity/account setup, remote dashboard access and PAPER/LIVE gates remain closed.
 
 | Phase 11 package | Current status |
 | --- | --- |
@@ -11,9 +11,9 @@ As of 2026-10-03 | Status: Phases 11A/B/C/D and Web v1 COMPLETE. Phase 11D is CO
 | 11C Backtest | COMPLETE (accepted; PR #53 merged) |
 | Web v1 | COMPLETE (PR #54 merged; post-merge Foundation CI #181 PASS) |
 | 11D Portfolio | COMPLETE (PR #55 merged; post-merge Foundation CI #185 PASS) |
-| 11E Orders / OMS | PHASE_11E_IMPLEMENTATION_READY_FOR_ACCEPTANCE (CI/PR acceptance pending) |
+| 11E Orders / OMS | COMPLETE (PR #56 merged; post-merge Foundation CI #189 PASS) |
 
-`PHASE_11B2_ACCEPTANCE=PASS`, `PHASE_11B_COMPLETE=YES`, and `PHASE_11_COMPLETE=NO`.
+`PHASE_11B2_ACCEPTANCE=PASS`, `PHASE_11B_COMPLETE=YES`, and `PHASE_11_COMPLETE=YES`.
 
 Phase 11B1 added the Research landing, exact Universe history and membership decisions, and exact Ranking history, lineage, entries, and factor contributions. Its read APIs reuse Phase 11A's local-only gate, shared current-rights authority, and read-only PostgreSQL transaction. Company names remain unavailable; exact rational and large integer values stay strings; stored competition ties are preserved. Phase 11B1 was accepted in PR #51 after Foundation CI Run #165 passed on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 tests passed with 0 skipped. PostgreSQL integration, read-only transaction and rights checks, and browser visual/accessibility acceptance passed. Screenshots are retained as the phase11b1-browser-acceptance artifact.
 
@@ -21,10 +21,10 @@ Phase 11B1 added the Research landing, exact Universe history and membership dec
 PHASE_11B1_ACCEPTANCE=PASS
 PHASE_11B2_ACCEPTANCE=PASS
 PHASE_11B_COMPLETE=YES
-PHASE_11_COMPLETE=NO
+PHASE_11_COMPLETE=YES
 ```
 
-Phase 11B2 adds Factor and Sector / Regime detail and completes the Research lineage. PR #52 is merged as `fccfb102f43d615839ef8b2135d24af12cb9aed6`; post-merge Foundation CI Run #172 passed. Phase 11B/C and Web v1 are complete. Phase 11 remains incomplete; Phase 11D acceptance remains a separate gate.
+Phase 11B2 adds Factor and Sector / Regime detail and completes the Research lineage. PR #52 is merged as `fccfb102f43d615839ef8b2135d24af12cb9aed6`; post-merge Foundation CI Run #172 passed. Phase 11B/C and Web v1 are complete. At that historical checkpoint Phase 11 remained incomplete; Phase 11 subsequently completed through PR #56.
 
 각 Phase는 Requirements → Research → Architecture → Implementation → Testing → Review → Acceptance를 따른다. 완료 보고에는 Status, Completed, Artifacts, Test Results, Known Issues, Risks, Technical Debt, Recommendation, Recommended Next Phase Scope를 포함한다. 사용자 승인 없이 대규모 다음 Phase로 확장하지 않는다.
 
@@ -105,7 +105,7 @@ The three accepted v1 Factor IDs remain raw research inputs with exact non-negat
 
 Factor and Sector / Regime APIs reuse the Phase 11A loopback-only gate, `get_read_session()`, PostgreSQL read-only transactions, and the shared current-rights evaluator. Both pinned lineage and current display rights must pass; exact detail routes have no latest fallback and fail closed. No migration, write path, provider request, broker credential, company-name lookup, publication-builder execution, or fake runtime finance data is introduced.
 
-Phase 11B2 is accepted and merged through PR #52, with post-merge Foundation CI Run #172 PASS. `PHASE_11B_COMPLETE=YES`. Phase 11C is COMPLETE through PR #53, and Web v1 is COMPLETE through PR #54 with post-merge Foundation CI #181 PASS. `PHASE_11_COMPLETE=NO`.
+Phase 11B2 is accepted and merged through PR #52, with post-merge Foundation CI Run #172 PASS. `PHASE_11B_COMPLETE=YES`. Phase 11C is COMPLETE through PR #53, and Web v1 is COMPLETE through PR #54 with post-merge Foundation CI #181 PASS. `PHASE_11_COMPLETE=YES`.
 
 ## Phase 11C Backtest read-only implementation
 
@@ -117,7 +117,7 @@ Phase 11C implementation is merged through PR #53 as `532a0b971a7a2fd58eea982178
 
 Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. Run #175 predates the Phase 11C merge and Web v1; it is not acceptance evidence for Phase 11D.
 
-`BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, `REAL_KIS_CONNECTIVITY_VERIFIED=NO`, and `PHASE_11_COMPLETE=NO` remain in force. Current work is `PHASE_11E_ORDERS_OMS_CI_ACCEPTANCE_AND_MERGE`.
+`BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, `REAL_KIS_CONNECTIVITY_VERIFIED=NO`, and `PHASE_11_COMPLETE=YES` remain in force. Current work is `PHASE_12A_DISABLED_WORKER_RUNTIME_CI_ACCEPTANCE_AND_MERGE`.
 
 ## Phase 11D Portfolio read-only implementation
 
@@ -127,4 +127,8 @@ Historical Phase 11D implementation checkpoint: that package added no migration,
 
 ## Phase 11E Orders / OMS implementation
 
-Phase 11D is COMPLETE through PR #55 and merge `c3803b60af6de991a41477424235fb57bdc9c44a`, with exact-head post-merge Foundation CI #185 PASS. Phase 11E extends the frozen Web v1 shell with eight bounded GET APIs, exact Batch/Order views, complete event replay and historical reconciliation, plus a deterministic frontend-only Demo. No migration, broker operation or trading control is added. `PHASE_11E_IMPLEMENTATION_READY_FOR_ACCEPTANCE` is the package status; `PHASE_11E=IN_PROGRESS` and `PHASE_11_COMPLETE=NO`. Required acceptance, budgets and artifact details are in the [Phase 11E contract](../phase11/DASHBOARD.md#phase-11e-orders--oms-read-only-implementation). Next work: `PHASE_11E_ORDERS_OMS_CI_ACCEPTANCE_AND_MERGE`.
+Phase 11E is COMPLETE: [PR #56](https://github.com/tlsghwls44/Richman/pull/56) merged as `dd1109563c0aa84a94d69b9a5a3f0de441e6a9b0`; post-merge [Foundation CI #189](https://github.com/tlsghwls44/Richman/actions/runs/37029705069) PASS on that exact SHA. `PHASE_11E=COMPLETE`, `PHASE_11_COMPLETE=YES`. Phase 11E supplies eight bounded GET APIs, exact Batch/Order views, complete event replay and historical reconciliation, plus deterministic frontend-only Demo. Its historical implementation contract is in [Phase 11 Dashboard](../phase11/DASHBOARD.md#phase-11e-orders--oms-read-only-implementation).
+
+## Phase 12A disabled Worker runtime foundation
+
+Status: `PHASE_12A_IMPLEMENTATION_READY_FOR_ACCEPTANCE`. Independent installed-wheel Worker, private additive operations schema, atomic lease generations, progress checkpoints, append-only audit, read-only full bounded recovery and local JSON status/version are implemented. Recovery reuses accepted authority limits and cannot resubmit UNKNOWN or mutate Trading/OMS. No later 12B/12C release/deployment, monitoring delivery or backup/restore work is included. See [12A contract and runbook](../phase12/DISABLED_WORKER_RUNTIME.md). `PHASE_12_COMPLETE=NO`. Next work: `PHASE_12A_DISABLED_WORKER_RUNTIME_CI_ACCEPTANCE_AND_MERGE`.

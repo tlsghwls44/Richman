@@ -22,7 +22,7 @@ Server-side activation is exactly: `RICHMAN_DEMO_MODE=synthetic` OR `VERCEL_ENV=
 
 `lib/demo-fixtures.ts` supplies static invented DTO-shaped records before any API URL or transport is used; the existing DTO validators still validate every response. Deterministic fixtures cover all screens, ties `1 / 1 / 3`, an integer larger than `2^53`, exact fractions including signed negative Backtest returns, opaque source-sector labels, and positive/mixed/negative bounded source breadth. Fixtures are presentation examples, not backend publication artifacts or evidence of financial readiness. Demo mode calls no FastAPI, PostgreSQL, KIS, market provider, or broker and reads no private records. System reports API/database as not connected rather than fabricating a connection.
 
-Landing and every demo workspace screen show `DEMO · SYNTHETIC DATA`, `No real market or broker data`, and `READ ONLY`. Server environment and private connection configuration never enter browser bundles. In normal API mode the accepted URL allowlist, request/rights checks, protected 404s, safe unavailable/restricted states and read-only transactions remain authoritative. `NO_AUTH_LOCAL_ONLY=YES`, `WEB_SERVER_BINDING=LOOPBACK_ONLY`, `REMOTE_DASHBOARD_SECURITY_GATE=CLOSED`; public synthetic Preview does not open remote private-data access. Web v1 changed no backend source or API contract. Phase 11D adds the read APIs documented below without changing successful existing API payloads. Schema and migrations remain unchanged; migration head remains `0012_phase10_kis_paper_adapter`.
+Landing and every demo workspace screen show `DEMO · SYNTHETIC DATA`, `No real market or broker data`, and `READ ONLY`. Server environment and private connection configuration never enter browser bundles. In normal API mode the accepted URL allowlist, request/rights checks, protected 404s, safe unavailable/restricted states and read-only transactions remain authoritative. `NO_AUTH_LOCAL_ONLY=YES`, `WEB_SERVER_BINDING=LOOPBACK_ONLY`, `REMOTE_DASHBOARD_SECURITY_GATE=CLOSED`; public synthetic Preview does not open remote private-data access. Web v1 changed no backend source or API contract. Phase 11D adds the read APIs documented below without changing successful existing API payloads. Phase 11 itself added no migrations; its migration head was `0012_phase10_kis_paper_adapter`. Phase 12A advances the current repository head to `0013_phase12a_worker_operations` as documented below.
 
 ### Design system and acceptance evidence
 
@@ -32,9 +32,9 @@ Primary identities use short SHA text; disclosures expose full exact strings wit
 
 `npm run test:browser` runs both the retained local/API regression suite and Web v1 Preview acceptance. The retained Phase 11D Preview suite originally checked 12 routes at 1440x1000, 768x1024, 390x844 and 375x812, the primary CTA and exact-SHA navigation, drawer keyboard/focus behavior, secondary history tabs, exact copying, filters, selected fills/contributions, overflow, protected missing results, historical `/orders` 404 and zero API calls. Phase 11E updates the Orders assertion to active routes and adds its dedicated acceptance below. CI retains the 13 required Web v1 screenshots in `richman-web-v1-browser-acceptance`, alongside the existing Phase 11C artifact and the dedicated eight-image Phase 11D artifact below. Local output stays ignored. Backend pytest without `TEST_DATABASE_URL` skips PostgreSQL integration; remote CI with disposable PostgreSQL remains authoritative.
 
-All readiness gates stay closed: `BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, `REAL_KIS_CONNECTIVITY_VERIFIED=NO` (`NOT VERIFIED` / `연결 미검증`). Next work is `PHASE_11E_ORDERS_OMS_CI_ACCEPTANCE_AND_MERGE`.
+All readiness gates stay closed: `BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, `REAL_KIS_CONNECTIVITY_VERIFIED=NO` (`NOT VERIFIED` / `연결 미검증`). Next work is `PHASE_12A_DISABLED_WORKER_RUNTIME_CI_ACCEPTANCE_AND_MERGE`.
 
-Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. Phase 11B completes exact Universe, Factor, Ranking, and Sector / Regime Research. Phase 11A/B/C and Web v1 are COMPLETE. PR #53 merged Backtest; PR #54 merged Web v1 and post-merge Foundation CI #181 passed. Phase 11D is COMPLETE: PR #55 merged as `c3803b60af6de991a41477424235fb57bdc9c44a` and post-merge [Foundation CI #185](https://github.com/tlsghwls44/Richman/actions/runs/37016122327) passed on that exact SHA. Orders / OMS implementation is ready for separate acceptance. Phase 11 remains incomplete.
+Phase 11A introduced the Dashboard home and System page backed by a bounded SQLAlchemy read model. Phase 11B completes exact Universe, Factor, Ranking, and Sector / Regime Research. Phase 11A/B/C and Web v1 are COMPLETE. PR #53 merged Backtest; PR #54 merged Web v1 and post-merge Foundation CI #181 passed. Phase 11D is COMPLETE: PR #55 merged as `c3803b60af6de991a41477424235fb57bdc9c44a` and post-merge [Foundation CI #185](https://github.com/tlsghwls44/Richman/actions/runs/37016122327) passed on that exact SHA. Phase 11E is COMPLETE: [PR #56](https://github.com/tlsghwls44/Richman/pull/56) merged as `dd1109563c0aa84a94d69b9a5a3f0de441e6a9b0`; post-merge [Foundation CI #189](https://github.com/tlsghwls44/Richman/actions/runs/37029705069) PASS on that exact SHA. `PHASE_11E=COMPLETE`, `PHASE_11_COMPLETE=YES`.
 
 ## Current Phase 11 lifecycle
 
@@ -45,9 +45,9 @@ Phase 11A introduced the Dashboard home and System page backed by a bounded SQLA
 | 11C Backtest | COMPLETE (accepted; PR #53 merged) |
 | Web v1 | COMPLETE (PR #54 merged; post-merge Foundation CI #181 PASS) |
 | 11D Portfolio | COMPLETE (PR #55 merged; post-merge Foundation CI #185 PASS) |
-| 11E Orders / OMS | PHASE_11E_IMPLEMENTATION_READY_FOR_ACCEPTANCE (CI/PR acceptance pending) |
+| 11E Orders / OMS | COMPLETE (PR #56 merged; post-merge Foundation CI #189 PASS) |
 
-`PHASE_11B2_ACCEPTANCE=PASS`, `PHASE_11B_COMPLETE=YES`, and `PHASE_11_COMPLETE=NO`.
+`PHASE_11B2_ACCEPTANCE=PASS`, `PHASE_11B_COMPLETE=YES`, and `PHASE_11_COMPLETE=YES`.
 
 ## Phase 11B1 acceptance closeout
 
@@ -56,12 +56,12 @@ The statuses below record the historical PR #51 closeout. Phase 11B2 subsequentl
 ```text
 PHASE_11B1_ACCEPTANCE=PASS
 PHASE_11B_COMPLETE_AT_PR_51=NO
-PHASE_11_COMPLETE=NO
+PHASE_11_COMPLETE_AT_PR_51=NO
 ```
 
 PR #51 passed Foundation CI Run #165 on head 33bd90ddb1d9718b8034ba6e4582c28d07cfc9c7: 744 backend tests passed with 0 skipped and 3 warnings. PostgreSQL integration exercised published Universe and Ranking history/detail plus filtered child paging, rights revocation, exact SHA handling, persisted competition ranks 1, 1, 3, large exact integers, and the actual FastAPI read-only session boundary. Browser visual/accessibility acceptance passed for Dashboard/System regression, Research landing, Universe detail, and Ranking detail at 1440x1000, 768x1024, 390x844, and 375x812.
 
-The accepted 11B1 scope is local read-only Research. Factor detail and Sector / Regime detail were added in 11B2. At the PR #51 closeout, Phase 11B and Phase 11 remained incomplete. Phase 11B2 later completed Phase 11B; Phase 11 remains incomplete.
+The accepted 11B1 scope is local read-only Research. Factor detail and Sector / Regime detail were added in 11B2. At the PR #51 closeout, Phase 11B and Phase 11 remained incomplete. Phase 11B2 later completed Phase 11B; Phase 11 subsequently completed through PR #56 and post-merge Foundation CI #189.
 
 ## Scope and security boundary
 
@@ -171,7 +171,7 @@ Breadth values are persisted and verified against exact Ranking membership and `
 
 Desktop uses semantic tables; mobile uses stacked Factor observation, breadth, composition, and assignment cards. Filters and cursors are query parameters, and changed filters reset their own cursor. Tables, charts, and state libraries are not added. Exact lineage and complete child integrity are checked before responses; invalid filters/cursors return sanitized 422, missing/unpublished/restricted publications return generic 404, database unavailability returns 503, and integrity failures return sanitized 500 with request ID.
 
-The APIs keep the existing loopback-only security gate, `get_read_session()`, PostgreSQL read-only transaction, and shared current display-rights evaluator. `MIGRATION_CHANGED=NO`. No publication builder, KIS/provider request, broker credential, external company-name lookup, order action, PAPER/LIVE control, or synthetic runtime finance data is used. Phase 11B2 is accepted and merged through PR #52, with post-merge Foundation CI Run #172 PASS. `PHASE_11B_COMPLETE=YES`. `PHASE_11_COMPLETE=NO`.
+The APIs keep the existing loopback-only security gate, `get_read_session()`, PostgreSQL read-only transaction, and shared current display-rights evaluator. `MIGRATION_CHANGED=NO`. No publication builder, KIS/provider request, broker credential, external company-name lookup, order action, PAPER/LIVE control, or synthetic runtime finance data is used. Phase 11B2 is accepted and merged through PR #52, with post-merge Foundation CI Run #172 PASS. `PHASE_11B_COMPLETE=YES`. `PHASE_11_COMPLETE=YES`.
 
 ## Phase 11C Backtest implementation
 
@@ -205,7 +205,7 @@ Phase 11C preserves local-only unauthenticated access, loopback-only web/API bin
 
 Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. Run #175 predates the Phase 11C merge and Web v1; it is not acceptance evidence for Phase 11D.
 
-`PHASE_11_COMPLETE=NO`. Current work is `PHASE_11E_ORDERS_OMS_CI_ACCEPTANCE_AND_MERGE`.
+`PHASE_11_COMPLETE=YES`. Current work is `PHASE_12A_DISABLED_WORKER_RUNTIME_CI_ACCEPTANCE_AND_MERGE`.
 
 ## Phase 11D Portfolio read-only implementation
 
@@ -274,15 +274,15 @@ CI requires non-empty images and uploads `phase11d-portfolio-browser-acceptance`
 - `portfolio-detail-mobile-390x844.png`
 - `portfolio-detail-narrow-mobile-375x812.png`
 
-Screenshots are ignored local outputs and CI artifacts. Local results predate the single feature commit; CI reruns on the pushed feature SHA. The historical implementation checkpoint created no PR or merge and recorded `PHASE_11E_STARTED=NO`; PR #55 subsequently accepted and merged Phase 11D. `MIGRATION_CHANGED=NO`, migration head `0012_phase10_kis_paper_adapter`, all existing local-only security/readiness gates and `PHASE_11_COMPLETE=NO` remain in force.
+Screenshots are ignored local outputs and CI artifacts. Local results predate the single feature commit; CI reruns on the pushed feature SHA. The historical implementation checkpoint created no PR or merge and recorded `PHASE_11E_STARTED=NO`; PR #55 subsequently accepted and merged Phase 11D. `MIGRATION_CHANGED=NO` and migration head `0012_phase10_kis_paper_adapter` describe the historical Phase 11D package. Current `PHASE_11_COMPLETE=YES` follows PR #56; all local-only security/readiness gates remain in force.
 
 ## Phase 11E Orders / OMS read-only implementation
 
-Status: `PHASE_11E_IMPLEMENTATION_READY_FOR_ACCEPTANCE`, `PHASE_11E=IN_PROGRESS`, `PHASE_11_COMPLETE=NO`. Baseline is exact `origin/main@c3803b60af6de991a41477424235fb57bdc9c44a`, the Phase 11D merge through PR #55 with post-merge Foundation CI #185 PASS. UI redesign debt remains OPEN and does not block Phase 11E. Figma and Web v1 remain frozen.
+Phase 11E is COMPLETE: [PR #56](https://github.com/tlsghwls44/Richman/pull/56) merged as `dd1109563c0aa84a94d69b9a5a3f0de441e6a9b0`; post-merge [Foundation CI #189](https://github.com/tlsghwls44/Richman/actions/runs/37029705069) PASS on that exact SHA. `PHASE_11E=COMPLETE`, `PHASE_11_COMPLETE=YES`. Baseline is exact `origin/main@c3803b60af6de991a41477424235fb57bdc9c44a`, the Phase 11D merge through PR #55 with post-merge Foundation CI #185 PASS. UI redesign debt remains OPEN and does not block Phase 11E. Figma and Web v1 remain frozen.
 
 ### Accepted authority and security
 
-Phase 11E reads the accepted Phase 9 `BOUNDED_TRADING_CORE_SIMULATION` contract: TradingCoreDefinition, TradingIntent, RiskDecision, TradingBatch, OMSOrder, normalized observations/external snapshots, OMSEvent, ReconciliationRun and ReconciliationFinding. The seven immutable/append-only tables from `0011_phase9_trading_core` remain storage authority. No new aggregate domain, migration, projection table, mutable current state, provider call, authenticated KIS call, account query or execution operation is introduced. Migration head remains `0012_phase10_kis_paper_adapter`.
+Phase 11E reads the accepted Phase 9 `BOUNDED_TRADING_CORE_SIMULATION` contract: TradingCoreDefinition, TradingIntent, RiskDecision, TradingBatch, OMSOrder, normalized observations/external snapshots, OMSEvent, ReconciliationRun and ReconciliationFinding. The seven immutable/append-only tables from `0011_phase9_trading_core` remain storage authority. No new aggregate domain, migration, projection table, mutable current state, provider call, authenticated KIS call, account query or execution operation is introduced. At the Phase 11E checkpoint, migration head was `0012_phase10_kis_paper_adapter`.
 
 Protected reads reuse the direct-peer/local product guard, PostgreSQL `SET TRANSACTION READ ONLY` and existing REPEATABLE READ isolation. The verifier preflights counts/canonical bytes, decodes with the existing canonical codec, requires byte-exact roundtrip and semantic hashes, compares every materialized column and complete child membership, and verifies exact Portfolio ancestry with accepted Phase 11D `verify_portfolio`. Source display rights use the shared current-rights evaluator. Intent and Decision identity relationships/caches remain scoped by Batch. Batch SHA excludes `oms_orders`; every Order must separately bind its exact Batch, approved Intent, Portfolio, security, side, quantity and reference values.
 
@@ -347,10 +347,16 @@ CI requires all 16 nonempty screenshots in `phase11e-orders-oms-browser-acceptan
 - `order-detail-{desktop-1440x1000,tablet-768x1024,mobile-390x844,narrow-mobile-375x812}.png`
 - `reconciliation-{desktop-1440x1000,tablet-768x1024,mobile-390x844,narrow-mobile-375x812}.png`
 
-Local screenshots remain ignored. Required checks are ruff, formatting, mypy, pytest, strict pip-audit, git diff checks, npm ci/test/lint/typecheck/build/browser, npm high/critical audit, client-secret isolation and production smoke. Without TEST_DATABASE_URL, local PostgreSQL integration is SKIPPED; pushed exact-head CI is authoritative for PostgreSQL. This package has one final feature commit and one push, with no PR or merge. Later CI/PR acceptance is not claimed here.
+Local screenshots remain ignored. Required checks are ruff, formatting, mypy, pytest, strict pip-audit, git diff checks, npm ci/test/lint/typecheck/build/browser, npm high/critical audit, client-secret isolation and production smoke. Without TEST_DATABASE_URL, local PostgreSQL integration is SKIPPED; pushed exact-head CI is authoritative for PostgreSQL. The historical implementation checkpoint had one feature commit and one push. PR #56 subsequently accepted and merged this package; post-merge Foundation CI #189 PASS.
 
-`NO_AUTH_LOCAL_ONLY=YES`, `WEB_SERVER_BINDING=LOOPBACK_ONLY`, `REMOTE_DASHBOARD_SECURITY_GATE=CLOSED`, `BOUNDED_TRADING_CORE_READY=YES`, `TRADING_CORE_READY=NO`, `BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, `REAL_KIS_CONNECTIVITY_VERIFIED=NO`, and `PHASE_11_COMPLETE=NO` remain in force.
+`NO_AUTH_LOCAL_ONLY=YES`, `WEB_SERVER_BINDING=LOOPBACK_ONLY`, `REMOTE_DASHBOARD_SECURITY_GATE=CLOSED`, `BOUNDED_TRADING_CORE_READY=YES`, `TRADING_CORE_READY=NO`, `BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, `REAL_KIS_CONNECTIVITY_VERIFIED=NO`, and `PHASE_11_COMPLETE=YES` remain in force.
 
 ### Phase 11E local closeout evidence
 
 Local validation of the complete uncommitted feature package passed: pytest **1011 passed / 125 PostgreSQL skips / 3 warnings**, Ruff, formatting, mypy, strict pip-audit, Python wheel/sdist build, npm ci, **64 frontend tests**, ESLint, TypeScript, production Next build, client-secret isolation, production smoke and npm audit (**0 vulnerabilities; high=0, critical=0**). Complete browser acceptance passed the retained Research/Backtest/Portfolio regression and four-viewports Orders/Batch/Order/reconciliation flows with 16 nonempty screenshots, no horizontal overflow or trading controls, and zero synthetic private-API/provider calls. PostgreSQL integration is **SKIPPED locally**, because TEST_DATABASE_URL is unavailable. These local results precede the one final feature commit; later exact-head GitHub CI remains authoritative for PostgreSQL and acceptance.
+
+## Phase 11E acceptance closeout and Phase 12A
+
+Phase 11E is COMPLETE: [PR #56](https://github.com/tlsghwls44/Richman/pull/56) merged as `dd1109563c0aa84a94d69b9a5a3f0de441e6a9b0`; post-merge [Foundation CI #189](https://github.com/tlsghwls44/Richman/actions/runs/37029705069) PASS on that exact SHA. `PHASE_11E=COMPLETE`, `PHASE_11_COMPLETE=YES`. Phase 11A/B/C/D/E and Web v1 are accepted. Historical local verification above is retained as historical evidence.
+
+Phase 12A status is `PHASE_12A_IMPLEMENTATION_READY_FOR_ACCEPTANCE`; `PHASE_12_COMPLETE=NO`. The disabled Worker is independent of the Web/API lifecycle and adds no dashboard UI, remote control API or trading control. Its additive operations migration advances the current repository head to `0013_phase12a_worker_operations`; the earlier migration references above describe the Phase 11 packages. The [12A contract and runbook](../phase12/DISABLED_WORKER_RUNTIME.md) defines operational READY, stale lease policy, full recovery and external evidence debt. Next work: `PHASE_12A_DISABLED_WORKER_RUNTIME_CI_ACCEPTANCE_AND_MERGE`.
