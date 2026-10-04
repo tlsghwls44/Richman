@@ -87,7 +87,14 @@ class RuntimeIdentity(SafeModel):
     operational_scope: Literal["DISABLED_SYNTHETIC_FOUNDATION"] = SCOPE
     expected_schema_revision: str = EXPECTED_REVISION
     package_identity: Literal["richman"] = "richman"
-    build_identity: Literal["UNAVAILABLE"] = "UNAVAILABLE"
+    build_identity: str = "UNAVAILABLE"
+    source_git_sha: str = Field(default="UNKNOWN", pattern=r"^(UNKNOWN|[0-9a-f]{40})$")
+    build_id: str = "UNAVAILABLE"
+    manifest_digest: str = "UNAVAILABLE"
+    bundle_digest: str = "UNAVAILABLE"
+    wheel_digest: str = "UNAVAILABLE"
+    expected_migration_revision: str = EXPECTED_REVISION
+    receipt_verification_status: Literal["UNVERIFIED", "VERIFIED"] = "UNVERIFIED"
     ntp_status: Literal["NOT_VERIFIED"] = "NOT_VERIFIED"
     trading_enabled: Literal[False] = False
     live_trading_enabled: Literal[False] = False

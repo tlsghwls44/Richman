@@ -7,6 +7,7 @@ from sqlalchemy.engine import make_url
 
 from core.config import AppEnvironment, Settings
 from core.operations.contracts import SCOPE, RuntimeIdentity
+from core.release.identity import embedded, require_release_identity, runtime_identity
 
 
 class WorkerSettings(Settings):
@@ -30,6 +31,11 @@ class WorkerSettings(Settings):
 
     @model_validator(mode="after")
     def worker_invariants(self) -> Self:
+        release_sha = require_release_identity(self.git_sha, self.worker_expected_git_sha)
+        if embedded() is not None:
+            object.__setattr__(self, "git_sha", release_sha)
+            if self.worker_expected_git_sha is None:
+                object.__setattr__(self, "worker_expected_git_sha", release_sha)
         if self.app_env not in {AppEnvironment.LOCAL, AppEnvironment.DEVELOPMENT}:
             raise ValueError("Worker foundation requires a local/development synthetic database")
         if (
@@ -58,6 +64,7 @@ class WorkerSettings(Settings):
         # Frozen models still permit unchecked model_copy updates. Revalidate
         # the complete configuration at the operational boundary.
         WorkerSettings.model_validate(self.model_dump(mode="python", warnings=False))
+        require_release_identity(self.git_sha, self.worker_expected_git_sha, runtime=True)
         if (
             self.git_sha == "unknown-local"
             or self.worker_expected_git_sha != self.git_sha
@@ -70,7 +77,10 @@ class WorkerSettings(Settings):
             raise ValueError("Exact deployment and explicit synthetic database binding required")
 
     def identity(self) -> RuntimeIdentity:
-        return RuntimeIdentity(
-            deployment_sha=self.git_sha if self.git_sha != "unknown-local" else "UNKNOWN",
-            environment=self.app_env.value,
+        return RuntimeIdentity.model_validate(
+            {
+                "deployment_sha": self.git_sha if self.git_sha != "unknown-local" else "UNKNOWN",
+                "environment": self.app_env.value,
+                **runtime_identity(),
+            }
         )

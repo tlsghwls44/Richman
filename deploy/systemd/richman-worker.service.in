@@ -1,0 +1,33 @@
+[Unit]
+Description=Richman disabled synthetic foundation Worker candidate
+StartLimitIntervalSec=300s
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=richman-worker
+Group=richman-worker
+ExecStart=@RELEASE@/venv/bin/richman-worker run
+WorkingDirectory=@STATE@
+EnvironmentFile=@ENVIRONMENT_FILE@
+Restart=on-failure
+RestartSec=5s
+RestartPreventExitStatus=2 3
+KillSignal=SIGTERM
+KillMode=control-group
+TimeoutStopSec=60s
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=@RELEASE@
+ReadWritePaths=@STATE@
+NoNewPrivileges=true
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+SocketBindDeny=any
+
+[Install]
+WantedBy=multi-user.target

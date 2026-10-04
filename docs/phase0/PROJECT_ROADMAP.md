@@ -1,8 +1,8 @@
 # Project Roadmap
 
-Current package (2026-10-03): Phase 11E is COMPLETE: [PR #56](https://github.com/tlsghwls44/Richman/pull/56) merged as `dd1109563c0aa84a94d69b9a5a3f0de441e6a9b0`; post-merge [Foundation CI #189](https://github.com/tlsghwls44/Richman/actions/runs/37029705069) PASS on that exact SHA. `PHASE_11E=COMPLETE`, `PHASE_11_COMPLETE=YES`. Phase 12A disabled Worker runtime foundation starts from that exact `origin/main`. Status: `PHASE_12A_IMPLEMENTATION_READY_FOR_ACCEPTANCE`. CI/PR acceptance and merge remain separate. Next work: `PHASE_12A_DISABLED_WORKER_RUNTIME_CI_ACCEPTANCE_AND_MERGE`. No Web UI, broker execution or external runtime is added.
+Current package (2026-10-04): `PHASE_11_COMPLETE=YES`, `PHASE_12A=COMPLETE`: [PR #57](https://github.com/tlsghwls44/Richman/pull/57) merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge [Foundation CI #193](https://github.com/tlsghwls44/Richman/actions/runs/37091628868) PASS. Phase 12B1 starts from that exact `origin/main`. Status: `PHASE_12B1_IMPLEMENTATION_READY_FOR_ACCEPTANCE`; CI/PR acceptance and merge remain separate. Next work: `PHASE_12B1_RELEASE_DELIVERY_CI_ACCEPTANCE_AND_MERGE`. No Web UI, broker execution or external runtime is added.
 
-As of 2026-10-03 | Status: Phases 11A/B/C/D/E and Web v1 COMPLETE. Phase 12A implementation is ready for acceptance; `PHASE_12_COMPLETE=NO`. Actual KIS connectivity/account setup, remote dashboard access and PAPER/LIVE gates remain closed.
+As of 2026-10-04 | Status: Phases 11A/B/C/D/E, Web v1 and Phase 12A COMPLETE. Phase 12B1 implementation is ready for acceptance; `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`. Actual KIS connectivity/account setup, remote dashboard access and PAPER/LIVE gates remain closed.
 
 | Phase 11 package | Current status |
 | --- | --- |
@@ -117,7 +117,7 @@ Phase 11C implementation is merged through PR #53 as `532a0b971a7a2fd58eea982178
 
 Historical pre-docs evidence: `PRE_DOCS_ACCEPTANCE_HEAD=146be238c35577803640709c31230a00ce56f843`, `PRE_DOCS_ACCEPTANCE_RUN=175` (run ID `36708157157`), `PRE_DOCS_ACCEPTANCE=PASS`. Run #175 passed Backend and Frontend foundation with 779 backend tests passed, 0 skipped, and 3 warnings. Run #175 predates the Phase 11C merge and Web v1; it is not acceptance evidence for Phase 11D.
 
-`BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, `REAL_KIS_CONNECTIVITY_VERIFIED=NO`, and `PHASE_11_COMPLETE=YES` remain in force. Current work is `PHASE_12A_DISABLED_WORKER_RUNTIME_CI_ACCEPTANCE_AND_MERGE`.
+`BACKTEST_GRADE_READY=NO`, `PIT_DATASET_READY=NO`, `P2_PIT_DATASET_READY=NO`, `P2_BOUNDED_INGEST_READY=NO`, `MARKET_DATA_GATE=NO_GO`, `PAPER_READY=NO`, `LIVE_READY=NO`, `REAL_KIS_CONNECTIVITY_VERIFIED=NO`, and `PHASE_11_COMPLETE=YES` remain in force. Current work is `PHASE_12B1_RELEASE_DELIVERY_CI_ACCEPTANCE_AND_MERGE`.
 
 ## Phase 11D Portfolio read-only implementation
 
@@ -131,4 +131,8 @@ Phase 11E is COMPLETE: [PR #56](https://github.com/tlsghwls44/Richman/pull/56) m
 
 ## Phase 12A disabled Worker runtime foundation
 
-Status: `PHASE_12A_IMPLEMENTATION_READY_FOR_ACCEPTANCE`. Independent installed-wheel Worker, private additive operations schema, atomic lease generations, progress checkpoints, append-only audit, read-only full bounded recovery and local JSON status/version are implemented. Recovery reuses accepted authority limits and cannot resubmit UNKNOWN or mutate Trading/OMS. No later 12B/12C release/deployment, monitoring delivery or backup/restore work is included. See [12A contract and runbook](../phase12/DISABLED_WORKER_RUNTIME.md). `PHASE_12_COMPLETE=NO`. Next work: `PHASE_12A_DISABLED_WORKER_RUNTIME_CI_ACCEPTANCE_AND_MERGE`.
+Status: `PHASE_12A=COMPLETE`. PR #57 merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; post-merge Foundation CI #193 PASS. Independent installed-wheel Worker, private additive operations schema, atomic lease generations, progress checkpoints, append-only audit, read-only full bounded recovery and local JSON status/version are implemented. Recovery reuses accepted authority limits and cannot resubmit UNKNOWN or mutate Trading/OMS. See [12A contract and runbook](../phase12/DISABLED_WORKER_RUNTIME.md). `PHASE_12_COMPLETE=NO`.
+
+## Phase 12B1 release and delivery foundation
+
+Status: `PHASE_12B1_IMPLEMENTATION_READY_FOR_ACCEPTANCE`. Exact-source disabled foundation candidate bundle, versioned manifest/inventory/digests, generated wheel identity, runtime-only locked Linux x86_64 / CPython 3.12 wheelhouse, trusted offline verifier/installer/receipt, read-only revision classifier, explicit unchanged migration delivery, systemd template/static verification and disposable installed-Worker release drill are implemented. CI artifact is a candidate only. Migration head remains 0013; no automatic migration/activation or financial authority mutation. Phase 12B2 observability/alerts, 12B3 backup/restore/rollback and 12C remain untouched. See [release/install runbook](../phase12/RELEASE_DELIVERY.md). `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`. Next work: `PHASE_12B1_RELEASE_DELIVERY_CI_ACCEPTANCE_AND_MERGE`.

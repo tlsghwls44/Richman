@@ -1,0 +1,201 @@
+# Phase 12B1 release and delivery foundation
+
+Status: `PHASE_12B1_IMPLEMENTATION_READY_FOR_ACCEPTANCE`. CI/PR acceptance and merge
+remain separate. `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`.
+
+Phase 12A is COMPLETE: [PR #57](https://github.com/tlsghwls44/Richman/pull/57)
+merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge
+[Foundation CI #193](https://github.com/tlsghwls44/Richman/actions/runs/37091628868)
+PASS. `PHASE_11_COMPLETE=YES`, `PHASE_12A=COMPLETE`.
+
+## Candidate contract and trust
+
+`RICHMAN_RELEASE_TAR_V1`, schema 1, delivers a
+`DISABLED_FOUNDATION_RELEASE_CANDIDATE` with operational scope
+`DISABLED_SYNTHETIC_FOUNDATION`. The supported runtime is Linux, glibc >= 2.28,
+x86_64, CPython 3.12, ABI cp312, platform manylinux_2_28_x86_64. Windows is a
+development/cross-build environment only; no Windows runtime, ARM or other Python
+support is claimed. Manifest target describes that compatibility contract; observation
+records the actual builder Python/OS/architecture and receipt records the actual
+installed runtime. CI builds and installs on Linux CPython 3.12.
+
+The uncompressed tar contains the exact Richman application wheel, runtime-only
+hash lock, binary dependency wheelhouse, migration versions 0001 through 0013,
+unchanged env.py/script.py.mako, bundle-relative alembic.ini, systemd template,
+this runbook, manifest.json and SHA256SUMS. It excludes checkout metadata, .env,
+developer tools/caches, application tests and runtime credentials. Some third-party
+wheels include their own upstream tests/resources; accepted upstream bytes are
+retained to preserve their exact locked hashes.
+
+The manifest includes exact source SHA, application version, build inputs/identity,
+target, wheel/lock/wheelhouse hashes, migration head/inventory, full payload
+inventory, scope and constrained CI/build observations. Every payload entry has a
+normalized relative path, size and SHA256. The two envelope files cannot inventory
+themselves recursively: manifest.json inventories **every payload file**, SHA256SUMS
+covers **every payload file and manifest.json**, and the trusted external bundle
+digest covers **every archive byte including both envelope files**. The verifier
+requires this exact envelope and rejects any extra member.
+
+Build input digest is SHA256 of UTF-8 JSON with sorted keys, compact separators and
+ASCII escaping, containing source_git_sha, application_version, runtime_lock_sha256,
+target, migration_inventory_digest, migration_head, operational_scope and
+artifact_format. Migration digest is SHA256 of the canonical sorted migration
+inventory (including bundle alembic.ini). `build_id = "richman-" + build_input_digest`.
+Embedded JSON is generated in a temporary exact-commit build tree. It is never a
+manually maintained source file. Build UTC/CI observations do not change build ID.
+`ARTIFACT_REPRODUCIBILITY_CLAIM=IDENTITY_REPRODUCIBILITY_ONLY`; byte-identical rebuilds
+are not claimed. The archive has fixed member metadata and sorted order.
+
+Bundle self-checks do not establish provenance. Obtain source SHA and bundle digest
+from independently trusted, exact-head CI evidence. Treat acceptance-inputs.json
+as transport of that evidence only after authenticating its CI origin. Never derive
+your approval digest from an untrusted downloaded bundle. Run the verifier from an
+independently reviewed tooling checkout; do not execute downloaded bundle code to
+decide whether that bundle is trusted. Verification uses only the standard library
+and no DB, network or Broker access.
+
+## Build and verify
+
+Use the accepted locked development environment (Python 3.12). Builder reads
+`git archive <exact SHA>`, never the working tree; local uncommitted edits cannot
+enter the artifact. Download is confined to the build phase. Runtime lock versions
+are constrained to requirements.lock; no dependency upgrade is part of 12B1.
+
+```sh
+python tools/release.py build --source-sha "$SOURCE_SHA" --output /tmp/richman-candidate
+python tools/release.py verify /tmp/richman-candidate/release.tar \
+  --expected-source-sha "$SOURCE_SHA" --expected-bundle-digest "$TRUSTED_BUNDLE_SHA256"
+```
+
+An optional prepopulated `--wheelhouse` is checked against the exact runtime lock,
+target tags and full inventory before inclusion. All packages must have matching
+binary wheels; no sdist or package resolution is allowed at install time. Hash
+checking and binary-only installation follow [pip secure installation guidance](https://pip.pypa.io/en/stable/topics/secure-installs/).
+Cross-platform verification checks target metadata/tags without claiming a runnable
+local install; `verify --require-host` also checks the actual installation platform.
+
+## Offline installation and installed identity
+
+Prepare an empty parent directory outside the source checkout. Use the exact
+manifest build ID as the new release directory name; it must not exist, be a
+symlink, or pass through a symlink. No current symlink is switched.
+
+```sh
+python tools/release.py install /tmp/richman-candidate/release.tar \
+  --expected-source-sha "$SOURCE_SHA" --expected-bundle-digest "$TRUSTED_BUNDLE_SHA256" \
+  --release "/opt/richman/releases/$BUILD_ID"
+"/opt/richman/releases/$BUILD_ID/venv/bin/richman-worker" version
+```
+
+Verifier completes before the directory is created. The venv is created at its final
+path and never moved. Installation uses only the bundled wheelhouse with --no-index,
+--require-hashes, --only-binary :all:, --no-deps and disabled cache/config/index
+inheritance. Every pip subprocess has socket/DNS instrumentation; a network attempt
+fails acceptance even if pip catches its error. Then pip check, exact installed
+application file comparison, version and bounded unavailable-DB status smokes run.
+No DB connection/migration/service activation occurs during installation.
+
+installation-receipt.json is created exclusively and made read-only. It records
+bundle/manifest/wheel digests, build ID/source SHA, migration expectation, final path,
+installation UTC, runtime observations, verification status and scope. It contains
+no credentials and grants no trading authority. Installed version/status expose this
+identity; installed modules are checked against the wheel. Local unbuilt development
+returns UNKNOWN/UNAVAILABLE/UNVERIFIED. An embedded wheel without a verified receipt
+is UNVERIFIED and cannot run. Supplied GIT_SHA/WORKER_EXPECTED_GIT_SHA must match the
+embedded SHA; mismatch fails closed. Git and PYTHONPATH/source checkout are unnecessary.
+
+Failed installation leaves INSTALLATION_INCOMPLETE in the newly created directory
+for inspection. Re-entry fails; the operator must inspect and separately dispose of
+that exact failed directory. Tooling never deletes unrelated files, overwrites a
+verified release, activates an artifact or implements automatic rollback.
+
+## Migration delivery and compatibility
+
+`MIGRATION_CHANGE_REQUIRED=NO`; head remains 0013_phase12a_worker_operations.
+No 0014 or historical migration change. Installer never calls alembic upgrade.
+From outside the repository, supply only an explicitly approved synthetic disposable
+database to the migrator environment and run the installed Alembic executable:
+
+```sh
+"$RELEASE/venv/bin/alembic" -c "$RELEASE/alembic.ini" current
+# Explicit operator action, separate from installation:
+"$RELEASE/venv/bin/alembic" -c "$RELEASE/alembic.ini" upgrade 0013_phase12a_worker_operations
+"$RELEASE/venv/bin/python" -I -m core.release.cli database-check
+```
+
+The bundle config has no prepend_sys_path: migration imports resolve against the
+installed wheel. Read-only classifier returns COMPATIBLE for exact 0013,
+UPGRADE_REQUIRED for exact 0012_phase10_kis_paper_adapter, INCOMPATIBLE for missing,
+multiple, unknown/future revisions. The Worker already blocks ownership/startup
+unless the actual DB revision is exact 0013. supported_db_revisions is exactly
+["0013_phase12a_worker_operations"]. `N_MINUS_1_COMPATIBILITY=NOT_VERIFIED`; a future
+N/N-1 claim requires both accepted installed application versions tested against
+the forward schema. No historical release/rollback drill is claimed.
+
+## systemd template and disposable drill
+
+Render using `python -I -m core.release.cli systemd-render` with absolute release,
+external state and EnvironmentFile paths. Template-only policy uses a dedicated
+non-root user/group, exact installed executable, external working directory,
+read-only release and writable designated state, journal stdout/stderr, SIGTERM,
+control-group kill and 60s stop timeout. Restart=on-failure, RestartSec=5s,
+StartLimitBurst=3 within 300s; RestartPreventExitStatus=2 3 prevents auto-restart of
+FAILED and DEGRADED/unsafe exits. No inline trading/Broker variables/listener.
+Restart prevention follows the [systemd service contract](https://raw.githubusercontent.com/systemd/systemd/main/man/systemd.service.xml).
+SocketBindDeny=any prevents binding and IP policy permits only loopback disposable
+PostgreSQL. Static policy tests and systemd-analyze verify do not establish actual
+service runtime acceptance. No systemctl, service installation/start or VM occurs.
+
+```sh
+python tools/drill_release.py --bundle /tmp/richman-candidate/release.tar \
+  --expected-source-sha "$SOURCE_SHA" --expected-bundle-digest "$TRUSTED_BUNDLE_SHA256"
+```
+
+TEST_DATABASE_URL must refer to disposable loopback PostgreSQL with permission to
+create a disposable generated database. The drill explicitly migrates that fresh DB,
+publishes an accepted synthetic fixture, launches only the installed Worker, checks
+version/status/recovery, observes bounded collision/restart, sends SIGTERM, introduces
+accepted UNKNOWN fixture evidence and proves UNKNOWN stays UNKNOWN with no resubmit.
+Snapshot every durable table except operations.worker_leases/progress/audit before
+and after, including Research/Portfolio/Trading/OMS/reconciliation/KIS fake authority.
+Drill classification is DISPOSABLE_LOCAL_RELEASE_DRILL. Without local test DB,
+POSTGRES_LOCAL_INTEGRATION=SKIPPED; Linux/PostgreSQL CI evidence remains authoritative.
+
+## Boundaries and next acceptance
+
+CI uploads nonempty phase12b1-release-bundle with manifest, tar, checksums and external
+identity observations. PR artifacts are exact PR-head candidates; push/main artifacts
+are exact-commit candidates. Neither is deployment or release acceptance. Financial
+runtime CI secrets are NONE; only disposable PostgreSQL test configuration is used.
+Canaries are fake, with explicit absence checks over bundle, manifest, inventory,
+receipt, CLI logs/errors and rendered template.
+
+No metrics exporter, NotificationAdapter/alert delivery (12B2), backup/restore/rollback
+tooling or drill (12B3), real artifact storage/Secrets, actual systemd/VM deployment
+or 12C PAPER work is added. Web/API contracts and product frontend remain unchanged.
+NO_AUTH_LOCAL_ONLY=YES; WEB_SERVER_BINDING=LOOPBACK_ONLY;
+REMOTE_DASHBOARD_SECURITY_GATE=CLOSED. UNKNOWN != NOT_SUBMITTED;
+AUTO_RESUBMIT=FORBIDDEN; TRADING_ENABLED=false; LIVE_TRADING_ENABLED=false.
+REAL_KIS_CALLS=0; BROKER_CALLS=0; ORDER_SUBMISSION=0; ORDER_MUTATION=0.
+BOUNDED_TRADING_CORE_READY=YES; TRADING_CORE_READY=NO; BACKTEST_GRADE_READY=NO;
+PIT_DATASET_READY=NO; P2_PIT_DATASET_READY=NO; P2_BOUNDED_INGEST_READY=NO;
+MARKET_DATA_GATE=NO_GO; REAL_KIS_CONNECTIVITY_VERIFIED=NO; PAPER_READY=NO; LIVE_READY=NO.
+Next: PHASE_12B1_RELEASE_DELIVERY_CI_ACCEPTANCE_AND_MERGE.
+
+## Local implementation validation checkpoint
+
+Windows development validation: 1,124 pytest passed / 136 skipped / 3 warnings.
+The 136 skips are 134 PostgreSQL-dependent tests (including the new release drill)
+and two Linux-only installed release/systemd acceptance tests. The new release
+package contributes 42 local passes and 3 skips. Ruff, format check, MyPy, strict
+pip-audit, wheel/sdist, development installed-wheel Worker version/status/rejection
+smoke, genuine target wheelhouse and exact-source bundle/embedded identity verification,
+secret canaries, hostile inputs, static systemd policy and semantic build identity
+reproducibility passed. No Windows release-runtime acceptance is claimed.
+
+Frontend product source changed: NO. npm ci, 65 unit tests, ESLint, TypeScript,
+Next production build, client-secret isolation, production server smoke and retained
+four-viewport browser regression passed; npm audit found 0 vulnerabilities. Local
+PostgreSQL and Linux installed release/systemd acceptance remain SKIPPED; exact-head
+Linux CI is authoritative. Candidate testing before the single feature commit uses
+a disposable fixture repository, never an intermediate commit in this feature branch.

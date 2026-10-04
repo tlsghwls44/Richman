@@ -1,6 +1,9 @@
 # Phase 12A disabled Worker runtime foundation
 
-Status: `PHASE_12A_IMPLEMENTATION_READY_FOR_ACCEPTANCE`. `PHASE_12_COMPLETE=NO`.
+Status: `PHASE_12A=COMPLETE`. [PR #57](https://github.com/tlsghwls44/Richman/pull/57)
+merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge
+[Foundation CI #193](https://github.com/tlsghwls44/Richman/actions/runs/37091628868)
+PASS (1,215 pytest passed / 0 skipped). `PHASE_12_COMPLETE=NO`.
 Baseline: exact `origin/main@dd1109563c0aa84a94d69b9a5a3f0de441e6a9b0`.
 [PR #56](https://github.com/tlsghwls44/Richman/pull/56) merged Phase 11E;
 [post-merge Foundation CI #189](https://github.com/tlsghwls44/Richman/actions/runs/37029705069)
@@ -33,8 +36,10 @@ Operator configuration must provide:
   `KIS_EXECUTION_TRANSPORT_ENABLED=false`, `KIS_LIVE_TRANSPORT_ENABLED=false`.
 - `WORKER_SCOPE=DISABLED_SYNTHETIC_FOUNDATION`, `WORKER_TRANSPORT=UNAVAILABLE`.
 - Exact lowercase 40-hex `GIT_SHA` and matching `WORKER_EXPECTED_GIT_SHA` from operator/CI
-  deployment authority. The second value is an independent expected identity check;
-  this package does not cryptographically attest artifact provenance.
+  deployment authority for local development. Phase 12B1 installed releases instead
+  use embedded source identity and reject any supplied mismatching SHA. The verified
+  installation receipt binds externally accepted bundle/manifest/wheel identity;
+  it is provenance evidence and grants no trading authority.
 - Opaque UUIDv4 `WORKER_RUNTIME_SCOPE` and `WORKER_HOST_REFERENCE`, never account/host secrets.
 - An explicitly approved **synthetic non-production** PostgreSQL `DATABASE_URL`,
   `WORKER_DATABASE_NAME` equal to both its URL database and actual `current_database()`,
@@ -62,6 +67,10 @@ python -m services.worker version
 `version` emits JSON application/package/environment/Git/schema identity. An unconfigured
 local version explicitly reports deployment `UNKNOWN`; artifact build identity is
 `UNAVAILABLE`. **Run and status require an exact configured identity.**
+Verified Phase 12B1 installations additionally expose embedded source SHA/build ID,
+manifest/bundle/wheel digests, migration expectation and receipt verification status.
+Unbuilt development remains UNVERIFIED; an embedded release without a verified receipt
+cannot run. Supplied environment SHA must match the embedded release identity.
 `status` issues local read-only DB queries and returns allowlisted JSON. Exit 0 means
 foundation READY; exit 3 means disabled/held/degraded/unavailable; exit 2 means rejected
 configuration or incompatible schema. Version exits 0 for a valid config. Run exits 0
@@ -159,9 +168,11 @@ DELETE/TRUNCATE. Downgrade refuses when any operations evidence exists. Phase 9/
 and historical migrations are unchanged. Separate operator DB role/TLS/grant deployment
 remains external debt; browser roles receive no operations access.
 
-Worker checks actual Alembic revision and never runs migrations. The wheel packages the
-expected revision constant and runtime only; Alembic files remain repository/CI migrator
-authority. This is not a complete release bundle. API `/health/live`, `/health/ready`
+Worker checks actual Alembic revision and never runs migrations. Phase 12A packaged the
+revision constant/runtime only. Phase 12B1 now delivers exact migration material with a
+bundle-relative config, external digest verification, embedded build identity and an
+offline installer/receipt; migration remains an explicit separate operator action.
+See [release/delivery runbook](RELEASE_DELIVERY.md). API `/health/live`, `/health/ready`
 and `/version` retain their API-process semantics.
 
 ## Observations and external evidence debt
@@ -175,11 +186,13 @@ No instance/order identifier is a metric label. `METRIC_CONTRACT_IMPLEMENTED=YES
 
 Deferred: real VM, Ubuntu 24.04/x86_64/Python 3.12 venv/systemd installation and process-manager
 evidence, NTP evidence (`NOT_VERIFIED`), DB role/TLS deployment, secret store, artifact
-repository/release bundle, deployment approval/rollback drill, observability exporter,
+repository, deployment approval/rollback drill, observability exporter,
 alert receiver, encrypted backup storage, disposable restore drill, real KIS authentication,
 real account/product confirmation, real single-sender fencing and PAPER submit transport.
 No container/registry/Kubernetes, remote provisioning, production deployment, alert SaaS,
-real backup/restore or later Phase 12B/12C package is implemented.
+real backup/restore or Phase 12B2/12B3/12C package is implemented. Phase 12B1 supplies
+candidate delivery, systemd static policy and disposable local release drill only;
+`PHASE_12B1_IMPLEMENTATION_READY_FOR_ACCEPTANCE` does not mean deployed/accepted.
 
 ```text
 BOUNDED_TRADING_CORE_READY=YES
@@ -199,7 +212,7 @@ REMOTE_DASHBOARD_SECURITY_GATE=CLOSED
 
 ## Validation checkpoint
 
-Local PostgreSQL integration is SKIPPED: TEST_DATABASE_URL and a local PostgreSQL service
+Historical Phase 12A local checkpoint: PostgreSQL integration was SKIPPED: TEST_DATABASE_URL and a local PostgreSQL service
 are unavailable. Eight real PostgreSQL tests run against fresh generated disposable DBs
 in Foundation CI, covering migration/security/downgrade, collision/generation/DB time,
 stale progress/expiry/clock reversal, append-only evidence and persisted read-only recovery.
@@ -222,4 +235,4 @@ API. A compatibility test verifies default/literal/brace/array directory resolut
 the repository. `npm audit --audit-level=high` now reports **0 vulnerabilities**; no audit
 suppression, Next version downgrade, runtime/UI source or product API change was made.
 
-Next work: `PHASE_12A_DISABLED_WORKER_RUNTIME_CI_ACCEPTANCE_AND_MERGE`.
+Next work: `PHASE_12B1_RELEASE_DELIVERY_CI_ACCEPTANCE_AND_MERGE`.
