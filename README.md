@@ -59,13 +59,13 @@ PHASE_11B1_ACCEPTANCE=PASS
 PHASE_11B2_ACCEPTANCE=PASS
 PHASE_11B_COMPLETE=YES
 PHASE_11_COMPLETE=YES
-NEXT_RECOMMENDED_WORK=PHASE_12B1_RELEASE_DELIVERY_CI_ACCEPTANCE_AND_MERGE
+NEXT_RECOMMENDED_WORK=PHASE_12B2_OBSERVABILITY_ALERT_CI_ACCEPTANCE_AND_MERGE
 ```
 
 ### Current Position
 
-- Current Phase: Phase 11A/B/C/D/E, Web v1 and Phase 12A are COMPLETE. Phase 12B1 release/delivery foundation is `PHASE_12B1_IMPLEMENTATION_READY_FOR_ACCEPTANCE`; CI/PR acceptance remains pending.
-- Accepted packages: P2-00 through P2-10; Phases 3-10; Phase 11A/B/C/D/E; Web v1; Phase 12A. PR #57 merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge Foundation CI #193 PASS.
+- Current Phase: Phase 11A/B/C/D/E, Web v1, Phase 12A and Phase 12B1 are COMPLETE. Phase 12B2 is `PHASE_12B2_IMPLEMENTATION_READY_FOR_ACCEPTANCE`; CI/PR and exact-merge acceptance remain separate.
+- Accepted packages: P2-00 through P2-10; Phases 3-10; Phase 11A/B/C/D/E; Web v1; Phase 12A. PR #57 merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge Foundation CI #193 PASS. Phase 12B1: `PHASE_12B1=COMPLETE`: [PR #59](https://github.com/tlsghwls44/Richman/pull/59) merged as `dcc694e63f9d4a9fffb09f2f5339de36321886b0`; exact-merge [Foundation CI #202](https://github.com/tlsghwls44/Richman/actions/runs/37181222762) PASS; `phase12b1-release-bundle` artifact ID `11295311586`.
 
 
 ## Phase 11B2 Factors and Sector / Regime
@@ -108,4 +108,8 @@ Phase 11E is COMPLETE: [PR #56](https://github.com/tlsghwls44/Richman/pull/56) m
 
 ## Phase 12B1 release and delivery foundation
 
-`PHASE_12B1_IMPLEMENTATION_READY_FOR_ACCEPTANCE` delivers exact-source candidate bundles for Linux x86_64 / CPython 3.12, runtime-only hash lock and binary wheelhouse, embedded wheel identity, complete inventory/digests, trusted offline verification, isolated final-path offline installation and safe receipts. Existing migrations are delivered separately; head remains 0013 and installation never upgrades a DB. A systemd template is statically checked; installed Worker acceptance uses disposable local PostgreSQL and preserves financial/UNKNOWN authority. CI uploads `phase12b1-release-bundle` as an exact-commit disabled foundation candidate. No service/VM deployment, metrics/alerts, backup/restore/rollback, Web/API change or trading activation occurs. See the [release/install runbook](docs/phase12/RELEASE_DELIVERY.md). `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`. Next work: `PHASE_12B1_RELEASE_DELIVERY_CI_ACCEPTANCE_AND_MERGE`.
+`PHASE_12B1=COMPLETE`: [PR #59](https://github.com/tlsghwls44/Richman/pull/59) merged as `dcc694e63f9d4a9fffb09f2f5339de36321886b0`; exact-merge [Foundation CI #202](https://github.com/tlsghwls44/Richman/actions/runs/37181222762) PASS; `phase12b1-release-bundle` artifact ID `11295311586`. Exact-source Linux x86_64 / CPython 3.12 bundles include runtime hash locks/wheelhouse, verified identity/inventory, offline installation/receipt, unchanged migrations through 0013, static systemd policy and the installed Worker release drill. See the [release/install runbook](docs/phase12/RELEASE_DELIVERY.md). Historical CI #197/#199 failures remain documented separately from accepted CI #202. `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`.
+
+## Phase 12B2 observability and alert foundation
+
+`PHASE_12B2_IMPLEMENTATION_READY_FOR_ACCEPTANCE` adds one read-only qualified observation, 17 deterministic Prometheus Gauges, atomic local textfile publication, 14 tri-state alert rules, a locked versioned journal and bounded local adapters. Installed `richman-observe once` uses one snapshot for metrics and alerts. UNKNOWN requires newer safe recovery to resolve; missing counts remain unavailable. No Worker/domain mutation, migration, listener, real receiver, scheduling, backup/restore/rollback, UI/API or trading activation is added. See the [observer runbook](docs/phase12/OBSERVABILITY_ALERTS.md). `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`. Next work: `PHASE_12B2_OBSERVABILITY_ALERT_CI_ACCEPTANCE_AND_MERGE`.

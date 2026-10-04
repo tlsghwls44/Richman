@@ -1,0 +1,57 @@
+# HELP richman_worker_observation_timestamp_seconds UTC time of this observation.
+# TYPE richman_worker_observation_timestamp_seconds gauge
+richman_worker_observation_timestamp_seconds{environment="DEVELOPMENT"} 1791093600
+# HELP richman_worker_observation_available Qualified current Worker state evidence is available.
+# TYPE richman_worker_observation_available gauge
+richman_worker_observation_available{environment="DEVELOPMENT"} 1
+# HELP richman_worker_db_check_success The bounded database observation check succeeded.
+# TYPE richman_worker_db_check_success gauge
+richman_worker_db_check_success{environment="DEVELOPMENT"} 1
+# HELP richman_worker_db_check_duration_seconds Monotonic duration of the database observation attempt.
+# TYPE richman_worker_db_check_duration_seconds gauge
+richman_worker_db_check_duration_seconds{environment="DEVELOPMENT"} 0.125
+# HELP richman_worker_state Qualified Worker state, one hot; no trading readiness claim.
+# TYPE richman_worker_state gauge
+richman_worker_state{environment="DEVELOPMENT",state="DISABLED"} 0
+richman_worker_state{environment="DEVELOPMENT",state="STARTING"} 0
+richman_worker_state{environment="DEVELOPMENT",state="RECOVERING"} 0
+richman_worker_state{environment="DEVELOPMENT",state="READY"} 1
+richman_worker_state{environment="DEVELOPMENT",state="DEGRADED"} 0
+richman_worker_state{environment="DEVELOPMENT",state="STOPPING"} 0
+richman_worker_state{environment="DEVELOPMENT",state="FAILED"} 0
+# HELP richman_worker_heartbeat_age_seconds DB time elapsed since exact-owner progress.
+# TYPE richman_worker_heartbeat_age_seconds gauge
+richman_worker_heartbeat_age_seconds{environment="DEVELOPMENT"} 1
+# HELP richman_worker_heartbeat_fresh Exact-owner progress is younger than the Worker threshold.
+# TYPE richman_worker_heartbeat_fresh gauge
+richman_worker_heartbeat_fresh{environment="DEVELOPMENT"} 1
+# HELP richman_worker_ownership_valid The durable lease is unreleased and unexpired.
+# TYPE richman_worker_ownership_valid gauge
+richman_worker_ownership_valid{environment="DEVELOPMENT"} 1
+# HELP richman_worker_lease_generation Generation of the qualified durable lease.
+# TYPE richman_worker_lease_generation gauge
+richman_worker_lease_generation{environment="DEVELOPMENT"} 1
+# HELP richman_worker_recovery_complete Persisted completion flag for current fresh progress.
+# TYPE richman_worker_recovery_complete gauge
+richman_worker_recovery_complete{environment="DEVELOPMENT"} 1
+# HELP richman_worker_recovery_summary_available Qualified completed recovery counts are available.
+# TYPE richman_worker_recovery_summary_available gauge
+richman_worker_recovery_summary_available{environment="DEVELOPMENT"} 1
+# HELP richman_worker_recovery_summary_timestamp_seconds UTC time of the qualified completed checkpoint.
+# TYPE richman_worker_recovery_summary_timestamp_seconds gauge
+richman_worker_recovery_summary_timestamp_seconds{environment="DEVELOPMENT"} 1791093599
+# HELP richman_worker_recovery_order_count Orders in the qualified completed recovery summary.
+# TYPE richman_worker_recovery_order_count gauge
+richman_worker_recovery_order_count{environment="DEVELOPMENT"} 0
+# HELP richman_worker_recovery_event_count Events in the qualified completed recovery summary.
+# TYPE richman_worker_recovery_event_count gauge
+richman_worker_recovery_event_count{environment="DEVELOPMENT"} 0
+# HELP richman_worker_unknown_order_count UNKNOWN orders in the qualified completed recovery summary.
+# TYPE richman_worker_unknown_order_count gauge
+richman_worker_unknown_order_count{environment="DEVELOPMENT"} 0
+# HELP richman_worker_submitting_order_count SUBMITTING orders in the qualified completed recovery summary.
+# TYPE richman_worker_submitting_order_count gauge
+richman_worker_submitting_order_count{environment="DEVELOPMENT"} 0
+# HELP richman_worker_authority_error_count Authority errors in the qualified completed recovery summary.
+# TYPE richman_worker_authority_error_count gauge
+richman_worker_authority_error_count{environment="DEVELOPMENT"} 0

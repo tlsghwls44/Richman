@@ -1,5 +1,14 @@
 # Phase 12A disabled Worker runtime foundation
 
+Current delivery status: `PHASE_12B1=COMPLETE`. [PR #59](https://github.com/tlsghwls44/Richman/pull/59)
+merged as `dcc694e63f9d4a9fffb09f2f5339de36321886b0`; exact-merge
+[Foundation CI #202](https://github.com/tlsghwls44/Richman/actions/runs/37181222762)
+PASS; `phase12b1-release-bundle` artifact ID `11295311586`.
+The separate [12B2 observer](OBSERVABILITY_ALERTS.md) is
+`PHASE_12B2_IMPLEMENTATION_READY_FOR_ACCEPTANCE`. Worker lease, heartbeat,
+recovery and audit semantics below are unchanged. `PHASE_12B_COMPLETE=NO`;
+`PHASE_12_COMPLETE=NO`.
+
 Status: `PHASE_12A=COMPLETE`. [PR #57](https://github.com/tlsghwls44/Richman/pull/57)
 merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge
 [Foundation CI #193](https://github.com/tlsghwls44/Richman/actions/runs/37091628868)
@@ -182,17 +191,20 @@ No arbitrary exception/provider/credential payload can enter the log/status cont
 Typed provider-neutral metrics expose observed worker progress/state, heartbeat age,
 ownership, recovery completeness/order count, UNKNOWN count and authority error count.
 No instance/order identifier is a metric label. `METRIC_CONTRACT_IMPLEMENTED=YES`,
-`METRICS_EXPORTER_IMPLEMENTED=NO`, `ALERT_DELIVERY_IMPLEMENTED=NO`.
+`METRICS_EXPORTER_IMPLEMENTED=YES`, `ALERT_DELIVERY_IMPLEMENTED=LOCAL_ONLY`
+through the separate Phase 12B2 package. Existing `MetricObservation.worker_up`
+compatibility remains; the qualified textfile exporter deliberately omits that family.
 
 Deferred: real VM, Ubuntu 24.04/x86_64/Python 3.12 venv/systemd installation and process-manager
 evidence, NTP evidence (`NOT_VERIFIED`), DB role/TLS deployment, secret store, artifact
-repository, deployment approval/rollback drill, observability exporter,
+repository, deployment approval/rollback drill, observability collection/scheduling,
 alert receiver, encrypted backup storage, disposable restore drill, real KIS authentication,
 real account/product confirmation, real single-sender fencing and PAPER submit transport.
 No container/registry/Kubernetes, remote provisioning, production deployment, alert SaaS,
-real backup/restore or Phase 12B2/12B3/12C package is implemented. Phase 12B1 supplies
+real backup/restore or Phase 12B3/12C package is implemented. Phase 12B1 supplies
 candidate delivery, systemd static policy and disposable local release drill only;
-`PHASE_12B1_IMPLEMENTATION_READY_FOR_ACCEPTANCE` does not mean deployed/accepted.
+its accepted completion does not mean a production deployment. Phase 12B2 supplies
+local observation and notifications only; real collectors and receivers remain deferred.
 
 ```text
 BOUNDED_TRADING_CORE_READY=YES
@@ -235,4 +247,4 @@ API. A compatibility test verifies default/literal/brace/array directory resolut
 the repository. `npm audit --audit-level=high` now reports **0 vulnerabilities**; no audit
 suppression, Next version downgrade, runtime/UI source or product API change was made.
 
-Next work: `PHASE_12B1_RELEASE_DELIVERY_CI_ACCEPTANCE_AND_MERGE`.
+Next work: `PHASE_12B2_OBSERVABILITY_ALERT_CI_ACCEPTANCE_AND_MERGE`.

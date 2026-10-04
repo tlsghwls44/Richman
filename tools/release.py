@@ -76,6 +76,7 @@ def source_snapshot(repo: Path, sha: str, target: Path) -> None:
                     "requirements-runtime.lock",
                     "deploy/systemd/richman-worker.service.in",
                     "docs/phase12/RELEASE_DELIVERY.md",
+                    "docs/phase12/OBSERVABILITY_ALERTS.md",
                 }
             ):
                 continue
@@ -105,7 +106,11 @@ def build(repo: Path, sha: str, output: Path, wheelhouse: Path | None = None) ->
             "systemd/richman-worker.service.in": (
                 source / "deploy/systemd/richman-worker.service.in"
             ).read_bytes(),
-            "RELEASE_RUNBOOK.md": (source / "docs/phase12/RELEASE_DELIVERY.md").read_bytes(),
+            "RELEASE_RUNBOOK.md": (
+                (source / "docs/phase12/RELEASE_DELIVERY.md").read_bytes()
+                + b"\n\n---\n\n"
+                + (source / "docs/phase12/OBSERVABILITY_ALERTS.md").read_bytes()
+            ),
         }
         for path in sorted((source / "migrations").rglob("*")):
             if path.is_file() and (path.suffix == ".py" or path.name == "script.py.mako"):
