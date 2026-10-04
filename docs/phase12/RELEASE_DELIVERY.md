@@ -184,10 +184,11 @@ Next: PHASE_12B1_RELEASE_DELIVERY_CI_ACCEPTANCE_AND_MERGE.
 
 ## Local implementation validation checkpoint
 
-Windows development validation: 1,124 pytest passed / 136 skipped / 3 warnings.
+Windows development validation after the CI #194 query correction: 1,125 pytest
+passed / 136 skipped / 3 warnings.
 The 136 skips are 134 PostgreSQL-dependent tests (including the new release drill)
 and two Linux-only installed release/systemd acceptance tests. The new release
-package contributes 42 local passes and 3 skips. Ruff, format check, MyPy, strict
+package contributes 43 local passes and 3 skips. Ruff, format check, MyPy, strict
 pip-audit, wheel/sdist, development installed-wheel Worker version/status/rejection
 smoke, genuine target wheelhouse and exact-source bundle/embedded identity verification,
 secret canaries, hostile inputs, static systemd policy and semantic build identity
@@ -199,3 +200,14 @@ four-viewport browser regression passed; npm audit found 0 vulnerabilities. Loca
 PostgreSQL and Linux installed release/systemd acceptance remain SKIPPED; exact-head
 Linux CI is authoritative. Candidate testing before the single feature commit uses
 a disposable fixture repository, never an intermediate commit in this feature branch.
+
+Exact-head [Foundation CI #194](https://github.com/tlsghwls44/Richman/actions/runs/37165872717)
+on `c8069f8b1b729080c5fcc23c1bd5711f0b6443ce` passed Frontend foundation and
+1,259 backend tests, including Linux offline install/identity and systemd analysis.
+One PostgreSQL release drill failed because a literal SQL LIKE wildcard reached
+psycopg's parameter parser. The snapshot query now binds that pattern through
+SQLAlchemy; a regression exercises actual psycopg query adaptation without a DB.
+PM explicitly authorized one additional corrective commit and one normal push
+because the original single push was already used. CI #194 has no successful
+deployment-drill or uploaded release-artifact evidence; acceptance requires a
+successful exact-head corrective CI run.

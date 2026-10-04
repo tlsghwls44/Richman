@@ -105,13 +105,16 @@ def authority_snapshot(engine: Engine) -> dict[str, list[str]]:
         connection.begin(),
     ):
         connection.exec_driver_sql("SET TRANSACTION READ ONLY")
-        tables = connection.exec_driver_sql("""
+        tables = connection.execute(
+            text("""
             SELECT n.nspname, c.relname FROM pg_class c
             JOIN pg_namespace n ON n.oid=c.relnamespace
             WHERE c.relkind='r' AND n.nspname NOT IN ('pg_catalog','information_schema')
-            AND n.nspname NOT LIKE 'pg_toast%'
+            AND n.nspname NOT LIKE :toast_prefix
             ORDER BY n.nspname,c.relname
-        """).all()
+        """),
+            {"toast_prefix": "pg_toast%"},
+        ).all()
         quote = engine.dialect.identifier_preparer.quote
         for schema, name in tables:
             if schema == "operations" and name in {
