@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -19,10 +20,12 @@ from uuid import UUID, uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pytest  # noqa: E402
-from sqlalchemy import Engine, create_engine, insert, text  # noqa: E402
+from sqlalchemy import Engine, create_engine, func, insert, or_, select, text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
+from sqlalchemy.exc import SQLAlchemyError  # noqa: E402
 
 from core.operations.contracts import EventType, RecoverySummary, WorkerState  # noqa: E402
+from core.operations.schema import worker_audit  # noqa: E402
 from core.release.contract import (  # noqa: E402
     HEAD,
     PREVIOUS,
@@ -156,6 +159,7 @@ SAFE_FAILURE_CODES = frozenset(
         "DRILL_BASELINE_FAILED",
         "DRILL_COMMAND_FAILED",
         "DRILL_RECOVERY_FAILED",
+        "DRILL_READY_AUDIT_FAILED",
         "DRILL_WORKER_EXITED_EARLY",
         "DRILL_SIGTERM_FAILED",
         "DRILL_LEASE_RELEASE_FAILED",
@@ -179,9 +183,15 @@ def _timestamp(value: Any) -> datetime:
 
 
 def accepts_status(
-    status: dict[str, Any], state: str, unknown: int, baseline: dict[str, Any]
+    status: dict[str, Any],
+    state: str,
+    unknown: int,
+    baseline: dict[str, Any],
+    milestone: ReadyMilestone | None = None,
 ) -> bool:
     """Accept the persisted checkpoint for this restart, never the transient hold."""
+    if state == "READY" and unknown == 0 and status.get("state") == "RECOVERING":
+        return accepts_ready_milestone(status, baseline, milestone)
     try:
         recovery_data = status["recovery"]
         # Defaults must not manufacture evidence for an empty/partial checkpoint.
@@ -236,6 +246,124 @@ def accepts_status(
         return False
 
 
+@dataclass(frozen=True)
+class ReadyMilestone:
+    instance: UUID
+    generation: int
+    acquired_at: datetime | None
+    changed_at: datetime | None
+    completed_at: datetime | None
+    unsafe_at: datetime | None
+    checked_at: datetime
+
+    def after(self, baseline: dict[str, Any]) -> bool:
+        if self.acquired_at is None or self.changed_at is None or self.completed_at is None:
+            return False
+        return _timestamp(
+            baseline["db_timestamp"]
+        ) < self.acquired_at <= self.changed_at <= self.completed_at <= self.checked_at and (
+            self.unsafe_at is None or self.unsafe_at < self.completed_at
+        )
+
+
+def read_ready_milestone(
+    engine: Engine, env: dict[str, str], status: dict[str, Any], baseline: dict[str, Any]
+) -> ReadyMilestone | None:
+    """One bounded aggregate in a DB-authoritative, read-only snapshot."""
+    try:
+        instance = UUID(status["worker_instance"])
+        generation = status["generation"]
+        environment = env["APP_ENV"]
+        scope = UUID(env["WORKER_RUNTIME_SCOPE"])
+        after = _timestamp(baseline["db_timestamp"])
+        if (
+            environment not in {"LOCAL", "DEVELOPMENT"}
+            or status["environment"] != environment
+            or type(generation) is not int
+            or generation != (baseline.get("generation") or 0) + 1
+            or status["worker_instance"] == baseline.get("worker_instance")
+        ):
+            return None
+    except (KeyError, TypeError, ValueError):
+        return None
+    audit = worker_audit.c
+    statement = select(
+        func.min(audit.recorded_at).filter(audit.event_type == "LEASE_ACQUIRED").label("acquired"),
+        func.max(audit.recorded_at)
+        .filter((audit.event_type == "STATE_CHANGED") & (audit.state == "READY"))
+        .label("changed"),
+        func.max(audit.recorded_at)
+        .filter((audit.event_type == "RECOVERY_COMPLETED") & (audit.state == "READY"))
+        .label("completed"),
+        func.max(audit.recorded_at)
+        .filter(
+            or_(
+                audit.state.in_(["DEGRADED", "FAILED", "STOPPING", "DISABLED"]),
+                audit.event_type.in_(["RECOVERY_BLOCKED", "HEARTBEAT_STALE", "LEASE_RENEW_FAILED"]),
+            )
+        )
+        .label("unsafe"),
+        func.statement_timestamp().label("checked"),
+    ).where(
+        audit.environment == environment,
+        audit.runtime_scope == scope,
+        audit.worker_instance == instance,
+        audit.generation == generation,
+        audit.recorded_at > after,
+    )
+    try:
+        with engine.connect().execution_options(isolation_level="REPEATABLE READ") as connection:
+            with connection.begin():
+                connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+                row = connection.execute(statement).mappings().one()
+        return ReadyMilestone(
+            instance,
+            generation,
+            row["acquired"],
+            row["changed"],
+            row["completed"],
+            row["unsafe"],
+            row["checked"],
+        )
+    except SQLAlchemyError:
+        raise ReleaseError("DRILL_READY_AUDIT_FAILED") from None
+
+
+def accepts_ready_milestone(
+    status: dict[str, Any], baseline: dict[str, Any], milestone: ReadyMilestone | None
+) -> bool:
+    if milestone is None:
+        return False
+    try:
+        recovery = status["recovery"]
+        # RECOVERING is an in-progress inspection, never a fresh READY claim.
+        # A successful RECOVERING renewal resets all summary/checkpoint fields.
+        return (
+            status["state"] == "RECOVERING"
+            and RecoverySummary.model_fields.keys() <= recovery.keys()
+            and RecoverySummary.model_validate(recovery, strict=True) == RecoverySummary()
+            and status["last_completed_check_at"] is None
+            and status["owner_status"] == "CURRENT"
+            and status["ownership_valid"] is True
+            and status["heartbeat_fresh"] is True
+            and type(status["generation"]) is int
+            and status["generation"]
+            == milestone.generation
+            == (baseline.get("generation") or 0) + 1
+            and UUID(status["worker_instance"]) == milestone.instance
+            and status["worker_instance"] != baseline.get("worker_instance")
+            and milestone.after(baseline)
+            and milestone.completed_at < _timestamp(status["progress_at"])
+            and _timestamp(status["progress_at"]) <= _timestamp(status["db_timestamp"])
+            and milestone.checked_at <= _timestamp(status["db_timestamp"])
+            and status["receipt_verification_status"] == "VERIFIED"
+            and status["trading_enabled"] is False
+            and status["live_trading_enabled"] is False
+        )
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
 def read_worker_status(worker: Path, env: dict[str, str], cwd: Path) -> dict[str, Any]:
     try:
         result = subprocess.run(
@@ -272,7 +400,11 @@ def lifecycle_events(stream: BinaryIO) -> list[str]:
 
 
 def observer_evidence(
-    state: str, status: dict[str, Any], exit_status: int | None
+    state: str,
+    status: dict[str, Any],
+    exit_status: int | None,
+    baseline: dict[str, Any] | None = None,
+    milestone: ReadyMilestone | None = None,
 ) -> dict[str, Any]:
     """Allowlist both keys and values; never copy arbitrary child strings."""
     recovery = status.get("recovery")
@@ -302,18 +434,101 @@ def observer_evidence(
     evidence["unknown_order_count"] = (
         count if type(count) is int and 0 <= count <= 1_000_000 else None
     )
+    if baseline is not None:
+        try:
+            evidence["generation_match"] = (
+                type(status.get("generation")) is int
+                and status["generation"] == (baseline.get("generation") or 0) + 1
+            )
+            instance = UUID(status["worker_instance"])
+            evidence["instance_match"] = status["worker_instance"] != baseline.get(
+                "worker_instance"
+            ) and (milestone is None or instance == milestone.instance)
+        except (KeyError, TypeError, ValueError):
+            evidence["instance_match"] = False
+        try:
+            evidence["recovery_safe"] = RecoverySummary.model_validate(recovery, strict=True).safe
+        except ValueError:
+            evidence["recovery_safe"] = None
+        evidence.update(
+            ready_milestone_present=milestone is not None and milestone.completed_at is not None,
+            ready_milestone_after_baseline=milestone is not None and milestone.after(baseline),
+            ready_lease_acquired=milestone is not None and milestone.acquired_at is not None,
+            ready_state_changed=milestone is not None and milestone.changed_at is not None,
+            unsafe_after_ready=milestone is not None
+            and milestone.unsafe_at is not None
+            and (milestone.completed_at is None or milestone.unsafe_at >= milestone.completed_at),
+        )
     return evidence
 
 
 class DrillObservationError(ReleaseError):
     def __init__(self, code: str, evidence: dict[str, Any], events: list[str]) -> None:
-        super().__init__(code)
-        self.evidence = evidence
-        self.events = events
+        self.code = code if code in SAFE_FAILURE_CODES else "RELEASE_CHECK_FAILED"
+        super().__init__(self.code)
+        # Revalidate at the rendering boundary, including unexpected caller data.
+        self.evidence = {
+            key: value
+            for key, value in evidence.items()
+            if (
+                key in {"expected_state", "observed_state"}
+                and isinstance(value, str)
+                and value in {s.value for s in WorkerState} | {"UNAVAILABLE"}
+            )
+            or (
+                key == "owner_status"
+                and isinstance(value, str)
+                and value in {"NONE", "CURRENT", "RELEASED", "STALE", "UNAVAILABLE"}
+            )
+            or (
+                key
+                in {
+                    "ownership_valid",
+                    "heartbeat_fresh",
+                    "recovery_complete",
+                    "last_completed_check_present",
+                    "recovery_safe",
+                    "generation_match",
+                    "instance_match",
+                    "ready_milestone_present",
+                    "ready_milestone_after_baseline",
+                    "ready_lease_acquired",
+                    "ready_state_changed",
+                    "unsafe_after_ready",
+                }
+                and (type(value) is bool or value is None)
+            )
+            or (
+                key in {"unknown_order_count", "child_exit_status"}
+                and (value is None or type(value) is int and -1_000_000 <= value <= 1_000_000)
+            )
+        }
+        self.events = [
+            e for e in events if isinstance(e, str) and e in {v.value for v in EventType}
+        ][-16:]
+
+    def failure(self) -> dict[str, Any]:
+        return {
+            "classification": "DISPOSABLE_LOCAL_RELEASE_DRILL",
+            "verification": "FAILED",
+            "failure_code": self.code,
+            "observer": self.evidence,
+            "child_events": self.events,
+        }
+
+    def __str__(self) -> str:
+        # pytest tracebacks and CLI failures show the same safe canonical JSON.
+        return canonical(self.failure()).decode()
 
 
 def observe_worker(
-    worker: Path, env: dict[str, str], cwd: Path, state: str, unknown: int
+    worker: Path,
+    env: dict[str, str],
+    cwd: Path,
+    state: str,
+    unknown: int,
+    *,
+    engine: Engine | None = None,
 ) -> dict[str, Any]:
     baseline = read_worker_status(worker, env, cwd)
     require(
@@ -334,6 +549,7 @@ def observe_worker(
             text=True,
         )
         status: dict[str, Any] = {}
+        milestone: ReadyMilestone | None = None
         try:
             try:
                 deadline = time.monotonic() + 15
@@ -341,7 +557,15 @@ def observe_worker(
                 while time.monotonic() < deadline:
                     require(process.poll() is None, "DRILL_WORKER_EXITED_EARLY")
                     status = read_worker_status(worker, env, cwd)
-                    if accepts_status(status, state, unknown, baseline):
+                    valid = accepts_status(status, state, unknown, baseline)
+                    if not valid and state == "READY" and engine is not None:
+                        milestone = read_ready_milestone(engine, env, status, baseline)
+                        # Audit may advance while status is queried. Always check
+                        # live status AFTER the audit snapshot for this same owner.
+                        if milestone is not None and milestone.after(baseline):
+                            status = read_worker_status(worker, env, cwd)
+                            valid = accepts_status(status, state, unknown, baseline, milestone)
+                    if valid:
                         accepted = True
                         break
                     time.sleep(0.1)
@@ -379,7 +603,7 @@ def observe_worker(
         except ReleaseError as error:
             raise DrillObservationError(
                 str(error),
-                observer_evidence(state, status, process.returncode),
+                observer_evidence(state, status, process.returncode, baseline, milestone),
                 lifecycle_events(stderr),
             ) from None
 
@@ -524,7 +748,7 @@ def drill(
                 and version["source_git_sha"] == expected_source_sha,
                 "DRILL_VERSION_FAILED",
             )
-            first = observe_worker(worker, env, outside, "READY", 0)
+            first = observe_worker(worker, env, outside, "READY", 0, engine=engine)
             command([str(python), "-I", "-c", INSTALLED_GUARD, "READY", "0"], env, outside)
             require(authority_snapshot(engine) == before, "DRILL_FINANCIAL_AUTHORITY_CHANGED")
             unknown_order = publish_unknown_fixture(engine, batch)
@@ -577,15 +801,15 @@ def main() -> int:
         )
         return 0
     except ReleaseError as error:
-        code = str(error)
-        failure: dict[str, Any] = {
-            "classification": "DISPOSABLE_LOCAL_RELEASE_DRILL",
-            "verification": "FAILED",
-            "failure_code": code if code in SAFE_FAILURE_CODES else "RELEASE_CHECK_FAILED",
-        }
         if isinstance(error, DrillObservationError):
-            failure["observer"] = error.evidence
-            failure["child_events"] = error.events
+            failure = error.failure()
+        else:
+            code = str(error)
+            failure = {
+                "classification": "DISPOSABLE_LOCAL_RELEASE_DRILL",
+                "verification": "FAILED",
+                "failure_code": code if code in SAFE_FAILURE_CODES else "RELEASE_CHECK_FAILED",
+            }
         print(canonical(failure).decode())
         return 2
     except Exception:

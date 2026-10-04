@@ -1,12 +1,17 @@
 # Phase 12B1 release and delivery foundation
 
 Status: `PHASE_12B1=NOT_COMPLETE`;
-`PHASE_12B1_REWORK_IMPLEMENTATION_READY_FOR_ACCEPTANCE`.
+`PHASE_12B1_REWORK_READY_FOR_ACCEPTANCE`.
 [PR #58](https://github.com/tlsghwls44/Richman/pull/58) merged as
 `449de885bbe26ad2b29ad098c03fd223ad668b99`, but exact-merge
 [Foundation CI #197](https://github.com/tlsghwls44/Richman/actions/runs/37169133884)
 FAILED on attempts 1 and 2 in the disposable release drill. This is a forward
 observer correction; rework CI acceptance and merge remain pending.
+[PR #59](https://github.com/tlsghwls44/Richman/pull/59) remains OPEN: exact-head
+[Foundation CI #199](https://github.com/tlsghwls44/Richman/actions/runs/37177674210)
+FAILED at the first READY observation despite push CI #198 passing. The failed
+traceback did not render its existing safe observer evidence; it does not establish
+the exact failed predicate or the READY timing race as that run's sole cause.
 `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`. Phase 12B2 remains deferred.
 
 Phase 12A is COMPLETE: [PR #57](https://github.com/tlsghwls44/Richman/pull/57)
@@ -167,29 +172,57 @@ and after, including Research/Portfolio/Trading/OMS/reconciliation/KIS fake auth
 Drill classification is DISPOSABLE_LOCAL_RELEASE_DRILL. Without local test DB,
 POSTGRES_LOCAL_INTEGRATION=SKIPPED; Linux/PostgreSQL CI evidence remains authoritative.
 
-The 15-second observer uses state-specific persisted checkpoints. READY requires
-complete safe recovery. UNKNOWN/DEGRADED requires `complete=false`, the exact
+The 15-second observer uses state-specific acceptance. A sampled READY still requires
+complete safe recovery with zero UNKNOWN. UNKNOWN/DEGRADED requires `complete=false`, the exact
 expected UNKNOWN count, complete replay counts and no authority/budget/availability
 or other recovery blockers. Both require current valid ownership, a fresh heartbeat,
-verified receipt and disabled PAPER/LIVE trading flags. RECOVERING is never accepted.
+verified receipt and disabled PAPER/LIVE trading flags. UNKNOWN acceptance never
+accepts RECOVERING.
 The independent installed guard still requires the inspector's in-memory completed
 summary; the durable non-ready hold intentionally clears only its complete flag.
 
 Before each child launch, status must show no current owner. The observer records
 the DB timestamp and previous generation/instance. Acceptance requires the next
-generation, a different instance, and `last_completed_check_at == progress_at`
+generation and a different instance. A completed sampled checkpoint also requires
+`last_completed_check_at == progress_at`
 strictly after the baseline DB timestamp and no later than the status DB timestamp.
 Acquisition resets recovery evidence; each RECOVERING renewal clears the completed
 timestamp, completed renewal sets both timestamps together, and mark_non_ready
 preserves those timestamps and counts. This binds the hold to this restart's
 completed UNKNOWN inspection without a new persistence field or audit query.
 
+READY is also a durable milestone for the current generation. The accepted Worker
+removes READY before the next inspection. With the drill's unchanged 0.5-second
+heartbeat interval, a check lasting at least that interval leaves only the run
+loop's 0.01-second minimum yield before the next recovery; unchanged 0.1-second
+polling can miss every READY window. Deterministic tests execute the actual run
+loop with virtual time to prove this relationship, without scheduler assumptions.
+
+When READY is missed, the drill reads one aggregate from append-only
+operations.worker_audit in a read-only repeatable snapshot. It filters exact
+environment/runtime_scope/instance/generation and DB timestamps after the launch
+baseline. Ordered LEASE_ACQUIRED, STATE_CHANGED to READY and RECOVERY_COMPLETED
+prove successful ownership renewal and complete safe recovery; later unsafe audit
+evidence invalidates the milestone. No audit rows are changed and no migration
+or Worker/domain behavior changes.
+
+After the audit snapshot, status is read again. Only a safe sampled READY or the
+same current/fresh instance/generation in RECOVERING may pass. RECOVERING must
+carry the reset summary and null completed-check timestamp of the next bounded
+inspection, with progress after the READY milestone and status DB time after the
+audit snapshot. DEGRADED/FAILED/STOPPING/DISABLED, stale/expired ownership, stale
+heartbeat, unverified receipt and unsafe trading flags are rejected. The child
+must still be alive before collision and SIGTERM validation. This acknowledges a
+past safe recovery without treating an in-progress inspection as complete.
+
 Run-child stdout/stderr go to disk-backed temporary files, closed and removed on
 success and failure. Reads after exit are bounded to the final 64 KiB per stream;
 the final stdout JSON and at most 16 recognized lifecycle event names are inspected.
 Known drill failures retain allowlisted codes and bounded enum/bool/count observer
 evidence. Raw child output, exception messages, environment values and identifiers
-never enter failure JSON. Unexpected failures remain sanitized.
+never enter failure JSON. Unexpected failures remain sanitized. DrillObservationError
+renders the same canonical allowlisted JSON in pytest tracebacks and standalone
+CLI output, including current-owner and READY milestone predicate booleans.
 
 ## Boundaries and next acceptance
 
@@ -210,9 +243,24 @@ REAL_KIS_CALLS=0; BROKER_CALLS=0; ORDER_SUBMISSION=0; ORDER_MUTATION=0.
 BOUNDED_TRADING_CORE_READY=YES; TRADING_CORE_READY=NO; BACKTEST_GRADE_READY=NO;
 PIT_DATASET_READY=NO; P2_PIT_DATASET_READY=NO; P2_BOUNDED_INGEST_READY=NO;
 MARKET_DATA_GATE=NO_GO; REAL_KIS_CONNECTIVITY_VERIFIED=NO; PAPER_READY=NO; LIVE_READY=NO.
-Next: PHASE_12B1_REWORK_CI_ACCEPTANCE_AND_MERGE.
+Next: PHASE_12B1_REWORK_FINAL_ACCEPTANCE_AND_MERGE.
 
 ## Post-merge observer rework local validation
+
+READY milestone stabilization after PR CI #199: Windows development validation
+passed 1,255 pytest / 137 skipped / 3 warnings; targeted release/drill tests passed
+173 / 4 skipped. The skips are 135 PostgreSQL tests and two Linux-only
+installed-release/systemd tests. `POSTGRES_LOCAL_INTEGRATION=SKIPPED`. Ruff, format,
+MyPy (90 files), strict pip-audit (no known vulnerabilities), wheel/sdist,
+repository secret guard and git diff check passed. New coverage includes the
+actual Worker timing relationship, READY missed by every poll, read-only audit
+scope/instance/generation/time filters, current-state revalidation, no-milestone
+rejection, redacted canonical pytest tracebacks, and a deterministic PostgreSQL
+milestone/next-RECOVERING integration test for remote CI. Timeout, heartbeat and
+polling intervals are unchanged. Worker/domain, migration, workflow and frontend
+source remain unchanged. `PHASE_12B1_REWORK_READY_FOR_ACCEPTANCE` requires new
+exact-head PR CI evidence; Phase 12B1 remains NOT_COMPLETE until later exact-merge
+post-merge acceptance succeeds.
 
 Windows development: 1,208 pytest passed / 136 skipped / 3 warnings; targeted
 observer/release tests: 126 passed / 3 skipped. The skips remain 134 PostgreSQL

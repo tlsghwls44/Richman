@@ -1,21 +1,30 @@
 """Installed artifact plus disposable PostgreSQL acceptance, never remote runtime."""
 
+import io
 import json
 import os
 import signal
 import subprocess
 import sys
 from contextlib import nullcontext
+from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import create_engine, event, insert
 
-from core.operations.contracts import RecoverySummary
+from core.operations.contracts import EventType, RecoverySummary, WorkerState
+from core.operations.logging import WorkerLogger
+from core.operations.runtime import Worker
+from core.operations.schema import worker_audit
 from core.release.contract import ReleaseError
 from tests.test_release_delivery import release_candidate  # noqa: F401
+from tests.test_worker_postgres import database, store_for  # noqa: F401
+from tests.test_worker_runtime import FakeStore, configured
 from tools import drill_release as tool
 from tools.drill_release import accepts_status, authority_snapshot, drill
 
@@ -33,6 +42,7 @@ def baseline() -> dict[str, Any]:
 
 def checkpoint(state: str = "DEGRADED") -> dict[str, Any]:
     return {
+        "environment": "DEVELOPMENT",
         "state": state,
         "generation": 5,
         "worker_instance": str(uuid4()),
@@ -173,7 +183,9 @@ def observer_harness(monkeypatch: pytest.MonkeyPatch, baseline: dict[str, Any]) 
     monkeypatch.setattr(tool.time, "sleep", sleep)
     monkeypatch.setattr(tool, "command", lambda *args: output["guards"].append(args))
 
-    def run(samples: list[dict[str, Any]], state: str = "DEGRADED", unknown: int = 1) -> Any:
+    def run(
+        samples: list[dict[str, Any]], state: str = "DEGRADED", unknown: int = 1, engine: Any = None
+    ) -> Any:
         sequence = iter([baseline, *samples])
 
         def read(*args: Any) -> dict[str, Any]:
@@ -182,7 +194,9 @@ def observer_harness(monkeypatch: pytest.MonkeyPatch, baseline: dict[str, Any]) 
             return sample
 
         monkeypatch.setattr(tool, "read_worker_status", read)
-        return tool.observe_worker(Path("installed/richman-worker"), {}, Path("."), state, unknown)
+        return tool.observe_worker(
+            Path("installed/richman-worker"), {}, Path("."), state, unknown, engine=engine
+        )
 
     output["run"] = run
     return output
@@ -227,7 +241,9 @@ def test_timeout_cannot_accept_invalid_final_sample(observer_harness: Any, last_
     status["state"] = last_state
     status["recovery"]["complete"] = True
     observer_harness["poll_cost"] = 15
-    with pytest.raises(tool.DrillObservationError, match="^DRILL_RECOVERY_FAILED$") as failure:
+    with pytest.raises(
+        tool.DrillObservationError, match='"failure_code":"DRILL_RECOVERY_FAILED"'
+    ) as failure:
         observer_harness["run"]([status])
     assert failure.value.evidence["observed_state"] == last_state
     assert observer_harness["killed"]
@@ -254,7 +270,7 @@ def test_sigterm_failure_retains_known_code_and_cleans_output(
 
     child_type = tool.subprocess.Popen
     monkeypatch.setattr(child_type, "send_signal", stop)
-    with pytest.raises(tool.DrillObservationError, match="^DRILL_SIGTERM_FAILED$"):
+    with pytest.raises(tool.DrillObservationError, match='"failure_code":"DRILL_SIGTERM_FAILED"'):
         observer_harness["run"]([checkpoint()])
     assert observer_harness["child"].stderr.closed
 
@@ -263,7 +279,9 @@ def test_worker_early_exit_is_diagnosed_and_cleaned(
     observer_harness: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(tool.subprocess.Popen, "returncode", 7)
-    with pytest.raises(tool.DrillObservationError, match="^DRILL_WORKER_EXITED_EARLY$") as failure:
+    with pytest.raises(
+        tool.DrillObservationError, match='"failure_code":"DRILL_WORKER_EXITED_EARLY"'
+    ) as failure:
         observer_harness["run"]([checkpoint()])
     assert failure.value.evidence["child_exit_status"] == 7
     assert observer_harness["child"].stdout.closed
@@ -281,7 +299,9 @@ def test_sigterm_timeout_keeps_failure_code_and_kills_child(
         return original_wait(child, timeout)
 
     monkeypatch.setattr(tool.subprocess.Popen, "wait", wait)
-    with pytest.raises(tool.DrillObservationError, match="^DRILL_SIGTERM_FAILED$") as failure:
+    with pytest.raises(
+        tool.DrillObservationError, match='"failure_code":"DRILL_SIGTERM_FAILED"'
+    ) as failure:
         observer_harness["run"]([checkpoint()])
     assert observer_harness["killed"]
     assert "SECRET_CHILD_COMMAND" not in str(failure.value)
@@ -298,7 +318,9 @@ def test_lease_release_requires_allowlisted_lifecycle_evidence(
         child.returncode = 0
 
     monkeypatch.setattr(tool.subprocess.Popen, "send_signal", stop)
-    with pytest.raises(tool.DrillObservationError, match="^DRILL_LEASE_RELEASE_FAILED$") as failure:
+    with pytest.raises(
+        tool.DrillObservationError, match='"failure_code":"DRILL_LEASE_RELEASE_FAILED"'
+    ) as failure:
         observer_harness["run"]([checkpoint()])
     assert failure.value.events == []
     assert observer_harness["child"].stderr.closed
@@ -546,6 +568,14 @@ def test_standalone_observer_failure_reports_bounded_safe_evidence(
         "unknown_order_count": 1,
         "last_completed_check_present": True,
         "child_exit_status": -9,
+        "generation_match": True,
+        "instance_match": True,
+        "recovery_safe": False,
+        "ready_milestone_present": False,
+        "ready_milestone_after_baseline": False,
+        "ready_lease_acquired": False,
+        "ready_state_changed": False,
+        "unsafe_after_ready": False,
     }
     assert result["child_events"] == []
     assert len(captured.out) < 1024 and "SECRET" not in captured.out and not captured.err
@@ -583,6 +613,482 @@ def test_snapshot_query_passes_actual_psycopg_parameter_adaptation() -> None:
 
     engine = SimpleNamespace(dialect=driver, connect=Connection)
     assert authority_snapshot(engine) == {"market_data.oms_orders": ['{"financial":"preserved"}']}
+
+
+def recovering_checkpoint() -> dict[str, Any]:
+    status = checkpoint("RECOVERING")
+    status.update(
+        progress_at="2026-10-04T00:00:03+00:00",
+        db_timestamp="2026-10-04T00:00:04+00:00",
+        last_completed_check_at=None,
+    )
+    status["recovery"] = RecoverySummary().model_dump()
+    return status
+
+
+def ready_milestone(status: dict[str, Any]) -> tool.ReadyMilestone:
+    return tool.ReadyMilestone(
+        instance=tool.UUID(status["worker_instance"]),
+        generation=status["generation"],
+        acquired_at=datetime(2026, 10, 4, 0, 0, 1, tzinfo=UTC),
+        changed_at=datetime(2026, 10, 4, 0, 0, 2, tzinfo=UTC),
+        completed_at=datetime(2026, 10, 4, 0, 0, 2, tzinfo=UTC),
+        unsafe_at=None,
+        checked_at=datetime(2026, 10, 4, 0, 0, 3, tzinfo=UTC),
+    )
+
+
+@pytest.mark.parametrize("duration", [0.5, 0.6, 1.0])
+def test_actual_worker_long_inspection_has_ready_window_shorter_than_poll(duration: float) -> None:
+    """Execute the accepted run loop with virtual time, never real sleeps."""
+    settings = configured(heartbeat_interval=0.5)
+    now = [0.0]
+    timeline: list[tuple[float, WorkerState]] = []
+    audits: list[tuple[float, WorkerState, EventType]] = []
+    waits: list[float] = []
+
+    class Store(FakeStore):
+        def renew(self, owner: Any, state: WorkerState, recovery: RecoverySummary) -> bool:
+            result = super().renew(owner, state, recovery)
+            if result:
+                timeline.append((now[0], state))
+            return result
+
+        def audit(
+            self, instance: Any, generation: Any, state: WorkerState, kind: EventType
+        ) -> None:
+            super().audit(instance, generation, state, kind)
+            audits.append((now[0], state, kind))
+
+    class Inspector:
+        def inspect(self) -> RecoverySummary:
+            now[0] += duration
+            return RecoverySummary(complete=True)
+
+    class Stop:
+        stopped = False
+
+        def is_set(self) -> bool:
+            return self.stopped
+
+        def set(self) -> None:
+            self.stopped = True
+
+        def wait(self, delay: float) -> None:
+            waits.append(delay)
+            now[0] += delay
+
+    worker = Worker(
+        settings,
+        Store(),
+        Inspector(),
+        monotonic=lambda: now[0],
+        stop=Stop(),
+        logger=WorkerLogger(settings.identity(), io.StringIO()),
+    )
+    assert worker.run(max_iterations=3) == WorkerState.DISABLED
+    assert waits == [0.01, 0.01]
+    # Choose a fixed 0.1-second polling phase that misses every READY interval.
+    samples = []
+    for index in range(int(now[0] / 0.1)):
+        at = 0.025 + index * 0.1
+        samples.append(next(state for timestamp, state in reversed(timeline) if timestamp <= at))
+    assert samples and set(samples) == {WorkerState.RECOVERING}
+    completed = [(at, state) for at, state, kind in audits if kind == EventType.RECOVERY_COMPLETED]
+    assert len(completed) == 3 and all(state == WorkerState.READY for _, state in completed)
+    # The old READY-only predicate necessarily fails despite safe completions.
+    assert not any(state == WorkerState.READY for state in samples)
+
+
+def test_ready_missed_by_every_poll_uses_durable_milestone_and_post_query_status(
+    observer_harness: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    current = recovering_checkpoint()
+    milestone = ready_milestone(current)
+    monkeypatch.setattr(tool, "read_ready_milestone", lambda *args: milestone)
+    result = observer_harness["run"]([current, current], "READY", 0, engine=object())
+    assert result["state"] == "RECOVERING"
+    assert len(observer_harness["samples"]) == 3  # baseline, before audit, AFTER audit
+    assert not any(sample.get("state") == "READY" for sample in observer_harness["samples"])
+    assert observer_harness["guards"] and observer_harness["child"].returncode == 0
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        "absent",
+        "generation",
+        "instance",
+        "before-baseline",
+        "no-lease",
+        "no-state-change",
+        "out-of-order",
+        "unsafe-after",
+        "future-query",
+    ],
+)
+def test_recovering_rejects_absent_or_inapplicable_ready_milestone(
+    baseline: dict[str, Any], problem: str
+) -> None:
+    status = recovering_checkpoint()
+    milestone = ready_milestone(status)
+    if problem == "absent":
+        milestone = None
+    else:
+        changes = {
+            "generation": {"generation": 4},
+            "instance": {"instance": uuid4()},
+            "before-baseline": {"acquired_at": datetime(2026, 10, 3, tzinfo=UTC)},
+            "no-lease": {"acquired_at": None},
+            "no-state-change": {"changed_at": None},
+            "out-of-order": {"changed_at": datetime(2026, 10, 4, 0, 0, 3, tzinfo=UTC)},
+            "unsafe-after": {"unsafe_at": datetime(2026, 10, 4, 0, 0, 3, tzinfo=UTC)},
+            "future-query": {"checked_at": datetime(2026, 10, 4, 0, 0, 5, tzinfo=UTC)},
+        }[problem]
+        milestone = replace(milestone, **changes)
+    assert not accepts_status(status, "READY", 0, baseline, milestone)
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("state", "DEGRADED"),
+        ("state", "FAILED"),
+        ("state", "STOPPING"),
+        ("state", "DISABLED"),
+        ("owner_status", "STALE"),
+        ("ownership_valid", False),
+        ("heartbeat_fresh", False),
+        ("receipt_verification_status", "UNVERIFIED"),
+        ("trading_enabled", True),
+        ("live_trading_enabled", True),
+        ("generation", 4),
+        ("worker_instance", str(uuid4())),
+        ("last_completed_check_at", "2026-10-04T00:00:01+00:00"),
+        ("progress_at", "2026-10-04T00:00:01+00:00"),
+    ],
+)
+def test_ready_milestone_does_not_accept_unsafe_current_status(
+    baseline: dict[str, Any], field: str, value: Any
+) -> None:
+    status = recovering_checkpoint()
+    milestone = ready_milestone(status)
+    status[field] = value
+    assert not accepts_status(status, "READY", 0, baseline, milestone)
+
+
+def test_audit_milestone_cannot_weaken_sampled_ready_recovery(baseline: dict[str, Any]) -> None:
+    status = checkpoint("READY")
+    milestone = ready_milestone(status)
+    assert accepts_status(status, "READY", 0, baseline, milestone)
+    status["recovery"]["unknown_order_count"] = 1
+    assert not accepts_status(status, "READY", 0, baseline, milestone)
+    status["recovery"]["unknown_order_count"] = 0
+    status["recovery"]["complete"] = False
+    assert not accepts_status(status, "READY", 0, baseline, milestone)
+
+
+@pytest.mark.parametrize("unsafe_state", ["DEGRADED", "FAILED"])
+def test_post_audit_current_status_is_rechecked_before_ready_acceptance(
+    observer_harness: Any, monkeypatch: pytest.MonkeyPatch, unsafe_state: str
+) -> None:
+    first = recovering_checkpoint()
+    unsafe = {**first, "state": unsafe_state}
+    monkeypatch.setattr(tool, "read_ready_milestone", lambda *args: ready_milestone(first))
+    observer_harness["poll_cost"] = 15
+    with pytest.raises(tool.DrillObservationError) as failure:
+        observer_harness["run"]([first, unsafe], "READY", 0, engine=object())
+    assert failure.value.evidence["ready_milestone_present"] is True
+    assert failure.value.evidence["observed_state"] == unsafe_state
+    assert not observer_harness["guards"] and observer_harness["killed"]
+
+
+def test_recovering_without_current_ready_milestone_times_out_with_safe_evidence(
+    observer_harness: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    current = recovering_checkpoint()
+    monkeypatch.setattr(tool, "read_ready_milestone", lambda *args: None)
+    observer_harness["poll_cost"] = 15
+    with pytest.raises(tool.DrillObservationError) as failure:
+        observer_harness["run"]([current], "READY", 0, engine=object())
+    rendered = str(failure.value)
+    data = json.loads(rendered)
+    assert data["observer"]["expected_state"] == "READY"
+    assert data["observer"]["observed_state"] == "RECOVERING"
+    assert data["observer"]["ready_milestone_present"] is False
+    assert data["observer"]["generation_match"] is True
+    assert data["observer"]["instance_match"] is True
+    assert data["observer"]["recovery_safe"] is False
+    assert rendered == tool.canonical(data).decode() and len(rendered) < 2048
+
+
+def test_child_must_still_be_alive_after_ready_audit_query(
+    observer_harness: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    current = recovering_checkpoint()
+
+    def completed(*args: Any) -> tool.ReadyMilestone:
+        observer_harness["child"].returncode = 7
+        return ready_milestone(current)
+
+    monkeypatch.setattr(tool, "read_ready_milestone", completed)
+    with pytest.raises(tool.DrillObservationError) as failure:
+        observer_harness["run"]([current, current], "READY", 0, engine=object())
+    assert failure.value.code == "DRILL_WORKER_EXITED_EARLY"
+    assert failure.value.evidence["ready_milestone_present"] is True
+    assert not observer_harness["guards"]
+
+
+@pytest.mark.parametrize("summary", [{}, {"complete": False}, {"unknown_order_count": False}])
+def test_ready_milestone_requires_real_reset_recovering_summary(
+    baseline: dict[str, Any], summary: dict[str, Any]
+) -> None:
+    status = recovering_checkpoint()
+    milestone = ready_milestone(status)
+    status["recovery"] = (
+        summary
+        if len(summary) != 1 or "complete" in summary
+        else {
+            **status["recovery"],
+            **summary,
+        }
+    )
+    assert not accepts_status(status, "READY", 0, baseline, milestone)
+
+
+def test_exception_rendering_revalidates_allowlist_and_redacts_all_raw_values() -> None:
+    secret = "DATABASE_URL=secret Authorization token KIS_ACCOUNT_ID=12345678 raw provider"
+    failure = tool.DrillObservationError(
+        secret,
+        {
+            "expected_state": "READY",
+            "observed_state": secret,
+            "raw_provider_payload": secret,
+            "owner_status": secret,
+            "heartbeat_fresh": secret,
+            "generation_match": True,
+            "unknown_order_count": 10**100,
+            "instance_match": secret,
+        },
+        [secret, "LEASE_ACQUIRED"] * 100,
+    )
+    rendered = str(failure)
+    assert json.loads(rendered) == failure.failure()
+    assert failure.code == "RELEASE_CHECK_FAILED"
+    assert failure.evidence == {"expected_state": "READY", "generation_match": True}
+    assert failure.events == ["LEASE_ACQUIRED"] * 16
+    assert secret not in rendered and "12345678" not in rendered
+    assert "raw_provider_payload" not in rendered and len(rendered) < 1024
+
+
+def test_real_pytest_traceback_renders_canonical_redacted_observer_failure(tmp_path: Path) -> None:
+    test_file = tmp_path / "test_safe_failure.py"
+    root = Path(__file__).resolve().parents[1]
+    test_file.write_text(
+        "import os, sys\n"
+        f"sys.path.insert(0, {str(root)!r})\n"
+        "from tools.drill_release import DrillObservationError\n"
+        "def test_failure():\n"
+        "    secret = os.environ['DIAGNOSTIC_CANARY']\n"
+        "    raise DrillObservationError('DRILL_RECOVERY_FAILED', {\n"
+        "        'expected_state': 'READY', 'observed_state': 'RECOVERING',\n"
+        "        'ready_milestone_present': False, 'raw_provider_payload': secret,\n"
+        "    }, [secret, 'RECOVERY_COMPLETED'])\n",
+        encoding="utf-8",
+    )
+    secret = "DATABASE_URL_SECRET_KIS_TOKEN_AUTHORIZATION_ACCOUNT_12345678"
+    result = subprocess.run(
+        [sys.executable, "-I", "-m", "pytest", "-q", "--tb=short", str(test_file)],
+        cwd=tmp_path,
+        env={**os.environ, "DIAGNOSTIC_CANARY": secret},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+    assert result.returncode == 1
+    output = result.stdout + result.stderr
+    assert '"failure_code":"DRILL_RECOVERY_FAILED"' in output
+    assert '"observed_state":"RECOVERING"' in output
+    assert '"ready_milestone_present":false' in output
+    assert secret not in output and "12345678" not in output
+
+
+@pytest.fixture
+def audit_database() -> Any:
+    """Execute the real aggregate/filter SQL on SQLite; no PostgreSQL claim."""
+    engine = create_engine("sqlite://")
+    with engine.begin() as connection:
+        connection.exec_driver_sql("ATTACH DATABASE ':memory:' AS operations")
+        # Query columns only; unchanged PostgreSQL constraints have real DB tests.
+        connection.exec_driver_sql("""
+            CREATE TABLE operations.worker_audit (
+                audit_id TEXT PRIMARY KEY, environment TEXT, runtime_scope TEXT,
+                worker_instance TEXT, deployment_sha TEXT, generation INTEGER,
+                state TEXT, event_type TEXT, recorded_at DATETIME
+            )
+        """)
+
+    @event.listens_for(engine, "connect")
+    def configure(connection: Any, record: Any) -> None:
+        connection.create_function("statement_timestamp", 0, lambda: "2026-10-04T00:00:03+00:00")
+
+    # The existing pooled connection predates the connect hook.
+    with engine.connect() as connection:
+        connection.connection.driver_connection.create_function(
+            "statement_timestamp", 0, lambda: "2026-10-04T00:00:03+00:00"
+        )
+
+    class Connection:
+        def __init__(self) -> None:
+            self.connection = engine.connect()
+            self.read_only = False
+
+        def execution_options(self, **kwargs: Any) -> Any:
+            assert kwargs == {"isolation_level": "REPEATABLE READ"}
+            return self
+
+        def __enter__(self) -> Any:
+            return self
+
+        def __exit__(self, *args: Any) -> None:
+            self.connection.close()
+
+        def begin(self) -> Any:
+            return self.connection.begin()
+
+        def exec_driver_sql(self, statement: str) -> None:
+            assert statement == "SET TRANSACTION READ ONLY"
+            self.read_only = True
+
+        def execute(self, statement: Any) -> Any:
+            assert self.read_only and statement.is_select
+            row = dict(self.connection.execute(statement).mappings().one())
+            # Normalize SQLite's timezone-free driver values to PG UTC values.
+            row = {
+                key: value.replace(tzinfo=UTC)
+                if isinstance(value, datetime)
+                else datetime.fromisoformat(value)
+                if key == "checked"
+                else value
+                for key, value in row.items()
+            }
+            return SimpleNamespace(mappings=lambda: SimpleNamespace(one=lambda: row))
+
+    try:
+        yield engine, SimpleNamespace(connect=Connection)
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        "valid",
+        "generation",
+        "instance",
+        "scope",
+        "environment",
+        "before-baseline",
+        "no-completion",
+        "no-state-change",
+        "no-lease",
+        "unsafe-after",
+    ],
+)
+def test_ready_audit_query_is_read_only_and_scoped_to_exact_current_owner(
+    audit_database: Any, baseline: dict[str, Any], problem: str
+) -> None:
+    engine, reader = audit_database
+    status = recovering_checkpoint()
+    scope = uuid4()
+    events = [
+        ("LEASE_ACQUIRED", "STARTING", 1),
+        ("STATE_CHANGED", "READY", 2),
+        ("RECOVERY_COMPLETED", "READY", 2),
+    ]
+    env = {"APP_ENV": "DEVELOPMENT", "WORKER_RUNTIME_SCOPE": str(scope)}
+    if problem == "unsafe-after":
+        events.append(("RECOVERY_BLOCKED", "DEGRADED", 3))
+    omitted = {
+        "no-completion": "RECOVERY_COMPLETED",
+        "no-state-change": "STATE_CHANGED",
+        "no-lease": "LEASE_ACQUIRED",
+    }.get(problem)
+    with engine.begin() as connection:
+        for kind, state, second in events:
+            if kind == omitted:
+                continue
+            stamp = (
+                datetime(2026, 10, 3, tzinfo=UTC)
+                if problem == "before-baseline"
+                else datetime(2026, 10, 4, 0, 0, second, tzinfo=UTC)
+            )
+            connection.execute(
+                insert(worker_audit).values(
+                    audit_id=uuid4(),
+                    environment="LOCAL" if problem == "environment" else "DEVELOPMENT",
+                    runtime_scope=uuid4() if problem == "scope" else scope,
+                    worker_instance=uuid4()
+                    if problem == "instance"
+                    else tool.UUID(status["worker_instance"]),
+                    deployment_sha="a" * 40,
+                    generation=4 if problem == "generation" else 5,
+                    state=state,
+                    event_type=kind,
+                    recorded_at=stamp,
+                )
+            )
+    milestone = tool.read_ready_milestone(reader, env, status, baseline)
+    assert accepts_status(status, "READY", 0, baseline, milestone) is (problem == "valid")
+
+
+@pytest.mark.integration
+def test_postgres_current_ready_milestone_survives_next_recovering_checkpoint(
+    database: Any,  # noqa: F811
+) -> None:
+    store = store_for(database)
+    baseline = store.status().model_dump(mode="json")
+    settings = database[1]
+
+    class Inspector:
+        def inspect(self) -> RecoverySummary:
+            return RecoverySummary(complete=True)
+
+    worker = Worker(
+        settings, store, Inspector(), logger=WorkerLogger(settings.identity(), io.StringIO())
+    )
+    try:
+        worker.step()
+        assert worker.state == WorkerState.READY and worker.owner is not None
+        # Deterministically persist the next bounded inspection's startup checkpoint.
+        assert store.renew(worker.owner, WorkerState.RECOVERING, RecoverySummary())
+        current = store.status().model_dump(mode="json")
+        env = {
+            "APP_ENV": settings.app_env.value,
+            "WORKER_RUNTIME_SCOPE": str(settings.worker_runtime_scope),
+        }
+        milestone = tool.read_ready_milestone(database[0], env, current, baseline)
+        current = store.status().model_dump(mode="json")
+        # Receipt validation is covered by installed release acceptance separately.
+        current["receipt_verification_status"] = "VERIFIED"
+        assert current["state"] == "RECOVERING"
+        assert not accepts_status(current, "READY", 0, baseline)
+        assert accepts_status(current, "READY", 0, baseline, milestone)
+        store.audit(
+            worker.instance,
+            worker.owner.generation,
+            WorkerState.DEGRADED,
+            EventType.RECOVERY_BLOCKED,
+        )
+        blocked = tool.read_ready_milestone(database[0], env, current, baseline)
+        current = {
+            **store.status().model_dump(mode="json"),
+            "receipt_verification_status": "VERIFIED",
+        }
+        assert not accepts_status(current, "READY", 0, baseline, blocked)
+    finally:
+        worker.shutdown()
 
 
 @pytest.mark.integration
