@@ -2,7 +2,7 @@ name: Foundation CI
 
 on:
   push:
-    branches: [main, feature/phase1-foundation, feat/richman-web-v1-figma, feat/phase11d-portfolio-readonly, feat/phase11e-orders-oms-readonly, feat/phase12a-disabled-worker-runtime]
+    branches: [main, feature/phase1-foundation, feat/richman-web-v1-figma, feat/phase11d-portfolio-readonly, feat/phase11e-orders-oms-readonly, feat/phase12a-disabled-worker-runtime, feat/phase12b1-release-delivery-foundation]
   pull_request:
     branches: [main]
 
@@ -17,7 +17,7 @@ jobs:
   backend:
     name: Backend foundation
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17
@@ -80,6 +80,27 @@ jobs:
           /tmp/richman-worker-wheel/bin/python tools/smoke_worker.py
       - name: Dependency security audit
         run: pip-audit --strict -r requirements.lock
+      - name: Build exact-commit disabled foundation release candidate
+        env:
+          KIS_APP_SECRET: RELEASE_FAKE_KIS_SECRET_12B1
+          RICHMAN_RELEASE_DATABASE_CANARY: RELEASE_FAKE_DATABASE_URL_12B1
+          AUTHORIZATION: Bearer_RELEASE_FAKE_AUTHORIZATION_12B1
+          KIS_ACCOUNT_ID: 99887766_RELEASE_FAKE_ACCOUNT_12B1
+        run: |
+          python tools/release.py build --source-sha "$GIT_SHA" --output dist/phase12b1-release-bundle
+          python tools/check_release_artifact.py dist/phase12b1-release-bundle --expected-source-sha "$GIT_SHA"
+      - name: Disposable local exact-commit release drill
+        run: |
+          BUNDLE_DIGEST=$(python -c "import json; print(json.load(open('dist/phase12b1-release-bundle/acceptance-inputs.json'))['bundle_digest'])")
+          python tools/drill_release.py --bundle dist/phase12b1-release-bundle/release.tar \
+            --expected-source-sha "$GIT_SHA" --expected-bundle-digest "$BUNDLE_DIGEST"
+      - name: Upload disabled foundation candidate bundle (no deployment)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase12b1-release-bundle
+          path: dist/phase12b1-release-bundle/
+          if-no-files-found: error
+          retention-days: 14
       - name: Formatting diagnostics only
         if: failure()
         run: |

@@ -59,13 +59,13 @@ PHASE_11B1_ACCEPTANCE=PASS
 PHASE_11B2_ACCEPTANCE=PASS
 PHASE_11B_COMPLETE=YES
 PHASE_11_COMPLETE=YES
-NEXT_RECOMMENDED_WORK=PHASE_12A_DISABLED_WORKER_RUNTIME_CI_ACCEPTANCE_AND_MERGE
+NEXT_RECOMMENDED_WORK=PHASE_12B1_RELEASE_DELIVERY_CI_ACCEPTANCE_AND_MERGE
 ```
 
 ### Current Position
 
-- Current Phase: Phase 11A/B/C/D/E and Web v1 are COMPLETE. Phase 12A disabled Worker foundation is `PHASE_12A_IMPLEMENTATION_READY_FOR_ACCEPTANCE`; CI/PR acceptance remains pending.
-- Accepted packages: P2-00 through P2-10; Phases 3-10; Phase 11A/B/C/D/E; Web v1. PR #56 is merged and post-merge Foundation CI #189 passed on `dd1109563c0aa84a94d69b9a5a3f0de441e6a9b0`.
+- Current Phase: Phase 11A/B/C/D/E, Web v1 and Phase 12A are COMPLETE. Phase 12B1 release/delivery foundation is `PHASE_12B1_IMPLEMENTATION_READY_FOR_ACCEPTANCE`; CI/PR acceptance remains pending.
+- Accepted packages: P2-00 through P2-10; Phases 3-10; Phase 11A/B/C/D/E; Web v1; Phase 12A. PR #57 merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge Foundation CI #193 PASS.
 
 
 ## Phase 11B2 Factors and Sector / Regime
@@ -104,4 +104,8 @@ Status: `PHASE_11E=COMPLETE`, `PHASE_11_COMPLETE=YES`. PR #56 merged as `dd11095
 
 Phase 11E is COMPLETE: [PR #56](https://github.com/tlsghwls44/Richman/pull/56) merged as `dd1109563c0aa84a94d69b9a5a3f0de441e6a9b0`; post-merge [Foundation CI #189](https://github.com/tlsghwls44/Richman/actions/runs/37029705069) PASS on that exact SHA. `PHASE_11E=COMPLETE`, `PHASE_11_COMPLETE=YES`.
 
-`PHASE_12A_IMPLEMENTATION_READY_FOR_ACCEPTANCE` adds an independently runnable installed-wheel `richman-worker run|status|version` CLI, private operations migration `0013_phase12a_worker_operations`, atomic DB-time leases without stale takeover, progress-driven heartbeats, append-only audit, structured allowlisted logs and complete bounded read-only recovery. Operational scope is `DISABLED_SYNTHETIC_FOUNDATION`; every state keeps trading disabled. Web/UI and API contracts are unchanged. Worker READY means only completed foundation checks. All PAPER/LIVE, market-data, PIT and remote dashboard gates remain closed. See the [12A contract and runbook](docs/phase12/DISABLED_WORKER_RUNTIME.md). Next work: `PHASE_12A_DISABLED_WORKER_RUNTIME_CI_ACCEPTANCE_AND_MERGE`. `PHASE_12_COMPLETE=NO`.
+`PHASE_12A=COMPLETE`: [PR #57](https://github.com/tlsghwls44/Richman/pull/57) merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge [Foundation CI #193](https://github.com/tlsghwls44/Richman/actions/runs/37091628868) PASS. It adds an independently runnable installed-wheel `richman-worker run|status|version` CLI, private operations migration `0013_phase12a_worker_operations`, atomic DB-time leases without stale takeover, progress-driven heartbeats, append-only audit, structured allowlisted logs and complete bounded read-only recovery. Operational scope is `DISABLED_SYNTHETIC_FOUNDATION`; every state keeps trading disabled. Web/UI and API contracts are unchanged. Worker READY means only completed foundation checks. All PAPER/LIVE, market-data, PIT and remote dashboard gates remain closed. See the [12A contract and runbook](docs/phase12/DISABLED_WORKER_RUNTIME.md). `PHASE_12_COMPLETE=NO`.
+
+## Phase 12B1 release and delivery foundation
+
+`PHASE_12B1_IMPLEMENTATION_READY_FOR_ACCEPTANCE` delivers exact-source candidate bundles for Linux x86_64 / CPython 3.12, runtime-only hash lock and binary wheelhouse, embedded wheel identity, complete inventory/digests, trusted offline verification, isolated final-path offline installation and safe receipts. Existing migrations are delivered separately; head remains 0013 and installation never upgrades a DB. A systemd template is statically checked; installed Worker acceptance uses disposable local PostgreSQL and preserves financial/UNKNOWN authority. CI uploads `phase12b1-release-bundle` as an exact-commit disabled foundation candidate. No service/VM deployment, metrics/alerts, backup/restore/rollback, Web/API change or trading activation occurs. See the [release/install runbook](docs/phase12/RELEASE_DELIVERY.md). `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`. Next work: `PHASE_12B1_RELEASE_DELIVERY_CI_ACCEPTANCE_AND_MERGE`.

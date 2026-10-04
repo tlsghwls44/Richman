@@ -31,7 +31,9 @@ def _settings() -> WorkerSettings:
         for name, value in placement.items()
     ):
         raise ValueError("Broker secret placement is unavailable for the Worker")
-    return WorkerSettings()
+    settings = WorkerSettings()
+    settings.identity()  # Invalid release receipts fail through the safe CONFIG_REJECTED path.
+    return settings
 
 
 def _json(value: Any) -> None:
