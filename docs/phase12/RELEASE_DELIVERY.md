@@ -5,7 +5,10 @@ merged as `dcc694e63f9d4a9fffb09f2f5339de36321886b0`; exact-merge
 [Foundation CI #202](https://github.com/tlsghwls44/Richman/actions/runs/37181222762)
 PASS, including the installed release drill. Its `phase12b1-release-bundle`
 artifact is ID `11295311586`. This is the accepted baseline for Phase 12B2.
-Current implementation: `PHASE_12B2_IMPLEMENTATION_READY_FOR_ACCEPTANCE`;
+Current accepted observer: `PHASE_12B2=COMPLETE`; [PR #60](https://github.com/tlsghwls44/Richman/pull/60)
+merged as `ef7ac3e1fb2a7c12325d819771cde0814fff4730`; exact-merge
+[CI #205](https://github.com/tlsghwls44/Richman/actions/runs/37191143420) PASS;
+release artifact ID `11298813108`;
 see [observability and alert runbook](OBSERVABILITY_ALERTS.md).
 `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`.
 
@@ -244,8 +247,10 @@ The Phase 12B2 package adds local read-only metrics and bounded local notificati
 Its modules and installed `richman-observe` entrypoint are carried in the application
 wheel. The observer runbook is appended to the existing `RELEASE_RUNBOOK.md` payload;
 manifest schema 1, payload names, verifier trust model, migrations and systemd template
-remain unchanged. No backup/restore/rollback tooling or drill (12B3), real artifact
-storage/Secrets, systemd/VM deployment or 12C PAPER work is added. Web/API contracts
+remain unchanged. The separate [12B3 source-only synthetic recovery drill](RECOVERY_DRILL.md)
+reuses the trusted release builder/installer for source-rebuilt N and exact candidate N+1;
+authoritative acceptance is pending (`PHASE_12B3=NOT_COMPLETE`). No production backup
+CLI, real artifact storage/Secrets, systemd/VM deployment or 12C PAPER work is added. Web/API contracts
 and product frontend remain unchanged.
 NO_AUTH_LOCAL_ONLY=YES; WEB_SERVER_BINDING=LOOPBACK_ONLY;
 REMOTE_DASHBOARD_SECURITY_GATE=CLOSED. UNKNOWN != NOT_SUBMITTED;
@@ -254,7 +259,7 @@ REAL_KIS_CALLS=0; BROKER_CALLS=0; ORDER_SUBMISSION=0; ORDER_MUTATION=0.
 BOUNDED_TRADING_CORE_READY=YES; TRADING_CORE_READY=NO; BACKTEST_GRADE_READY=NO;
 PIT_DATASET_READY=NO; P2_PIT_DATASET_READY=NO; P2_BOUNDED_INGEST_READY=NO;
 MARKET_DATA_GATE=NO_GO; REAL_KIS_CONNECTIVITY_VERIFIED=NO; PAPER_READY=NO; LIVE_READY=NO.
-Next: PHASE_12B2_OBSERVABILITY_ALERT_CI_ACCEPTANCE_AND_MERGE.
+Next: PHASE_12B3_BACKUP_RESTORE_ROLLBACK_FOUNDATION_ACCEPTANCE.
 
 ## Historical post-merge observer rework local validation
 

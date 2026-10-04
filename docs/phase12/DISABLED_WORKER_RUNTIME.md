@@ -5,7 +5,10 @@ merged as `dcc694e63f9d4a9fffb09f2f5339de36321886b0`; exact-merge
 [Foundation CI #202](https://github.com/tlsghwls44/Richman/actions/runs/37181222762)
 PASS; `phase12b1-release-bundle` artifact ID `11295311586`.
 The separate [12B2 observer](OBSERVABILITY_ALERTS.md) is
-`PHASE_12B2_IMPLEMENTATION_READY_FOR_ACCEPTANCE`. Worker lease, heartbeat,
+`PHASE_12B2=COMPLETE`: [PR #60](https://github.com/tlsghwls44/Richman/pull/60),
+`ef7ac3e1fb2a7c12325d819771cde0814fff4730`, exact-merge
+[CI #205](https://github.com/tlsghwls44/Richman/actions/runs/37191143420) PASS,
+release artifact ID `11298813108`. Worker lease, heartbeat,
 recovery and audit semantics below are unchanged. `PHASE_12B_COMPLETE=NO`;
 `PHASE_12_COMPLETE=NO`.
 
@@ -201,7 +204,9 @@ repository, deployment approval/rollback drill, observability collection/schedul
 alert receiver, encrypted backup storage, disposable restore drill, real KIS authentication,
 real account/product confirmation, real single-sender fencing and PAPER submit transport.
 No container/registry/Kubernetes, remote provisioning, production deployment, alert SaaS,
-real backup/restore or Phase 12B3/12C package is implemented. Phase 12B1 supplies
+production backup/restore or Phase 12C package is implemented. The separate source-only
+[12B3 synthetic recovery drill](RECOVERY_DRILL.md) awaits authoritative acceptance;
+`PHASE_12B3=NOT_COMPLETE`. Phase 12B1 supplies
 candidate delivery, systemd static policy and disposable local release drill only;
 its accepted completion does not mean a production deployment. Phase 12B2 supplies
 local observation and notifications only; real collectors and receivers remain deferred.
@@ -247,4 +252,4 @@ API. A compatibility test verifies default/literal/brace/array directory resolut
 the repository. `npm audit --audit-level=high` now reports **0 vulnerabilities**; no audit
 suppression, Next version downgrade, runtime/UI source or product API change was made.
 
-Next work: `PHASE_12B2_OBSERVABILITY_ALERT_CI_ACCEPTANCE_AND_MERGE`.
+Next work: `PHASE_12B3_BACKUP_RESTORE_ROLLBACK_FOUNDATION_ACCEPTANCE`.

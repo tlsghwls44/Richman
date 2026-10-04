@@ -1,7 +1,10 @@
 # Phase 12B2 observability and alert foundation
 
-Status: `PHASE_12B2_IMPLEMENTATION_READY_FOR_ACCEPTANCE`. PR and exact-merge
-acceptance are subsequent work. `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`.
+Status: `PHASE_12B2=COMPLETE`. [PR #60](https://github.com/tlsghwls44/Richman/pull/60)
+merged as `ef7ac3e1fb2a7c12325d819771cde0814fff4730`; exact-merge
+[Foundation CI #205](https://github.com/tlsghwls44/Richman/actions/runs/37191143420)
+PASS; release artifact ID `11298813108`.
+`PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`.
 Scope: `DISABLED_SYNTHETIC_FOUNDATION`, LOCAL or DEVELOPMENT only.
 
 Accepted baseline: `origin/main@dcc694e63f9d4a9fffb09f2f5339de36321886b0`,
@@ -249,8 +252,9 @@ are zero. Trading/live remain false. No UI/API/listener changes are included.
 External scheduling, collectors/node_exporter, Prometheus/Grafana, log shipping,
 real receivers, VM/systemd deployment, firewall/TLS, NTP, production DB roles,
 secret store, artifact repository and encrypted backup storage remain external debt.
-They do not change implementation scope. Backup/restore/rollback/quarantine and
-restored-lease classification belong to 12B3; operational deployment/scheduling
+They do not change observer scope. The source-only synthetic backup/restore/logical
+rollback/quarantine drill is implemented separately in [12B3](RECOVERY_DRILL.md),
+with authoritative acceptance pending (`PHASE_12B3=NOT_COMPLETE`). Operational deployment/scheduling
 belongs to 12C. Actual KIS connectivity, PAPER and LIVE readiness remain NO.
 
-Next work: `PHASE_12B2_OBSERVABILITY_ALERT_CI_ACCEPTANCE_AND_MERGE`.
+Next work: `PHASE_12B3_BACKUP_RESTORE_ROLLBACK_FOUNDATION_ACCEPTANCE`.

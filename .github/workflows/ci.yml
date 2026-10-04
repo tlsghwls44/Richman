@@ -2,7 +2,7 @@ name: Foundation CI
 
 on:
   push:
-    branches: [main, feature/phase1-foundation, feat/richman-web-v1-figma, feat/phase11d-portfolio-readonly, feat/phase11e-orders-oms-readonly, feat/phase12a-disabled-worker-runtime, feat/phase12b1-release-delivery-foundation, fix/phase12b1-postmerge-drill-observer, feat/phase12b2-observability-alert-foundation]
+    branches: [main, feature/phase1-foundation, feat/richman-web-v1-figma, feat/phase11d-portfolio-readonly, feat/phase11e-orders-oms-readonly, feat/phase12a-disabled-worker-runtime, feat/phase12b1-release-delivery-foundation, fix/phase12b1-postmerge-drill-observer, feat/phase12b2-observability-alert-foundation, feat/phase12b3-backup-restore-rollback-foundation]
   pull_request:
     branches: [main]
 
@@ -61,6 +61,9 @@ jobs:
       - name: Type check
         run: mypy
       - name: Tests including PostgreSQL migration
+        env:
+          RECOVERY_DRILL_REQUIRED: 'true'
+          RECOVERY_POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
         run: pytest
       - name: Validate migration on current schema
         run: |
@@ -95,6 +98,55 @@ jobs:
           BUNDLE_DIGEST=$(python -c "import json; print(json.load(open('dist/phase12b1-release-bundle/acceptance-inputs.json'))['bundle_digest'])")
           python tools/drill_release.py --bundle dist/phase12b1-release-bundle/release.tar \
             --expected-source-sha "$GIT_SHA" --expected-bundle-digest "$BUNDLE_DIGEST"
+      - name: Fetch exact accepted N source for source-rebuilt rollback lane
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ef7ac3e1fb2a7c12325d819771cde0814fff4730
+          path: recovery-baseline
+          persist-credentials: false
+      - name: Required PG17 synthetic backup restore rollback drill
+        env:
+          RECOVERY_DRILL_REQUIRED: 'true'
+          RECOVERY_POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          KIS_APP_SECRET: RECOVERY_FAKE_KIS_SECRET_12B3
+          AUTHORIZATION: RECOVERY_FAKE_AUTHORIZATION_12B3
+          KIS_ACCOUNT_ID: RECOVERY_FAKE_ACCOUNT_12B3
+          RICHMAN_RECOVERY_DATABASE_CANARY: RECOVERY_FAKE_DATABASE_URL_12B3
+        run: |
+          BUNDLE_DIGEST=$(python -c "import json; print(json.load(open('dist/phase12b1-release-bundle/acceptance-inputs.json'))['bundle_digest'])")
+          python tools/drill_recovery.py synthetic-disposable-backup-restore-rollback \
+            --candidate-bundle dist/phase12b1-release-bundle/release.tar \
+            --expected-source-sha "$GIT_SHA" --expected-bundle-digest "$BUNDLE_DIGEST" \
+            --baseline-checkout "$GITHUB_WORKSPACE/recovery-baseline" \
+            --evidence-output "$GITHUB_WORKSPACE/dist/phase12b3-recovery-drill-evidence"
+      - name: Verify bounded recovery evidence and exact candidate identity
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from core.recovery_drill.evidence import verify_evidence
+          from tools.drill_recovery import CANARIES
+          verify_evidence(Path(os.environ['GITHUB_WORKSPACE']) / 'dist/phase12b3-recovery-drill-evidence',
+                          os.environ['GIT_SHA'], CANARIES)
+          print('PHASE12B3_RECOVERY_EVIDENCE=PASS')
+          PY
+      - name: Upload synthetic recovery metadata evidence only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase12b3-recovery-drill-evidence
+          path: |
+            dist/phase12b3-recovery-drill-evidence/backup-manifest.json
+            dist/phase12b3-recovery-drill-evidence/dump-digest.json
+            dist/phase12b3-recovery-drill-evidence/external-inventory.json
+            dist/phase12b3-recovery-drill-evidence/authority-summary.json
+            dist/phase12b3-recovery-drill-evidence/quarantine-receipt.json
+            dist/phase12b3-recovery-drill-evidence/restore-receipt.json
+            dist/phase12b3-recovery-drill-evidence/rollback-receipt.json
+            dist/phase12b3-recovery-drill-evidence/result.json
+            dist/phase12b3-recovery-drill-evidence/SHA256SUMS.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload disabled foundation candidate bundle (no deployment)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
