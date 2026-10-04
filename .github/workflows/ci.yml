@@ -2,7 +2,7 @@ name: Foundation CI
 
 on:
   push:
-    branches: [main, feature/phase1-foundation, feat/richman-web-v1-figma, feat/phase11d-portfolio-readonly, feat/phase11e-orders-oms-readonly, feat/phase12a-disabled-worker-runtime, feat/phase12b1-release-delivery-foundation, fix/phase12b1-postmerge-drill-observer]
+    branches: [main, feature/phase1-foundation, feat/richman-web-v1-figma, feat/phase11d-portfolio-readonly, feat/phase11e-orders-oms-readonly, feat/phase12a-disabled-worker-runtime, feat/phase12b1-release-delivery-foundation, fix/phase12b1-postmerge-drill-observer, feat/phase12b2-observability-alert-foundation]
   pull_request:
     branches: [main]
 
@@ -78,6 +78,7 @@ jobs:
           /tmp/richman-worker-wheel/bin/python -m pip install --require-hashes -r requirements.lock
           /tmp/richman-worker-wheel/bin/python -m pip install --no-deps dist/*.whl
           /tmp/richman-worker-wheel/bin/python tools/smoke_worker.py
+          /tmp/richman-worker-wheel/bin/python tools/smoke_observe.py
       - name: Dependency security audit
         run: pip-audit --strict -r requirements.lock
       - name: Build exact-commit disabled foundation release candidate

@@ -30,6 +30,7 @@ dev = [
 
 [project.scripts]
 richman-worker = "services.worker.cli:main"
+richman-observe = "services.observability.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["core", "services"]

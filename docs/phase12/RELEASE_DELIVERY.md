@@ -1,18 +1,25 @@
 # Phase 12B1 release and delivery foundation
 
-Status: `PHASE_12B1=NOT_COMPLETE`;
-`PHASE_12B1_REWORK_READY_FOR_ACCEPTANCE`.
+Status: `PHASE_12B1=COMPLETE`. Corrective [PR #59](https://github.com/tlsghwls44/Richman/pull/59)
+merged as `dcc694e63f9d4a9fffb09f2f5339de36321886b0`; exact-merge
+[Foundation CI #202](https://github.com/tlsghwls44/Richman/actions/runs/37181222762)
+PASS, including the installed release drill. Its `phase12b1-release-bundle`
+artifact is ID `11295311586`. This is the accepted baseline for Phase 12B2.
+Current implementation: `PHASE_12B2_IMPLEMENTATION_READY_FOR_ACCEPTANCE`;
+see [observability and alert runbook](OBSERVABILITY_ALERTS.md).
+`PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`.
+
+Historical failed acceptance, superseded by CI #202:
 [PR #58](https://github.com/tlsghwls44/Richman/pull/58) merged as
 `449de885bbe26ad2b29ad098c03fd223ad668b99`, but exact-merge
 [Foundation CI #197](https://github.com/tlsghwls44/Richman/actions/runs/37169133884)
-FAILED on attempts 1 and 2 in the disposable release drill. This is a forward
-observer correction; rework CI acceptance and merge remain pending.
-[PR #59](https://github.com/tlsghwls44/Richman/pull/59) remains OPEN: exact-head
+FAILED on attempts 1 and 2 in the disposable release drill. A forward
+observer correction was required. Before its final stabilization, PR #59 exact-head
 [Foundation CI #199](https://github.com/tlsghwls44/Richman/actions/runs/37177674210)
 FAILED at the first READY observation despite push CI #198 passing. The failed
 traceback did not render its existing safe observer evidence; it does not establish
 the exact failed predicate or the READY timing race as that run's sole cause.
-`PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`. Phase 12B2 remains deferred.
+These failures remain historical evidence; they do not describe the accepted #202 baseline.
 
 Phase 12A is COMPLETE: [PR #57](https://github.com/tlsghwls44/Richman/pull/57)
 merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge
@@ -233,9 +240,13 @@ runtime CI secrets are NONE; only disposable PostgreSQL test configuration is us
 Canaries are fake, with explicit absence checks over bundle, manifest, inventory,
 receipt, CLI logs/errors and rendered template.
 
-No metrics exporter, NotificationAdapter/alert delivery (12B2), backup/restore/rollback
-tooling or drill (12B3), real artifact storage/Secrets, actual systemd/VM deployment
-or 12C PAPER work is added. Web/API contracts and product frontend remain unchanged.
+The Phase 12B2 package adds local read-only metrics and bounded local notifications.
+Its modules and installed `richman-observe` entrypoint are carried in the application
+wheel. The observer runbook is appended to the existing `RELEASE_RUNBOOK.md` payload;
+manifest schema 1, payload names, verifier trust model, migrations and systemd template
+remain unchanged. No backup/restore/rollback tooling or drill (12B3), real artifact
+storage/Secrets, systemd/VM deployment or 12C PAPER work is added. Web/API contracts
+and product frontend remain unchanged.
 NO_AUTH_LOCAL_ONLY=YES; WEB_SERVER_BINDING=LOOPBACK_ONLY;
 REMOTE_DASHBOARD_SECURITY_GATE=CLOSED. UNKNOWN != NOT_SUBMITTED;
 AUTO_RESUBMIT=FORBIDDEN; TRADING_ENABLED=false; LIVE_TRADING_ENABLED=false.
@@ -243,9 +254,9 @@ REAL_KIS_CALLS=0; BROKER_CALLS=0; ORDER_SUBMISSION=0; ORDER_MUTATION=0.
 BOUNDED_TRADING_CORE_READY=YES; TRADING_CORE_READY=NO; BACKTEST_GRADE_READY=NO;
 PIT_DATASET_READY=NO; P2_PIT_DATASET_READY=NO; P2_BOUNDED_INGEST_READY=NO;
 MARKET_DATA_GATE=NO_GO; REAL_KIS_CONNECTIVITY_VERIFIED=NO; PAPER_READY=NO; LIVE_READY=NO.
-Next: PHASE_12B1_REWORK_FINAL_ACCEPTANCE_AND_MERGE.
+Next: PHASE_12B2_OBSERVABILITY_ALERT_CI_ACCEPTANCE_AND_MERGE.
 
-## Post-merge observer rework local validation
+## Historical post-merge observer rework local validation
 
 READY milestone stabilization after PR CI #199: Windows development validation
 passed 1,255 pytest / 137 skipped / 3 warnings; targeted release/drill tests passed
@@ -258,9 +269,8 @@ scope/instance/generation/time filters, current-state revalidation, no-milestone
 rejection, redacted canonical pytest tracebacks, and a deterministic PostgreSQL
 milestone/next-RECOVERING integration test for remote CI. Timeout, heartbeat and
 polling intervals are unchanged. Worker/domain, migration, workflow and frontend
-source remain unchanged. `PHASE_12B1_REWORK_READY_FOR_ACCEPTANCE` requires new
-exact-head PR CI evidence; Phase 12B1 remains NOT_COMPLETE until later exact-merge
-post-merge acceptance succeeds.
+source remained unchanged. This checkpoint recorded rework readiness before the
+subsequent PR merge and exact-merge CI #202 completed Phase 12B1.
 
 Windows development: 1,208 pytest passed / 136 skipped / 3 warnings; targeted
 observer/release tests: 126 passed / 3 skipped. The skips remain 134 PostgreSQL

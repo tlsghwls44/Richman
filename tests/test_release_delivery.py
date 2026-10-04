@@ -112,6 +112,20 @@ def test_real_bundle_identity_inventory_lock_and_canaries(release_candidate: Any
     assert verified.manifest["migration"]["supported_db_revisions"] == [HEAD]
     assert len(verified.manifest["wheelhouse"]) == 25
     assert verified.manifest["build_id"] == "richman-" + verified.manifest["build_input_digest"]
+    assert verified.manifest["schema_version"] == 1
+    members = read_members(bundle)
+    assert b"# Phase 12B2 observability and alert foundation" in members["RELEASE_RUNBOOK.md"]
+    with zipfile.ZipFile(io.BytesIO(members[verified.manifest["wheel"]["path"]])) as wheel:
+        for name in (
+            "core/observability/reader.py",
+            "core/notifications/engine.py",
+            "services/observability/cli.py",
+        ):
+            assert name in wheel.namelist()
+        entries = next(
+            name for name in wheel.namelist() if name.endswith(".dist-info/entry_points.txt")
+        )
+        assert b"richman-observe = services.observability.cli:main" in wheel.read(entries)
     for canary in CANARIES:
         assert canary.encode() not in bundle.read_bytes()
         for path in bundle.parent.iterdir():
@@ -463,6 +477,47 @@ def test_real_offline_install_no_git_no_checkout_receipt_and_failure_safety(
     status_identity = json.loads(status.stdout)
     assert status_identity["bundle_digest"] == receipt["bundle_digest"]
     assert status_identity["source_git_sha"] == evidence["source_git_sha"]
+    # The accepted offline release also includes the observer entrypoint. Only the
+    # venv is on PATH, cwd is empty and no source/Git lookup can satisfy this smoke.
+    from uuid import uuid4
+
+    observe_env = {
+        **env,
+        "WORKER_RUNTIME_SCOPE": str(uuid4()),
+        "WORKER_HOST_REFERENCE": str(uuid4()),
+        "WORKER_DATABASE_NAME": "observe_unavailable",
+        "DATABASE_URL": "postgresql+psycopg://synthetic:OBSERVE_RELEASE_CANARY@127.0.0.1:1/observe_unavailable",
+    }
+    observed = subprocess.run(
+        [
+            str(release / "venv/bin/richman-observe"),
+            "once",
+            "--metrics-directory",
+            str(outside / "metrics"),
+            "--state-directory",
+            str(outside / "state"),
+        ],
+        cwd=outside,
+        env=observe_env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert observed.returncode == 1
+    assert json.loads(observed.stdout)["result"] == "OBSERVATION_DEGRADED"
+    assert all(
+        json.loads(line)["component"] == "richman-observe" for line in observed.stderr.splitlines()
+    )
+    assert "OBSERVE_RELEASE_CANARY" not in observed.stdout + observed.stderr
+    metrics = (outside / "metrics/richman.prom").read_bytes()
+    assert b"richman_worker_db_check_success" in metrics
+    assert b"richman_worker_unknown_order_count{" not in metrics
+    alerts = json.loads((outside / "state/notifications.json").read_bytes())
+    assert alerts["events"][0]["reason_code"] == "DB_UNAVAILABLE"
+    for path in outside.rglob("*"):
+        if path.is_file():
+            assert b"OBSERVE_RELEASE_CANARY" not in path.read_bytes()
     for canary in CANARIES:
         assert canary not in result.stdout + result.stderr + json.dumps(receipt)
     env["GIT_SHA"] = "f" * 40
