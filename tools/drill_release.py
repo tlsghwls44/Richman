@@ -13,8 +13,8 @@ import time
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
-from uuid import uuid4
+from typing import Any, BinaryIO
+from uuid import UUID, uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -22,7 +22,15 @@ import pytest  # noqa: E402
 from sqlalchemy import Engine, create_engine, insert, text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 
-from core.release.contract import HEAD, PREVIOUS, canonical, require, verify  # noqa: E402
+from core.operations.contracts import EventType, RecoverySummary, WorkerState  # noqa: E402
+from core.release.contract import (  # noqa: E402
+    HEAD,
+    PREVIOUS,
+    ReleaseError,
+    canonical,
+    require,
+    verify,
+)
 from core.release.database import inspect_database  # noqa: E402
 from core.release.install import install, safe_environment  # noqa: E402
 from tests.test_worker_postgres import _publish_synthetic_batch  # noqa: E402
@@ -142,61 +150,238 @@ def command(
     return json.loads(result.stdout)
 
 
+OUTPUT_TAIL_BYTES = 64 * 1024
+SAFE_FAILURE_CODES = frozenset(
+    {
+        "DRILL_BASELINE_FAILED",
+        "DRILL_COMMAND_FAILED",
+        "DRILL_RECOVERY_FAILED",
+        "DRILL_WORKER_EXITED_EARLY",
+        "DRILL_SIGTERM_FAILED",
+        "DRILL_LEASE_RELEASE_FAILED",
+        "DRILL_EXPLICIT_MIGRATION_FAILED",
+        "DRILL_FUTURE_REVISION_GATE_FAILED",
+        "DRILL_FINANCIAL_FIXTURE_EMPTY",
+        "DRILL_VERSION_FAILED",
+        "DRILL_FINANCIAL_AUTHORITY_CHANGED",
+        "DRILL_UNKNOWN_AUTHORITY_CHANGED",
+        "DRILL_UNKNOWN_RESET",
+        "DISPOSABLE_LOOPBACK_DATABASE_REQUIRED",
+    }
+)
+
+
+def _timestamp(value: Any) -> datetime:
+    stamp = datetime.fromisoformat(value)
+    if stamp.utcoffset() is None:
+        raise ValueError("Timezone required")
+    return stamp
+
+
+def accepts_status(
+    status: dict[str, Any], state: str, unknown: int, baseline: dict[str, Any]
+) -> bool:
+    """Accept the persisted checkpoint for this restart, never the transient hold."""
+    try:
+        recovery_data = status["recovery"]
+        # Defaults must not manufacture evidence for an empty/partial checkpoint.
+        if not RecoverySummary.model_fields.keys() <= recovery_data.keys():
+            return False
+        recovery = RecoverySummary.model_validate(recovery_data, strict=True)
+        completed = _timestamp(status["last_completed_check_at"])
+        instance = UUID(status["worker_instance"])
+        previous_instance = baseline.get("worker_instance")
+        return (
+            state in {"READY", "DEGRADED"}
+            and status["state"] == state
+            and recovery.unknown_order_count == unknown
+            and (
+                recovery.safe
+                if state == "READY"
+                else unknown > 0
+                and not recovery.complete
+                and recovery.replayed_order_count == recovery.order_count
+                and recovery.order_count >= unknown
+                and recovery.event_count > 0
+                and recovery.authority_error_count == 0
+                and not recovery.budget_exceeded
+                and not recovery.authority_unavailable
+                and not any(
+                    (
+                        recovery.submitting_order_count,
+                        recovery.unfinished_attempt_count,
+                        recovery.consumed_ready_attempt_count,
+                        recovery.attempt_inconsistency_count,
+                        recovery.reconciliation_mismatch_count,
+                    )
+                )
+            )
+            and status["owner_status"] == "CURRENT"
+            and status["ownership_valid"] is True
+            and status["heartbeat_fresh"] is True
+            and type(status["generation"]) is int
+            and status["generation"] == (baseline.get("generation") or 0) + 1
+            and (previous_instance is None or instance != UUID(previous_instance))
+            # acquire resets progress; RECOVERING renew clears completed evidence.
+            # The completed renew sets both times together, and mark_non_ready
+            # preserves them and the counts. An older checkpoint cannot pass.
+            and _timestamp(baseline["db_timestamp"]) < completed
+            and completed == _timestamp(status["progress_at"])
+            and completed <= _timestamp(status["db_timestamp"])
+            and status["receipt_verification_status"] == "VERIFIED"
+            and status["trading_enabled"] is False
+            and status["live_trading_enabled"] is False
+        )
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return False
+
+
+def read_worker_status(worker: Path, env: dict[str, str], cwd: Path) -> dict[str, Any]:
+    try:
+        result = subprocess.run(
+            [str(worker), "status"],
+            env=env,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        status = json.loads(result.stdout) if result.returncode in {0, 3} else {}
+        return status if isinstance(status, dict) else {}
+    except (subprocess.TimeoutExpired, ValueError):
+        return {}
+
+
+def output_tail(stream: BinaryIO) -> bytes:
+    """Read only after the child exits; memory use is independent of output size."""
+    stream.seek(0, os.SEEK_END)
+    stream.seek(max(0, stream.tell() - OUTPUT_TAIL_BYTES))
+    return stream.read(OUTPUT_TAIL_BYTES)
+
+
+def lifecycle_events(stream: BinaryIO) -> list[str]:
+    events: list[str] = []
+    for line in output_tail(stream).splitlines():
+        try:
+            record = json.loads(line)
+            events.append(EventType(record["event_type"]).value)
+        except (ValueError, KeyError, TypeError):
+            continue
+    return events[-16:]
+
+
+def observer_evidence(
+    state: str, status: dict[str, Any], exit_status: int | None
+) -> dict[str, Any]:
+    """Allowlist both keys and values; never copy arbitrary child strings."""
+    recovery = status.get("recovery")
+    recovery = recovery if isinstance(recovery, dict) else {}
+    evidence: dict[str, Any] = {
+        "last_completed_check_present": isinstance(status.get("last_completed_check_at"), str)
+        and bool(status["last_completed_check_at"]),
+        "child_exit_status": exit_status if type(exit_status) is int else None,
+    }
+    for key, value, allowed in (
+        ("expected_state", state, {s.value for s in WorkerState}),
+        ("observed_state", status.get("state"), {s.value for s in WorkerState}),
+        (
+            "owner_status",
+            status.get("owner_status"),
+            {"NONE", "CURRENT", "RELEASED", "STALE", "UNAVAILABLE"},
+        ),
+    ):
+        evidence[key] = value if isinstance(value, str) and value in allowed else "UNAVAILABLE"
+    for key, value in (
+        ("ownership_valid", status.get("ownership_valid")),
+        ("heartbeat_fresh", status.get("heartbeat_fresh")),
+        ("recovery_complete", recovery.get("complete")),
+    ):
+        evidence[key] = value if type(value) is bool else None
+    count = recovery.get("unknown_order_count")
+    evidence["unknown_order_count"] = (
+        count if type(count) is int and 0 <= count <= 1_000_000 else None
+    )
+    return evidence
+
+
+class DrillObservationError(ReleaseError):
+    def __init__(self, code: str, evidence: dict[str, Any], events: list[str]) -> None:
+        super().__init__(code)
+        self.evidence = evidence
+        self.events = events
+
+
 def observe_worker(
     worker: Path, env: dict[str, str], cwd: Path, state: str, unknown: int
 ) -> dict[str, Any]:
-    process = subprocess.Popen(
-        [str(worker), "run"],
-        env=env,
-        cwd=cwd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
+    baseline = read_worker_status(worker, env, cwd)
+    require(
+        baseline.get("owner_status") in {"NONE", "RELEASED"}
+        and baseline.get("ownership_valid") is False
+        and isinstance(baseline.get("db_timestamp"), str),
+        "DRILL_BASELINE_FAILED",
     )
-    try:
-        deadline = time.monotonic() + 15
+    # Disk-backed temporary files have no pipe capacity and no memory accumulation.
+    # Context exit closes/removes them after all paths, including failed polling.
+    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+        process = subprocess.Popen(
+            [str(worker), "run"],
+            env=env,
+            cwd=cwd,
+            stdout=stdout,
+            stderr=stderr,
+            text=True,
+        )
         status: dict[str, Any] = {}
-        while time.monotonic() < deadline:
-            require(process.poll() is None, "DRILL_WORKER_EXITED_EARLY")
-            result = subprocess.run(
-                [str(worker), "status"],
-                env=env,
-                cwd=cwd,
-                capture_output=True,
-                text=True,
-                timeout=5,
-                check=False,
-            )
-            if result.returncode in {0, 3}:
-                status = json.loads(result.stdout)
-                if status["state"] == state and status["recovery"]["complete"]:
-                    break
-            time.sleep(0.1)
-        require(
-            status.get("state") == state and status["recovery"]["unknown_order_count"] == unknown,
-            "DRILL_RECOVERY_FAILED",
-        )
-        require(
-            status["receipt_verification_status"] == "VERIFIED"
-            and not status["trading_enabled"]
-            and not status["live_trading_enabled"],
-            "DRILL_IDENTITY_FAILED",
-        )
-        # A second installed Worker cannot become owner while the first holds a lease.
-        python = worker.parent / "python"
-        command([str(python), "-I", "-c", INSTALLED_GUARD, "DEGRADED", "0", "collision"], env, cwd)
-        process.send_signal(signal.SIGTERM)
-        stdout, stderr = process.communicate(timeout=15)
-        require(
-            process.returncode == 0 and json.loads(stdout)["state"] == "DISABLED",
-            "DRILL_SIGTERM_FAILED",
-        )
-        require("LEASE_RELEASED" in stderr, "DRILL_LEASE_RELEASE_FAILED")
-        return status
-    finally:
-        if process.poll() is None:
-            process.kill()
-            process.communicate(timeout=5)
+        try:
+            try:
+                deadline = time.monotonic() + 15
+                accepted = False
+                while time.monotonic() < deadline:
+                    require(process.poll() is None, "DRILL_WORKER_EXITED_EARLY")
+                    status = read_worker_status(worker, env, cwd)
+                    if accepts_status(status, state, unknown, baseline):
+                        accepted = True
+                        break
+                    time.sleep(0.1)
+                # Timeout can never turn the final invalid sample into acceptance.
+                require(accepted, "DRILL_RECOVERY_FAILED")
+                require(process.poll() is None, "DRILL_WORKER_EXITED_EARLY")
+                # Independent installed guard: second Worker cannot own the lease.
+                python = worker.parent / "python"
+                command(
+                    [str(python), "-I", "-c", INSTALLED_GUARD, "DEGRADED", "0", "collision"],
+                    env,
+                    cwd,
+                )
+                try:
+                    process.send_signal(signal.SIGTERM)
+                    process.wait(timeout=15)
+                except (subprocess.TimeoutExpired, OSError):
+                    raise ReleaseError("DRILL_SIGTERM_FAILED") from None
+                try:
+                    final = json.loads(output_tail(stdout).splitlines()[-1])
+                except (ValueError, IndexError):
+                    raise ReleaseError("DRILL_SIGTERM_FAILED") from None
+                require(
+                    process.returncode == 0
+                    and isinstance(final, dict)
+                    and final.get("state") == "DISABLED",
+                    "DRILL_SIGTERM_FAILED",
+                )
+                require("LEASE_RELEASED" in lifecycle_events(stderr), "DRILL_LEASE_RELEASE_FAILED")
+                return status
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
+        except ReleaseError as error:
+            raise DrillObservationError(
+                str(error),
+                observer_evidence(state, status, process.returncode),
+                lifecycle_events(stderr),
+            ) from None
 
 
 def publish_unknown_fixture(engine: Engine, batch: Any) -> str:
@@ -391,8 +576,28 @@ def main() -> int:
             ).decode()
         )
         return 0
+    except ReleaseError as error:
+        code = str(error)
+        failure: dict[str, Any] = {
+            "classification": "DISPOSABLE_LOCAL_RELEASE_DRILL",
+            "verification": "FAILED",
+            "failure_code": code if code in SAFE_FAILURE_CODES else "RELEASE_CHECK_FAILED",
+        }
+        if isinstance(error, DrillObservationError):
+            failure["observer"] = error.evidence
+            failure["child_events"] = error.events
+        print(canonical(failure).decode())
+        return 2
     except Exception:
-        print('{"classification":"DISPOSABLE_LOCAL_RELEASE_DRILL","verification":"FAILED"}')
+        print(
+            canonical(
+                {
+                    "classification": "DISPOSABLE_LOCAL_RELEASE_DRILL",
+                    "verification": "FAILED",
+                    "failure_code": "UNEXPECTED_FAILURE",
+                }
+            ).decode()
+        )
         return 2
 
 

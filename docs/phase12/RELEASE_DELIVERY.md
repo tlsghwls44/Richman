@@ -1,7 +1,13 @@
 # Phase 12B1 release and delivery foundation
 
-Status: `PHASE_12B1_IMPLEMENTATION_READY_FOR_ACCEPTANCE`. CI/PR acceptance and merge
-remain separate. `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`.
+Status: `PHASE_12B1=NOT_COMPLETE`;
+`PHASE_12B1_REWORK_IMPLEMENTATION_READY_FOR_ACCEPTANCE`.
+[PR #58](https://github.com/tlsghwls44/Richman/pull/58) merged as
+`449de885bbe26ad2b29ad098c03fd223ad668b99`, but exact-merge
+[Foundation CI #197](https://github.com/tlsghwls44/Richman/actions/runs/37169133884)
+FAILED on attempts 1 and 2 in the disposable release drill. This is a forward
+observer correction; rework CI acceptance and merge remain pending.
+`PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`. Phase 12B2 remains deferred.
 
 Phase 12A is COMPLETE: [PR #57](https://github.com/tlsghwls44/Richman/pull/57)
 merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge
@@ -161,6 +167,30 @@ and after, including Research/Portfolio/Trading/OMS/reconciliation/KIS fake auth
 Drill classification is DISPOSABLE_LOCAL_RELEASE_DRILL. Without local test DB,
 POSTGRES_LOCAL_INTEGRATION=SKIPPED; Linux/PostgreSQL CI evidence remains authoritative.
 
+The 15-second observer uses state-specific persisted checkpoints. READY requires
+complete safe recovery. UNKNOWN/DEGRADED requires `complete=false`, the exact
+expected UNKNOWN count, complete replay counts and no authority/budget/availability
+or other recovery blockers. Both require current valid ownership, a fresh heartbeat,
+verified receipt and disabled PAPER/LIVE trading flags. RECOVERING is never accepted.
+The independent installed guard still requires the inspector's in-memory completed
+summary; the durable non-ready hold intentionally clears only its complete flag.
+
+Before each child launch, status must show no current owner. The observer records
+the DB timestamp and previous generation/instance. Acceptance requires the next
+generation, a different instance, and `last_completed_check_at == progress_at`
+strictly after the baseline DB timestamp and no later than the status DB timestamp.
+Acquisition resets recovery evidence; each RECOVERING renewal clears the completed
+timestamp, completed renewal sets both timestamps together, and mark_non_ready
+preserves those timestamps and counts. This binds the hold to this restart's
+completed UNKNOWN inspection without a new persistence field or audit query.
+
+Run-child stdout/stderr go to disk-backed temporary files, closed and removed on
+success and failure. Reads after exit are bounded to the final 64 KiB per stream;
+the final stdout JSON and at most 16 recognized lifecycle event names are inspected.
+Known drill failures retain allowlisted codes and bounded enum/bool/count observer
+evidence. Raw child output, exception messages, environment values and identifiers
+never enter failure JSON. Unexpected failures remain sanitized.
+
 ## Boundaries and next acceptance
 
 CI uploads nonempty phase12b1-release-bundle with manifest, tar, checksums and external
@@ -180,7 +210,21 @@ REAL_KIS_CALLS=0; BROKER_CALLS=0; ORDER_SUBMISSION=0; ORDER_MUTATION=0.
 BOUNDED_TRADING_CORE_READY=YES; TRADING_CORE_READY=NO; BACKTEST_GRADE_READY=NO;
 PIT_DATASET_READY=NO; P2_PIT_DATASET_READY=NO; P2_BOUNDED_INGEST_READY=NO;
 MARKET_DATA_GATE=NO_GO; REAL_KIS_CONNECTIVITY_VERIFIED=NO; PAPER_READY=NO; LIVE_READY=NO.
-Next: PHASE_12B1_RELEASE_DELIVERY_CI_ACCEPTANCE_AND_MERGE.
+Next: PHASE_12B1_REWORK_CI_ACCEPTANCE_AND_MERGE.
+
+## Post-merge observer rework local validation
+
+Windows development: 1,208 pytest passed / 136 skipped / 3 warnings; targeted
+observer/release tests: 126 passed / 3 skipped. The skips remain 134 PostgreSQL
+tests and two Linux-only installed-release/systemd tests.
+`POSTGRES_LOCAL_INTEGRATION=SKIPPED`; no local PostgreSQL or Linux runtime PASS
+is claimed. Ruff, format, MyPy (90 files), strict pip-audit (no known
+vulnerabilities), wheel/sdist, repository secret guard and git diff check passed.
+Deterministic tests cover missed transient complete=true states, recurring
+RECOVERING/DEGRADED samples, unsafe/old checkpoints, timeout-boundary rejection,
+safe known failure codes and a finite child writing over 1 MiB to each stream
+while polling and orderly shutdown continue. The new branch is added only to the
+existing CI push filter; all backend/frontend acceptance steps remain required.
 
 ## Local implementation validation checkpoint
 
