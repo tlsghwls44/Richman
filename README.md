@@ -59,12 +59,12 @@ PHASE_11B1_ACCEPTANCE=PASS
 PHASE_11B2_ACCEPTANCE=PASS
 PHASE_11B_COMPLETE=YES
 PHASE_11_COMPLETE=YES
-NEXT_RECOMMENDED_WORK=PHASE_12B2_OBSERVABILITY_ALERT_CI_ACCEPTANCE_AND_MERGE
+NEXT_RECOMMENDED_WORK=PHASE_12B3_BACKUP_RESTORE_ROLLBACK_FOUNDATION_ACCEPTANCE
 ```
 
 ### Current Position
 
-- Current Phase: Phase 11A/B/C/D/E, Web v1, Phase 12A and Phase 12B1 are COMPLETE. Phase 12B2 is `PHASE_12B2_IMPLEMENTATION_READY_FOR_ACCEPTANCE`; CI/PR and exact-merge acceptance remain separate.
+- Current Phase: Phase 11A/B/C/D/E, Web v1, Phase 12A and Phase 12B1/B2 are COMPLETE. Phase 12B3 is `IMPLEMENTATION_PENDING_AUTHORITATIVE_ACCEPTANCE`; `PHASE_12B3=NOT_COMPLETE`. Phase 12C is NOT_STARTED.
 - Accepted packages: P2-00 through P2-10; Phases 3-10; Phase 11A/B/C/D/E; Web v1; Phase 12A. PR #57 merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge Foundation CI #193 PASS. Phase 12B1: `PHASE_12B1=COMPLETE`: [PR #59](https://github.com/tlsghwls44/Richman/pull/59) merged as `dcc694e63f9d4a9fffb09f2f5339de36321886b0`; exact-merge [Foundation CI #202](https://github.com/tlsghwls44/Richman/actions/runs/37181222762) PASS; `phase12b1-release-bundle` artifact ID `11295311586`.
 
 
@@ -112,4 +112,8 @@ Phase 11E is COMPLETE: [PR #56](https://github.com/tlsghwls44/Richman/pull/56) m
 
 ## Phase 12B2 observability and alert foundation
 
-`PHASE_12B2_IMPLEMENTATION_READY_FOR_ACCEPTANCE` adds one read-only qualified observation, 17 deterministic Prometheus Gauges, atomic local textfile publication, 14 tri-state alert rules, a locked versioned journal and bounded local adapters. Installed `richman-observe once` uses one snapshot for metrics and alerts. UNKNOWN requires newer safe recovery to resolve; missing counts remain unavailable. No Worker/domain mutation, migration, listener, real receiver, scheduling, backup/restore/rollback, UI/API or trading activation is added. See the [observer runbook](docs/phase12/OBSERVABILITY_ALERTS.md). `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`. Next work: `PHASE_12B2_OBSERVABILITY_ALERT_CI_ACCEPTANCE_AND_MERGE`.
+`PHASE_12B2=COMPLETE`: [PR #60](https://github.com/tlsghwls44/Richman/pull/60) merged as `ef7ac3e1fb2a7c12325d819771cde0814fff4730`; exact-merge [Foundation CI #205](https://github.com/tlsghwls44/Richman/actions/runs/37191143420) PASS; release artifact ID `11298813108`. It supplies one read-only observation, 17 deterministic Prometheus Gauges, atomic local textfile publication, 14 tri-state alert rules, a locked versioned journal and bounded local adapters. Installed `richman-observe once` uses one snapshot for metrics and alerts. See the [observer runbook](docs/phase12/OBSERVABILITY_ALERTS.md).
+
+## Phase 12B3 backup restore rollback foundation
+
+`PHASE_12B3=NOT_COMPLETE`: implementation awaits authoritative Linux CI acceptance. The source-only synthetic drill backs up all 39 tables, required catalog and every referenced raw object; restores into a new process-owned DB/root; quarantines every restored scope; and tests source-rebuilt N/candidate N+1 disabled recovery with logical executable rollback on the same forward DB. No production backup CLI, database downgrade, migration, release manifest change, Web/API change or trading activation is added. See the [recovery drill runbook](docs/phase12/RECOVERY_DRILL.md). `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`, `PHASE_12C=NOT_STARTED`.
