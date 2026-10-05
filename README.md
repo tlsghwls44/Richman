@@ -59,13 +59,13 @@ PHASE_11B1_ACCEPTANCE=PASS
 PHASE_11B2_ACCEPTANCE=PASS
 PHASE_11B_COMPLETE=YES
 PHASE_11_COMPLETE=YES
-NEXT_RECOMMENDED_WORK=PHASE_12B3_BACKUP_RESTORE_ROLLBACK_FOUNDATION_ACCEPTANCE
+NEXT_RECOMMENDED_WORK=PHASE_12C
 ```
 
 ### Current Position
 
-- Current Phase: Phase 11A/B/C/D/E, Web v1, Phase 12A and Phase 12B1/B2 are COMPLETE. Phase 12B3 is `IMPLEMENTATION_PENDING_AUTHORITATIVE_ACCEPTANCE`; `PHASE_12B3=NOT_COMPLETE`. Phase 12C is NOT_STARTED.
-- Accepted packages: P2-00 through P2-10; Phases 3-10; Phase 11A/B/C/D/E; Web v1; Phase 12A. PR #57 merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge Foundation CI #193 PASS. Phase 12B1: `PHASE_12B1=COMPLETE`: [PR #59](https://github.com/tlsghwls44/Richman/pull/59) merged as `dcc694e63f9d4a9fffb09f2f5339de36321886b0`; exact-merge [Foundation CI #202](https://github.com/tlsghwls44/Richman/actions/runs/37181222762) PASS; `phase12b1-release-bundle` artifact ID `11295311586`.
+- Current Phase: Phase 11A/B/C/D/E, Web v1, Phase 12A and Phase 12B1/B2/B3 are COMPLETE. `PHASE_12B_COMPLETE=YES`. Phase 12C is NOT_STARTED.
+- Accepted packages: P2-00 through P2-10; Phases 3-10; Phase 11A/B/C/D/E; Web v1; Phase 12A. PR #57 merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge Foundation CI #193 PASS. Phase 12B1: `PHASE_12B1=COMPLETE`: [PR #59](https://github.com/tlsghwls44/Richman/pull/59) merged as `dcc694e63f9d4a9fffb09f2f5339de36321886b0`; exact-merge [Foundation CI #202](https://github.com/tlsghwls44/Richman/actions/runs/37181222762) PASS; `phase12b1-release-bundle` artifact ID `11295311586`. Phase 12B2 is COMPLETE via PR #60 / exact-merge CI #205. Phase 12B3 is COMPLETE via PR #61 / exact-merge CI #216.
 
 
 ## Phase 11B2 Factors and Sector / Regime
@@ -116,4 +116,4 @@ Phase 11E is COMPLETE: [PR #56](https://github.com/tlsghwls44/Richman/pull/56) m
 
 ## Phase 12B3 backup restore rollback foundation
 
-`PHASE_12B3=NOT_COMPLETE`: implementation awaits authoritative Linux CI acceptance. The source-only synthetic drill backs up all 39 tables, required catalog and every referenced raw object; restores into a new process-owned DB/root; quarantines every restored scope; and tests source-rebuilt N/candidate N+1 disabled recovery with logical executable rollback on the same forward DB. No production backup CLI, database downgrade, migration, release manifest change, Web/API change or trading activation is added. See the [recovery drill runbook](docs/phase12/RECOVERY_DRILL.md). `PHASE_12B_COMPLETE=NO`, `PHASE_12_COMPLETE=NO`, `PHASE_12C=NOT_STARTED`.
+`PHASE_12B3=COMPLETE`: [PR #61](https://github.com/tlsghwls44/Richman/pull/61) merged as `d1aef4f7a98145ad726475861dcf6eb522f74994`; exact-merge [Foundation CI #216](https://github.com/tlsghwls44/Richman/actions/runs/37263783184) PASS. The source-only synthetic drill backs up all 39 tables, required catalog and every referenced raw object; restores into a new process-owned DB/root; quarantines every restored scope; and tests source-rebuilt N/candidate N+1 disabled recovery with logical executable rollback on the same forward DB. Recovery evidence artifact `phase12b3-recovery-drill-evidence` ID `11326080680` passed bounded verification and contains exactly the nine metadata files defined by the runbook. No production backup CLI, database downgrade, migration, release manifest change, Web/API change or trading activation is added. See the [recovery drill runbook](docs/phase12/RECOVERY_DRILL.md). `PHASE_12B_COMPLETE=YES`, `PHASE_12_COMPLETE=NO`, `PHASE_12C=NOT_STARTED`.
