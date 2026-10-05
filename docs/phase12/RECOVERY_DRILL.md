@@ -1,9 +1,11 @@
 # Phase 12B3 backup restore rollback foundation
 
-Status: `IMPLEMENTATION_PENDING_AUTHORITATIVE_ACCEPTANCE`, `PHASE_12B3=NOT_COMPLETE`.
+Status: `PHASE_12B3=COMPLETE`, `PHASE_12B_COMPLETE=YES`.
 The accepted read-only audit is closed. N is exact accepted
 `ef7ac3e1fb2a7c12325d819771cde0814fff4730` (PR #60, exact-merge CI #205 PASS).
-Phase 12B2 is COMPLETE. Phase 12C is NOT_STARTED. No production recovery is claimed.
+Phase 12B2 is COMPLETE. Phase 12B3 merged through PR #61 as
+`d1aef4f7a98145ad726475861dcf6eb522f74994`; exact-merge Foundation CI #216 PASS.
+Phase 12C is NOT_STARTED. No production recovery is claimed.
 
 ## Source-only interface and acceptance
 
@@ -285,3 +287,44 @@ round-trip and atomic restore failure tests remain in place. These integration
 tests require the existing Linux PG17 harness; Windows skips are not acceptance.
 
 Semantic reference: [PG17 acldefault](https://www.postgresql.org/docs/17/functions-info.html).
+
+
+## Authoritative acceptance (2026-10-05)
+
+Phase 12B3 is accepted and complete. PR #61 merged candidate
+`23da3da4ee6dd5efc12017451315df0084f30e86` into `main` as
+`d1aef4f7a98145ad726475861dcf6eb522f74994`. Candidate push Foundation CI #214
+and PR Foundation CI #215 both passed. Exact-merge Foundation CI #216 then passed on
+the merge SHA with Frontend and Backend foundation jobs successful.
+
+The authoritative Linux PG17 lane passed PostgreSQL migration tests, migration
+validation, installed-wheel runtime checks, disabled Worker smoke, dependency audit,
+exact-commit release construction, disposable release drill,
+`SOURCE_REBUILT_ROLLBACK_DRILL`, the required synthetic backup/restore/rollback drill,
+bounded evidence verification and metadata-only evidence upload.
+
+The exact-merge recovery drill reported `SYNTHETIC_DISPOSABLE` /
+`verification=PASS`. Release-drill safety counters remained
+`broker_calls=0`, `retry_order_construction=0` and
+`unknown_auto_resubmit_attempts=0`.
+
+Exact-merge evidence artifact `phase12b3-recovery-drill-evidence` has artifact ID
+`11326080680` and SHA-256 digest
+`06d5b247b6d2b8288082aeec1446a19efab04959afbcf25b7d8962572b54a0fb`.
+The verified upload contains exactly:
+
+- `backup-manifest.json`
+- `dump-digest.json`
+- `external-inventory.json`
+- `authority-summary.json`
+- `quarantine-receipt.json`
+- `restore-receipt.json`
+- `rollback-receipt.json`
+- `result.json`
+- `SHA256SUMS.json`
+
+This closes only the synthetic disposable backup/restore/quarantine/application
+rollback foundation. Licensed durable storage, production credentials/TLS/roles,
+operational deployment, scheduling, production recovery, RPO/RTO and PAPER/LIVE
+readiness remain outside this acceptance. `PHASE_12_COMPLETE=NO` and
+`PHASE_12C=NOT_STARTED`.
