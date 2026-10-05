@@ -179,6 +179,29 @@ def test_failure_paths_close_input_and_child_streams(command_doubles, failure):
         assert "private" not in str(caught.value)
 
 
+def test_opt_in_failure_observer_distinguishes_spawn_and_exit(command_doubles):
+    seen = []
+    secret = "PRIVATE_COMMAND_DIAGNOSTIC"
+    command_doubles.launch.side_effect = OSError(secret)
+    with pytest.raises(OSError):
+        bounded_command(["unused"], failure_observer=lambda *value: seen.append(value))
+    assert seen == [("SPAWN", None, b"")]
+
+    command_doubles.launch.side_effect = None
+    command_doubles.process.wait.return_value = 23
+    with pytest.raises(DrillError, match=Failure.COMMAND.value):
+        bounded_command(["unused"], failure_observer=lambda *value: seen.append(value))
+    assert seen[-1] == ("EXIT", 23, b"")
+    assert secret not in repr(seen)
+
+
+def test_default_command_failure_does_not_invoke_probe_observer(command_doubles):
+    command_doubles.process.wait.return_value = 23
+    with pytest.raises(DrillError, match=Failure.COMMAND.value):
+        bounded_command(["unused"])
+    assert command_doubles.launch.call_count == 1
+
+
 @pytest.mark.parametrize("stream,limit", [("stdout", 32), ("stderr", 65536)])
 def test_cumulative_output_limit_closes_resources(command_doubles, monkeypatch, stream, limit):
     key = selectors.SelectorKey(getattr(command_doubles.process, stream), 100, 1, stream)

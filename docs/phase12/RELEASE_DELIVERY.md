@@ -1,5 +1,12 @@
 # Phase 12B1 release and delivery foundation
 
+The [Phase 12C managed runtime](MANAGED_RUNTIME_SCHEDULING.md) adds application code
+and observer unit templates inside the existing wheel, protected by the same bundle,
+wheel, receipt and installed-file verification. ReleaseManifestV1, fixed outer bundle
+member names and migration head 0013 are unchanged. Its runbook is included in the
+existing RELEASE_RUNBOOK.md payload. Status:
+`PHASE_12C=IMPLEMENTATION_PENDING_AUTHORITATIVE_ACCEPTANCE`; `PHASE_12_COMPLETE=NO`.
+
 Status: `PHASE_12B1=COMPLETE`. Corrective [PR #59](https://github.com/tlsghwls44/Richman/pull/59)
 merged as `dcc694e63f9d4a9fffb09f2f5339de36321886b0`; exact-merge
 [Foundation CI #202](https://github.com/tlsghwls44/Richman/actions/runs/37181222762)

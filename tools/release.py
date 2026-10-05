@@ -77,6 +77,7 @@ def source_snapshot(repo: Path, sha: str, target: Path) -> None:
                     "deploy/systemd/richman-worker.service.in",
                     "docs/phase12/RELEASE_DELIVERY.md",
                     "docs/phase12/OBSERVABILITY_ALERTS.md",
+                    "docs/phase12/MANAGED_RUNTIME_SCHEDULING.md",
                 }
             ):
                 continue
@@ -112,6 +113,10 @@ def build(repo: Path, sha: str, output: Path, wheelhouse: Path | None = None) ->
                 + (source / "docs/phase12/OBSERVABILITY_ALERTS.md").read_bytes()
             ),
         }
+        managed_runbook = source / "docs/phase12/MANAGED_RUNTIME_SCHEDULING.md"
+        # Historical source-rebuilt rollback candidates predate Phase 12C.
+        if managed_runbook.is_file():
+            files["RELEASE_RUNBOOK.md"] += b"\n\n---\n\n" + managed_runbook.read_bytes()
         for path in sorted((source / "migrations").rglob("*")):
             if path.is_file() and (path.suffix == ".py" or path.name == "script.py.mako"):
                 files[path.relative_to(source).as_posix()] = path.read_bytes()

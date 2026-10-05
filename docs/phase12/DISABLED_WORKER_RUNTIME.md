@@ -1,5 +1,10 @@
 # Phase 12A disabled Worker runtime foundation
 
+The [Phase 12C managed runtime](MANAGED_RUNTIME_SCHEDULING.md) reuses this Worker
+without changing lease/generation, recovery or readiness semantics. Its status is
+`PHASE_12C=IMPLEMENTATION_PENDING_AUTHORITATIVE_ACCEPTANCE`; `PHASE_12_COMPLETE=NO`.
+Actual systemd state does not confer Worker READY or stale-lease takeover authority.
+
 Current delivery status: `PHASE_12B1=COMPLETE`. [PR #59](https://github.com/tlsghwls44/Richman/pull/59)
 merged as `dcc694e63f9d4a9fffb09f2f5339de36321886b0`; exact-merge
 [Foundation CI #202](https://github.com/tlsghwls44/Richman/actions/runs/37181222762)

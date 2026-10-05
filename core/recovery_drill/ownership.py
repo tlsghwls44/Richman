@@ -11,9 +11,11 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import Engine, create_engine, text
@@ -39,8 +41,9 @@ def bounded_command(
     timeout: float = 60,
     env: dict[str, str] | None = None,
     cwd: Path | None = None,
+    failure_observer: Callable[[Literal["SPAWN", "EXIT"], int | None, bytes], None] | None = None,
 ) -> bytes:
-    """Use process-owned stdin and bounded POSIX pipes; never render child errors."""
+    """Use bounded POSIX pipes; opt-in callers may inspect only a failed exit."""
     with ExitStack() as resources:
         # pg_restore --list may exit without consuming the archive's data section.
         # A complete, seekable source avoids pipe-writer/child-close races. On POSIX
@@ -58,15 +61,20 @@ def bounded_command(
         except (OSError, ValueError):
             raise DrillError(Failure.COMMAND) from None
 
-        process = subprocess.Popen(
-            argv,
-            stdin=source if source is not None else subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            start_new_session=True,
-            env=env,
-            cwd=cwd,
-        )
+        try:
+            process = subprocess.Popen(
+                argv,
+                stdin=source if source is not None else subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
+                env=env,
+                cwd=cwd,
+            )
+        except OSError:
+            if failure_observer is not None:
+                failure_observer("SPAWN", None, b"")
+            raise
         assert process.stdout is not None and process.stderr is not None
         output = bytearray()
         error_size = 0
@@ -89,7 +97,11 @@ def bounded_command(
                             require(error_size <= 65536, Failure.LIMIT)
             remaining = deadline - time.monotonic()
             require(remaining > 0, Failure.TIMEOUT)
-            require(process.wait(timeout=remaining) == 0, Failure.COMMAND)
+            status = process.wait(timeout=remaining)
+            if status != 0:
+                if failure_observer is not None:
+                    failure_observer("EXIT", status, bytes(output))
+                raise DrillError(Failure.COMMAND)
             return bytes(output)
         except subprocess.TimeoutExpired:
             raise DrillError(Failure.TIMEOUT) from None
