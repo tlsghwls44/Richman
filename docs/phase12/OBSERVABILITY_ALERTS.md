@@ -26,8 +26,13 @@ richman-observe once --metrics-directory /srv/richman/metrics --state-directory 
 
 The parent `/srv/richman` must already exist. The command creates only the final
 metrics/state directories when absent. Use distinct directories owned by the observer
-user. No service or timer is installed or started. Recommended external invocation
-cadence is 5 seconds; scheduling belongs to Phase 12C.
+user. This CLI does not install or start a service or timer. The separate
+[Phase 12C managed runtime](MANAGED_RUNTIME_SCHEDULING.md) adds a protected oneshot,
+monotonic timer and whole-invocation lock. Its 5-second CI profile is bounded test
+configuration, not a production cadence or SLA. Exit 1 retains degraded semantics
+and is not promoted through SuccessExitStatus. The notification writer lock and
+retry/cooldown behavior remain unchanged.
+`PHASE_12C=IMPLEMENTATION_PENDING_AUTHORITATIVE_ACCEPTANCE`; `PHASE_12_COMPLETE=NO`.
 
 Configuration uses the existing disabled Worker binding: `APP_ENV`, `DATABASE_URL`,
 `WORKER_DATABASE_NAME`, `WORKER_RUNTIME_SCOPE`, `WORKER_HOST_REFERENCE`, `GIT_SHA`,

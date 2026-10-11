@@ -1,0 +1,10 @@
+[Unit]
+Description=Richman disabled disposable observation timer
+
+[Timer]
+OnActiveSec=0
+OnUnitInactiveSec=@INTERVAL@s
+AccuracySec=100ms
+RandomizedDelaySec=0
+Persistent=false
+Unit=@OBSERVER@

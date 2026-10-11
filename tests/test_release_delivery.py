@@ -115,11 +115,20 @@ def test_real_bundle_identity_inventory_lock_and_canaries(release_candidate: Any
     assert verified.manifest["schema_version"] == 1
     members = read_members(bundle)
     assert b"# Phase 12B2 observability and alert foundation" in members["RELEASE_RUNBOOK.md"]
+    assert b"# Phase 12C managed runtime scheduling" in members["RELEASE_RUNBOOK.md"]
+    assert "systemd/richman-observe.service.in" not in members
+    assert "systemd/richman-observe.timer.in" not in members
     with zipfile.ZipFile(io.BytesIO(members[verified.manifest["wheel"]["path"]])) as wheel:
         for name in (
             "core/observability/reader.py",
             "core/notifications/engine.py",
             "services/observability/cli.py",
+            "core/managed_runtime/cli.py",
+            "core/managed_runtime/contracts.py",
+            "core/managed_runtime/guards.py",
+            "core/managed_runtime/guard_probe.py",
+            "core/managed_runtime/templates/richman-observe.service.in",
+            "core/managed_runtime/templates/richman-observe.timer.in",
         ):
             assert name in wheel.namelist()
         entries = next(
@@ -130,6 +139,34 @@ def test_real_bundle_identity_inventory_lock_and_canaries(release_candidate: Any
         assert canary.encode() not in bundle.read_bytes()
         for path in bundle.parent.iterdir():
             assert canary.encode() not in path.read_bytes()
+
+
+@pytest.mark.parametrize("kind", ["tamper", "missing", "extra"])
+def test_managed_templates_are_protected_by_installed_file_verification(
+    release_candidate: Any, tmp_path: Path, kind: str
+) -> None:
+    from core.release.contract import wheel_contents
+    from core.release.identity import verify_installed_files
+
+    bundle, evidence = release_candidate
+    verified = accepted(bundle, evidence)
+    wheel = verified.files[verified.manifest["wheel"]["path"]]
+    site = tmp_path / "site-packages"
+    for name, data in wheel_contents(wheel).items():
+        if name.startswith(("core/", "services/")):
+            target = site / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+    verify_installed_files(wheel, site)
+    template = site / "core/managed_runtime/templates/richman-observe.service.in"
+    if kind == "tamper":
+        template.write_bytes(template.read_bytes() + b"SuccessExitStatus=1\n")
+    elif kind == "missing":
+        template.unlink()
+    else:
+        (template.parent / "unexpected.service").write_bytes(b"[Service]\nUser=root\n")
+    with pytest.raises(ReleaseError, match="INSTALLED_(FILE|INVENTORY)_MISMATCH"):
+        verify_installed_files(wheel, site)
 
 
 @pytest.mark.parametrize("kind", ["digest", "source", "missing-external", "manifest-digest"])

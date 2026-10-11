@@ -1,0 +1,31 @@
+[Unit]
+Description=Richman disabled disposable observer
+StartLimitIntervalSec=60s
+StartLimitBurst=64
+
+[Service]
+Type=oneshot
+User=richman-worker
+Group=richman-worker
+ExecStart=@EXEC_START@
+WorkingDirectory=@CWD@
+EnvironmentFile=@ENVIRONMENT_FILE@
+UnsetEnvironment=SGX_AESM_ADDR
+Restart=no
+RemainAfterExit=no
+KillSignal=SIGTERM
+KillMode=control-group
+TimeoutStartSec=30s
+TimeoutStopSec=5s
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=@RELEASE@
+ReadWritePaths=@STATE@ @METRICS@
+NoNewPrivileges=true
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+SocketBindDeny=any
