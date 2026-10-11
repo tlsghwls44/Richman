@@ -59,13 +59,14 @@ PHASE_11B1_ACCEPTANCE=PASS
 PHASE_11B2_ACCEPTANCE=PASS
 PHASE_11B_COMPLETE=YES
 PHASE_11_COMPLETE=YES
-NEXT_RECOMMENDED_WORK=PHASE_12C
+NEXT_RECOMMENDED_WORK=NOT_YET_SCOPED
 ```
 
 ### Current Position
 
-- Current Phase: Phase 11A/B/C/D/E, Web v1, Phase 12A and Phase 12B1/B2/B3 are COMPLETE. `PHASE_12B_COMPLETE=YES`. Phase 12C is NOT_STARTED.
+- Current Phase: Phase 11A/B/C/D/E, Web v1, Phase 12A, Phase 12B1/B2/B3 and Phase 12C are COMPLETE. `PHASE_12B_COMPLETE=YES`, `PHASE_12C_IMPLEMENTATION=COMPLETE`, `PHASE_12C_ACCEPTANCE=PASS`, and `PHASE_12_COMPLETE=NO`. The next implementation scope has not been selected.
 - Accepted packages: P2-00 through P2-10; Phases 3-10; Phase 11A/B/C/D/E; Web v1; Phase 12A. PR #57 merged as `9519bb5e3a3c872f3f6d8b8a3bd2f2d2b1e95282`; exact-merge Foundation CI #193 PASS. Phase 12B1: `PHASE_12B1=COMPLETE`: [PR #59](https://github.com/tlsghwls44/Richman/pull/59) merged as `dcc694e63f9d4a9fffb09f2f5339de36321886b0`; exact-merge [Foundation CI #202](https://github.com/tlsghwls44/Richman/actions/runs/37181222762) PASS; `phase12b1-release-bundle` artifact ID `11295311586`. Phase 12B2 is COMPLETE via PR #60 / exact-merge CI #205. Phase 12B3 is COMPLETE via PR #61 / exact-merge CI #216.
+- Phase 12C is accepted through [PR #63](https://github.com/tlsghwls44/Richman/pull/63), squash-merged as `c270084bdb2c223ff042ba814b1af149f85dc7a6`; exact-main [Foundation CI #245](https://github.com/tlsghwls44/Richman/actions/runs/38119284599) PASS. PAPER/LIVE remain disabled.
 
 
 ## Phase 11B2 Factors and Sector / Regime
@@ -116,4 +117,17 @@ Phase 11E is COMPLETE: [PR #56](https://github.com/tlsghwls44/Richman/pull/56) m
 
 ## Phase 12B3 backup restore rollback foundation
 
-`PHASE_12B3=COMPLETE`: [PR #61](https://github.com/tlsghwls44/Richman/pull/61) merged as `d1aef4f7a98145ad726475861dcf6eb522f74994`; exact-merge [Foundation CI #216](https://github.com/tlsghwls44/Richman/actions/runs/37263783184) PASS. The source-only synthetic drill backs up all 39 tables, required catalog and every referenced raw object; restores into a new process-owned DB/root; quarantines every restored scope; and tests source-rebuilt N/candidate N+1 disabled recovery with logical executable rollback on the same forward DB. Recovery evidence artifact `phase12b3-recovery-drill-evidence` ID `11326080680` passed bounded verification and contains exactly the nine metadata files defined by the runbook. No production backup CLI, database downgrade, migration, release manifest change, Web/API change or trading activation is added. See the [recovery drill runbook](docs/phase12/RECOVERY_DRILL.md). `PHASE_12B_COMPLETE=YES`, `PHASE_12_COMPLETE=NO`, `PHASE_12C=NOT_STARTED`.
+`PHASE_12B3=COMPLETE`: [PR #61](https://github.com/tlsghwls44/Richman/pull/61) merged as `d1aef4f7a98145ad726475861dcf6eb522f74994`; exact-merge [Foundation CI #216](https://github.com/tlsghwls44/Richman/actions/runs/37263783184) PASS. The source-only synthetic drill backs up all 39 tables, required catalog and every referenced raw object; restores into a new process-owned DB/root; quarantines every restored scope; and tests source-rebuilt N/candidate N+1 disabled recovery with logical executable rollback on the same forward DB. Recovery evidence artifact `phase12b3-recovery-drill-evidence` ID `11326080680` passed bounded verification and contains exactly the nine metadata files defined by the runbook. No production backup CLI, database downgrade, migration, release manifest change, Web/API change or trading activation is added. See the [recovery drill runbook](docs/phase12/RECOVERY_DRILL.md). `PHASE_12B_COMPLETE=YES`, `PHASE_12_COMPLETE=NO`.
+
+## Phase 12C disabled managed runtime scheduling (accepted)
+
+```text
+PHASE_12C=COMPLETE
+PHASE_12C_IMPLEMENTATION=COMPLETE
+PHASE_12C_ACCEPTANCE=PASS
+PHASE_12_COMPLETE=NO
+```
+
+[PR #63](https://github.com/tlsghwls44/Richman/pull/63) was squash-merged as [accepted main `c270084bdb2c223ff042ba814b1af149f85dc7a6`](https://github.com/tlsghwls44/Richman/commit/c270084bdb2c223ff042ba814b1af149f85dc7a6). Push [Foundation CI #243](https://github.com/tlsghwls44/Richman/actions/runs/38115394409) and PR [Foundation CI #244](https://github.com/tlsghwls44/Richman/actions/runs/38117791011) passed on approved implementation head `3da199118669a49fc10251d751f2b6a3039311a1`. Exact-main [Foundation CI #245](https://github.com/tlsghwls44/Richman/actions/runs/38119284599) (run ID `38119284599`) then passed on the accepted main SHA; its [managed runtime evidence artifact `11695735033`](https://github.com/tlsghwls44/Richman/actions/runs/38119284599/artifacts/11695735033) contains exactly eight canonical files.
+
+Exact-main acceptance includes Linux Gates A/B/C PASS, systemd lifecycle 21/21 PASS, Guard records 23/23 PASS with zero forbidden calls, 39-table authority PASS, UNKNOWN preservation PASS, and cleanup 10/10 PASS. It accepts installed disabled Worker supervision and Observer timer/lock behavior in disposable CI. PAPER/LIVE remain disabled with `TRADING_ENABLED=false`, `LIVE_TRADING_ENABLED=false`, and `AUTO_RESUBMIT=FORBIDDEN`; Phase 12 remains incomplete. The [managed runtime runbook](docs/phase12/MANAGED_RUNTIME_SCHEDULING.md) records acceptance, the pre-start restart-count contract, and historical CI #235–#242 failures. The next implementation scope remains unselected.

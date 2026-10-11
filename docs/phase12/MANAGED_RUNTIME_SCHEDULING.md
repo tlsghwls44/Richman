@@ -1,13 +1,58 @@
 # Phase 12C managed runtime scheduling
 
-`PHASE_12C=IMPLEMENTATION_PENDING_AUTHORITATIVE_ACCEPTANCE`
-`PHASE_12_COMPLETE=NO`
+```text
+PHASE_12C=COMPLETE
+PHASE_12C_IMPLEMENTATION=COMPLETE
+PHASE_12C_ACCEPTANCE=PASS
+PHASE_12_COMPLETE=NO
+```
 
-Baseline: `eab916fb3f10f367638287f4cd1f69ec62345aec`. This package exercises
+Implementation baseline: `eab916fb3f10f367638287f4cd1f69ec62345aec`. This package exercises
 installed disabled processes under actual systemd in disposable Foundation CI.
 Windows tests and package builds do not establish actual systemd or PG17 acceptance.
 Acceptance requires the exact candidate SHA in both push and PR CI, followed by
 exact-main post-merge acceptance. Local implementation does not authorize a merge.
+
+## Accepted integration and exact-main evidence
+
+[PR #63](https://github.com/tlsghwls44/Richman/pull/63) was squash-merged as
+[accepted main `c270084bdb2c223ff042ba814b1af149f85dc7a6`](https://github.com/tlsghwls44/Richman/commit/c270084bdb2c223ff042ba814b1af149f85dc7a6).
+Push and PR CI passed on approved implementation head
+`3da199118669a49fc10251d751f2b6a3039311a1`; exact-main CI then passed on the
+accepted integration SHA. The current acceptance record is:
+
+```text
+PR=#63
+MERGE_METHOD=SQUASH
+ACCEPTED_MAIN_SHA=c270084bdb2c223ff042ba814b1af149f85dc7a6
+
+PUSH_CI=#243 PASS
+PR_CI=#244 PASS
+EXACT_MAIN_CI=#245 PASS
+EXACT_MAIN_RUN_ID=38119284599
+EXACT_MAIN_EVIDENCE_ARTIFACT=11695735033
+
+LINUX_GATE_A_B_C=PASS
+SYSTEMD_LIFECYCLE=21/21 PASS
+GUARD_RECORDS=23/23 PASS (exact-main)
+FORBIDDEN_CALLS=0
+AUTHORITY_39_TABLES=PASS
+UNKNOWN_PRESERVATION=PASS
+CLEANUP=10/10 PASS
+CANONICAL_EVIDENCE=8 FILES PASS
+```
+
+| Acceptance stage | Authoritative link | Result |
+| --- | --- | --- |
+| Approved push candidate | [Foundation CI #243](https://github.com/tlsghwls44/Richman/actions/runs/38115394409) | PASS |
+| PR candidate | [Foundation CI #244](https://github.com/tlsghwls44/Richman/actions/runs/38117791011) | PASS |
+| Exact accepted main | [Foundation CI #245](https://github.com/tlsghwls44/Richman/actions/runs/38119284599) | PASS |
+| Exact-main canonical evidence | [Artifact 11695735033](https://github.com/tlsghwls44/Richman/actions/runs/38119284599/artifacts/11695735033) | Eight files PASS |
+
+Guard record count 23/23 belongs to exact-main CI #245. Historical candidate
+counts and failures below retain their original scope. This completes Phase 12C
+implementation and acceptance only; `PHASE_12_COMPLETE=NO`, PAPER/LIVE remain
+disabled, and the next implementation scope has not been selected.
 
 ## Frozen boundaries
 
@@ -195,8 +240,26 @@ the evidence allowlist remains exactly eight files. Raw manager/journal output,
 paths, PIDs, credentials and exception text are excluded from failure diagnostics.
 
 A pre-start exclusion requires a proof captured during initial verification and
-matching the current profile, fragment, invocation, zero main execution and zero
-restarts. Only a witnessed successful later reload permits the exact cleared
+matching the current profile, fragment, invocation and zero main execution.
+The first attempt must be witnessed at `NRestarts=0`; that initial observation
+does not establish the final Terminal Closeout count. For each CONFIG, SECRET,
+PATH and IDENTITY pre-start rejection, the role-specific contract is:
+
+| Role | Witnessed failed pre-start attempts | Actually executed automatic retries | Final Terminal Closeout |
+| --- | --- | --- | --- |
+| Worker | 3 distinct attempts: initial attempt plus 2 retries | 2 | `NRestarts=3`, terminal `failed/failed` |
+| Observer | 1 attempt | 0 | `NRestarts=0`, terminal `failed/failed` |
+
+Worker `NRestarts` counts scheduled automatic restart jobs, not executed probes.
+The third scheduled automatic restart job is rate-limited before a fourth
+pre-start attempt; only two automatic retries actually execute. The proof must
+witness all three failed attempts and the final terminal state before stop/reload.
+All these rejection scenarios leave Main unexecuted, with no Guard records and
+no Sandbox side effects. Queued or transitional states alone cannot establish
+terminal rejection, and a later stop/reload cannot substitute for the initial
+attempt witnesses or change the retained role-specific restart count.
+
+Only a witnessed successful later reload permits the exact cleared
 ExecStartPre tuple. Lock-conflict exclusion separately requires witnessed successful
 pre-start, exact main exit 4, matching journal metadata/result and a retained
 invocation proof. Completed ExecStart/ExecStartPre status may clear after reload,
@@ -215,16 +278,38 @@ Collection checks remaining units after failure, preserves the first error and
 publishes aggregate safety metadata only when every service passes. Resource removal
 requires the stop/empty-cgroup witness and rechecks cgroups before any deletion.
 
+## Historical pre-acceptance audit (CI #235–#242)
+
+CI #235–#242 all failed before the accepted CI #243/#244 candidate and exact-main
+CI #245. The FAIL/PENDING observations and diagnostic limits in this section
+describe those historical candidates; they do not override the current COMPLETE
+status above. Existing failure diagnoses are retained without assigning an
+unproven cause to runs whose logs did not establish one.
+
+| Historical CI | Stored run | Result |
+| --- | --- | --- |
+| #235 | [38043873263](https://github.com/tlsghwls44/Richman/actions/runs/38043873263) | FAIL |
+| #236 | [38045652482](https://github.com/tlsghwls44/Richman/actions/runs/38045652482) | FAIL |
+| #237 | [38050450768](https://github.com/tlsghwls44/Richman/actions/runs/38050450768) | FAIL |
+| #238 | [38094552371](https://github.com/tlsghwls44/Richman/actions/runs/38094552371) | FAIL |
+| #239 | [38098735356](https://github.com/tlsghwls44/Richman/actions/runs/38098735356) | FAIL |
+| #240 | [38107502502](https://github.com/tlsghwls44/Richman/actions/runs/38107502502) | FAIL |
+| #241 | [38109420964](https://github.com/tlsghwls44/Richman/actions/runs/38109420964) | FAIL |
+| #242 | [38112337571](https://github.com/tlsghwls44/Richman/actions/runs/38112337571) | FAIL |
+
+### CI #236 independent fixture audit
+
 CI #236 failed in the independent fixture with unattributed INTEGRITY_MISMATCH and
 did not run full acceptance. Its stored log does not identify the first predicate.
 Initial rejection, final closeout, sandbox absence, timer target and injected-policy
 checks have been audited, but no historical failing predicate is claimed as proven.
 The rejection assertions remain strict. Windows Python 3.12 regressions and MyPy
 with --platform linux establish local readiness only; actual Gate A/B/C and Linux
-MyPy run on the existing ubuntu-24.04 Actions runner. Phase 12C remains incomplete
-until real Linux acceptance and exact-candidate eight-file evidence pass.
+MyPy run on the existing ubuntu-24.04 Actions runner. At that audit point, Phase
+12C remained incomplete pending real Linux acceptance and exact-candidate
+eight-file evidence. CI #243/#244 and exact-main CI #245 subsequently passed.
 
-## CI #241 DEGRADED qualification audit
+### CI #241 DEGRADED qualification audit
 
 CI #241 (`38109420964`, candidate `273a03f4c4380d475a3a8beb1a0b7507f533aaed`)
 passed Gate A and failed Gate B at `WORKER_DEGRADED_QUALIFICATION` with both code
@@ -297,10 +382,12 @@ these now receive fixed categories without changing binding or suppressing error
 This remediation changes drill attribution only. Worker/Recovery/Lease behavior,
 Guard authority, UNKNOWN preservation, sandbox policy, lifecycle gates, templates,
 database schema and trading switches remain unchanged. Local Windows Python 3.12
-tests and Linux-target MyPy establish local readiness only. Actual Linux CI remains
-pending; Phase 12C and Phase 12 are not complete.
+tests and Linux-target MyPy established local readiness only. At that remediation
+point, actual Linux CI remained pending; Phase 12C and Phase 12 were not complete.
+Phase 12C subsequently passed CI #243/#244 and exact-main CI #245; Phase 12
+remains incomplete.
 
-## CI #242 journal marker parser remediation
+### CI #242 journal marker parser remediation
 
 CI #242 (`38112337571`, candidate `af264386a34f5a70b8fd2439bccd5c83e9dc9650`)
 passed Gate A and failed Gate B at `JOURNAL_PARSE`, predicate `INVALID_JSON`,
@@ -347,10 +434,12 @@ Existing secret-safe diagnostics, primary failure attribution, cleanup safety,
 zero-call Guard checks and the exact eight-file evidence contract are retained.
 Product Worker/Observer/Recovery/Lease code, the emitted marker, templates,
 database migrations, CI YAML, Guard authority and seccomp/BPF policy are unchanged.
-Local Windows validation establishes readiness only; actual Linux acceptance
-remains pending and Phase 12C and Phase 12 remain incomplete.
+Local Windows validation established readiness only; at that remediation point,
+actual Linux acceptance remained pending and Phase 12C and Phase 12 were
+incomplete. Phase 12C subsequently passed CI #243/#244 and exact-main CI #245;
+Phase 12 remains incomplete.
 
-Validation on Windows Python 3.12.13: managed-runtime tests 1138 passed / 4
+Historical validation on Windows Python 3.12.13: managed-runtime tests 1138 passed / 4
 skipped; full pytest 2669 passed / 239 skipped. Skips require Linux or disposable
 PostgreSQL/PG17. Ruff, formatting (296 files), MyPy `--platform linux` (123 source
 files), repository guard and diff whitespace checks passed. These results do
